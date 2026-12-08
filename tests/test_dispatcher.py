@@ -2,11 +2,11 @@ from typing import Any
 
 from pc_daemon.dispatcher import ActionDispatcher
 from pc_daemon.models import ActionStep, DelayAction, KeyboardAction, PluginName
-from pc_daemon.plugins.base import ExecutionContext, PluginRegistry
+from pc_daemon.plugins.base import ActionPlugin, ExecutionContext, PluginRegistry
 from shared.protocol import FeedbackPayload
 
 
-class RecordingPlugin:
+class RecordingPlugin(ActionPlugin):
     name = PluginName.KEYBOARD.value
 
     def __init__(self, reply: str | None = None, fail: bool = False) -> None:

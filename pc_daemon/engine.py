@@ -3,11 +3,12 @@ import queue
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Protocol, TypeAlias
+from typing import TypeAlias
 
 from pc_daemon.dispatcher import ActionDispatcher
 from pc_daemon.models import GLOBAL_APP_PROCESS, AppConfig, ConfigSnapshot, Profile, TriggerType
 from pc_daemon.plugins.base import ExecutionContext
+from shared.mqtt_client import MqttPublisher
 from shared.mqtt_topics import Topic
 from shared.protocol import (
     AppMode,
@@ -21,12 +22,6 @@ from shared.protocol import (
 )
 
 logger = logging.getLogger(__name__)
-
-
-class MqttPublisher(Protocol):
-    def publish(
-        self, topic: Topic | str, payload: str, qos: int = 0, retain: bool = False
-    ) -> None: ...
 
 
 @dataclass(frozen=True, slots=True)

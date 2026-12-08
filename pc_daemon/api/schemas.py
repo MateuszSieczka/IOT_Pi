@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -17,7 +17,7 @@ class ActionStepDTO(BaseModel):
     params: dict[str, Any] = Field(default_factory=dict)
 
     @model_validator(mode="after")
-    def _validate_action_for_plugin(self) -> "ActionStepDTO":
+    def _validate_action_for_plugin(self) -> Self:
         self.action = parse_action(self.plugin, self.action.value)
         return self
 

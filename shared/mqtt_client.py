@@ -1,7 +1,8 @@
 import logging
+from abc import ABC, abstractmethod
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TypeAlias
 
 import paho.mqtt.client as mqtt
 from paho.mqtt.enums import CallbackAPIVersion
@@ -13,8 +14,15 @@ from shared.protocol import DeviceStatus
 
 logger = logging.getLogger(__name__)
 
-MessageHandler = Callable[[str, str], None]
-ConnectionHandler = Callable[[bool], None]
+MessageHandler: TypeAlias = Callable[[str, str], None]
+ConnectionHandler: TypeAlias = Callable[[bool], None]
+
+
+class MqttPublisher(ABC):
+    @abstractmethod
+    def publish(
+        self, topic: Topic | str, payload: str, qos: int = 0, retain: bool = False
+    ) -> None: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,7 +34,7 @@ class MqttBrokerConfig:
     status_topic: Topic | None = None
 
 
-class MqttClient:
+class MqttClient(MqttPublisher):
     """Thin paho-mqtt 2.x wrapper with LWT, auto-resubscribe, and callbacks."""
 
     def __init__(

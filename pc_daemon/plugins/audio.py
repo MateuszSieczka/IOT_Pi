@@ -11,7 +11,7 @@ from winrt.windows.media.control import (
 )
 
 from pc_daemon.models import GLOBAL_APP_PROCESS, AudioAction, AudioTarget, PluginName
-from pc_daemon.plugins.base import ExecutionContext
+from pc_daemon.plugins.base import ActionPlugin, ExecutionContext
 
 SESSION_CACHE_TTL_S = 2.0
 _MEDIA_ACTIONS = frozenset({AudioAction.PLAY_PAUSE, AudioAction.NEXT, AudioAction.PREVIOUS})
@@ -30,7 +30,7 @@ def matches_media_session(process_name: str, app_user_model_id: str) -> bool:
     return any(tok in stem for tok in tokens)
 
 
-class AudioPlugin:
+class AudioPlugin(ActionPlugin):
     """Controls Windows audio volume (pycaw) and media transport (WinRT SMTC)."""
 
     name = PluginName.AUDIO.value

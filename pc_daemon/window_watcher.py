@@ -3,6 +3,7 @@ import logging
 import threading
 from collections.abc import Callable
 from ctypes import wintypes
+from typing import TypeAlias
 
 import psutil
 import win32api
@@ -26,7 +27,7 @@ WIN_EVENT_PROC = ctypes.WINFUNCTYPE(
     wintypes.DWORD,
 )
 
-WindowChangeCallback = Callable[[str], None]
+WindowChangeCallback: TypeAlias = Callable[[str], None]
 
 
 def resolve_process_name(hwnd: int) -> str | None:

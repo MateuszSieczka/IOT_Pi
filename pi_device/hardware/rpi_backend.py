@@ -4,7 +4,7 @@ import time
 
 from pi_device.config import PinMap
 from pi_device.gestures import ButtonStateMachine, EncoderAggregator, QuadratureDecoder
-from pi_device.hardware.base import InputCallback
+from pi_device.hardware.base import InputBackend, InputCallback
 from pi_device.input_events import InputEvent, RfidEvent
 from shared.protocol import ControlType
 
@@ -15,7 +15,7 @@ RFID_COOLDOWN_S = 1.5
 GESTURE_TICK_S = 0.02
 
 
-class RpiInputBackend:
+class RpiInputBackend(InputBackend):
     """Interrupt-driven GPIO buttons/encoder and SPI0 MFRC522 RFID reader for RPi 4."""
 
     def __init__(self, pins: PinMap, encoder_steps_per_detent: int = 4) -> None:

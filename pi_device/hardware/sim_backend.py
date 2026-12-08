@@ -10,7 +10,7 @@ from ctypes import wintypes
 from PIL import Image, ImageTk
 
 from pi_device.gestures import ButtonStateMachine, EncoderAggregator
-from pi_device.hardware.base import InputCallback
+from pi_device.hardware.base import DisplayBackend, InputBackend, InputCallback
 from pi_device.input_events import InputEvent, RfidEvent
 from pi_device.ui.renderer import OLED_HEIGHT, OLED_WIDTH
 from shared.protocol import ControlType
@@ -39,7 +39,7 @@ SIM_CARDS: tuple[tuple[str, str], ...] = (
 )
 
 
-class SimulatorHost:
+class SimulatorHost(DisplayBackend, InputBackend):
     """Tkinter desktop simulator sharing Gizmo's exact 96x64 Pillow buffer and gesture logic."""
 
     def __init__(self) -> None:

@@ -1,8 +1,11 @@
+from __future__ import annotations
+
 import logging
 import os
 import signal
 import sys
 import threading
+from typing import TYPE_CHECKING
 
 from pi_device.apps import create_default_registry
 from pi_device.config import PiConfig, parse_args
@@ -11,19 +14,22 @@ from pi_device.hardware import DisplayBackend, InputBackend, NullLedBackend
 from shared.mqtt_client import MqttBrokerConfig, MqttClient
 from shared.mqtt_topics import Topic
 
+if TYPE_CHECKING:
+    from pi_device.hardware.sim_backend import SimulatorHost
+
 
 class PiApplication:
     """Composes and runs the Raspberry Pi terminal or desktop simulator."""
 
     def __init__(self, cfg: PiConfig) -> None:
-        self._sim = None
+        self._sim: SimulatorHost | None = None
         display: DisplayBackend
         inputs: InputBackend
 
         if cfg.sim:
-            from pi_device.hardware.sim_backend import SimulatorHost
+            from pi_device.hardware.sim_backend import SimulatorHost as _SimulatorHost
 
-            self._sim = SimulatorHost()
+            self._sim = _SimulatorHost()
             display = self._sim
             inputs = self._sim
         else:

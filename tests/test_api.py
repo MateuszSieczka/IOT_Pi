@@ -8,10 +8,11 @@ from pc_daemon.dispatcher import ActionDispatcher
 from pc_daemon.engine import DaemonEngine
 from pc_daemon.plugins import PluginRegistry
 from pc_daemon.storage import Database
+from shared.mqtt_client import MqttPublisher
 from shared.mqtt_topics import Topic
 
 
-class NullPublisher:
+class NullPublisher(MqttPublisher):
     def publish(self, topic: Topic | str, payload: str, qos: int = 0, retain: bool = False) -> None:
         pass
 

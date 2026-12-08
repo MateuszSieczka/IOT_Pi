@@ -1,5 +1,6 @@
+from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any
 
 
 @dataclass(frozen=True, slots=True)
@@ -8,12 +9,14 @@ class ExecutionContext:
     delta: int = 0
 
 
-class ActionPlugin(Protocol):
+class ActionPlugin(ABC):
     name: str
 
+    @abstractmethod
     def execute(self, action: str, params: dict[str, Any], ctx: ExecutionContext) -> str | None: ...
 
-    def close(self) -> None: ...
+    def close(self) -> None:
+        pass
 
 
 class PluginRegistry:

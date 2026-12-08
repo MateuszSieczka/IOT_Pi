@@ -1,4 +1,4 @@
-from shared.mqtt_client import MqttBrokerConfig, MqttClient
+from shared.mqtt_client import MqttBrokerConfig, MqttClient, MqttPublisher
 from shared.mqtt_topics import Topic
 from shared.protocol import (
     AppMode,
@@ -23,6 +23,7 @@ __all__ = [
     "ModePayload",
     "MqttBrokerConfig",
     "MqttClient",
+    "MqttPublisher",
     "RfidPayload",
     "Topic",
 ]

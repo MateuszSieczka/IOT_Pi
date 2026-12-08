@@ -3,7 +3,7 @@ from typing import Any
 from pynput.keyboard import Controller, Key, KeyCode
 
 from pc_daemon.models import KeyboardAction, PluginName
-from pc_daemon.plugins.base import ExecutionContext
+from pc_daemon.plugins.base import ActionPlugin, ExecutionContext
 
 SPECIAL_KEYS: dict[str, Key] = {
     "ctrl": Key.ctrl_l,
@@ -39,7 +39,7 @@ def resolve_key(name: str) -> Key | KeyCode:
     raise ValueError(f"Unsupported key: {name!r}")
 
 
-class KeyboardPlugin:
+class KeyboardPlugin(ActionPlugin):
     name = PluginName.KEYBOARD.value
 
     def __init__(self, controller: Controller | None = None) -> None:

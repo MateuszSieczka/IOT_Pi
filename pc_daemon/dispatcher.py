@@ -2,6 +2,7 @@ import logging
 import time
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
+from typing import TypeAlias
 
 from pc_daemon.models import ActionStep, PluginName
 from pc_daemon.plugins.base import ExecutionContext, PluginRegistry
@@ -9,7 +10,7 @@ from shared.protocol import FeedbackPayload
 
 logger = logging.getLogger(__name__)
 
-FeedbackCallback = Callable[[FeedbackPayload], None]
+FeedbackCallback: TypeAlias = Callable[[FeedbackPayload], None]
 
 
 class ActionDispatcher:
@@ -33,8 +34,8 @@ class ActionDispatcher:
     ) -> Future[None]:
         return self._executor.submit(self._execute_steps, steps, ctx, default_label)
 
-    def close(self) -> None:
-        self._executor.shutdown(wait=False)
+    def close(self, wait: bool = False) -> None:
+        self._executor.shutdown(wait=wait)
 
     def _execute_steps(
         self,

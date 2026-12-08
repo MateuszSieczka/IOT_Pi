@@ -1,6 +1,7 @@
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import TypeAlias
 
 from PIL.ImageDraw import ImageDraw
 
@@ -8,7 +9,7 @@ from pi_device.hardware.base import LedBackend
 from pi_device.input_events import InputEvent
 from shared.protocol import AppMode, AppStatePayload, FeedbackPayload, InputPayload
 
-Rect = tuple[int, int, int, int]
+Rect: TypeAlias = tuple[int, int, int, int]
 
 
 @dataclass(frozen=True, slots=True)

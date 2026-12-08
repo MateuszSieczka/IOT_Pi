@@ -9,8 +9,9 @@ from pc_daemon.engine import (
     MqttMessageEvent,
     ReloadDbEvent,
 )
-from pc_daemon.plugins.base import ExecutionContext, PluginRegistry
+from pc_daemon.plugins.base import ActionPlugin, ExecutionContext, PluginRegistry
 from pc_daemon.storage import Database
+from shared.mqtt_client import MqttPublisher
 from shared.mqtt_topics import Topic
 from shared.protocol import (
     AppMode,
@@ -24,7 +25,7 @@ from shared.protocol import (
 )
 
 
-class FakePublisher:
+class FakePublisher(MqttPublisher):
     def __init__(self) -> None:
         self.messages: list[tuple[str, str, bool]] = []
 
@@ -33,7 +34,7 @@ class FakePublisher:
         self.messages.append((key, payload, retain))
 
 
-class StubPlugin:
+class StubPlugin(ActionPlugin):
     def __init__(self, name: str) -> None:
         self.name = name
         self.calls: list[tuple[str, dict[str, Any], ExecutionContext]] = []

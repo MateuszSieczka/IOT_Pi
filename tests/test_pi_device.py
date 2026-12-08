@@ -2,10 +2,11 @@ from PIL import Image
 
 from pi_device.apps import create_default_registry
 from pi_device.device import GizmoDevice, HardwareInputEvent, MqttInboundEvent, MqttLinkEvent
-from pi_device.hardware import NullLedBackend
+from pi_device.hardware import DisplayBackend, InputBackend, NullLedBackend
 from pi_device.hardware.base import InputCallback
 from pi_device.input_events import ButtonEvent, EncoderEvent, RfidEvent
 from pi_device.ui import OLED_HEIGHT, OLED_WIDTH
+from shared.mqtt_client import MqttPublisher
 from shared.mqtt_topics import Topic
 from shared.protocol import (
     AppMode,
@@ -19,7 +20,7 @@ from shared.protocol import (
 )
 
 
-class FakeDisplay:
+class FakeDisplay(DisplayBackend):
     def __init__(self) -> None:
         self.frames: list[Image.Image] = []
 
@@ -30,7 +31,7 @@ class FakeDisplay:
         pass
 
 
-class FakeInputs:
+class FakeInputs(InputBackend):
     def start(self, on_event: InputCallback) -> None:
         pass
 
@@ -38,7 +39,7 @@ class FakeInputs:
         pass
 
 
-class FakePublisher:
+class FakePublisher(MqttPublisher):
     def __init__(self) -> None:
         self.messages: list[tuple[str, str, bool]] = []
 

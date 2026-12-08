@@ -4,6 +4,7 @@ import numpy as np
 from PIL import Image
 
 from pi_device.config import PinMap
+from pi_device.hardware.base import DisplayBackend
 
 OLED_WIDTH = 96
 OLED_HEIGHT = 64
@@ -51,7 +52,7 @@ _INIT_COMMANDS: tuple[int, ...] = (
 )
 
 
-class SSD1331Display:
+class SSD1331Display(DisplayBackend):
     """Fast local SSD1331 96x64 SPI OLED driver without BL_PIN (GPIO 18) conflict."""
 
     def __init__(self, pins: PinMap, spi_speed_hz: int = 4_000_000) -> None:

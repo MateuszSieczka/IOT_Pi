@@ -3,12 +3,13 @@ import queue
 import threading
 import time
 from dataclasses import dataclass
-from typing import Protocol, TypeAlias
+from typing import TypeAlias
 
 from pi_device.apps import AppContext, AppRegistry, GizmoApp
 from pi_device.hardware.base import DisplayBackend, InputBackend, LedBackend
 from pi_device.input_events import ButtonEvent, InputEvent, RfidEvent
 from pi_device.ui import AppSwitcher, OledRenderer, SwitcherAction
+from shared.mqtt_client import MqttPublisher
 from shared.mqtt_topics import Topic
 from shared.protocol import (
     AppMode,
@@ -23,12 +24,6 @@ from shared.protocol import (
 )
 
 logger = logging.getLogger(__name__)
-
-
-class MqttPublisher(Protocol):
-    def publish(
-        self, topic: Topic | str, payload: str, qos: int = 0, retain: bool = False
-    ) -> None: ...
 
 
 @dataclass(frozen=True, slots=True)
