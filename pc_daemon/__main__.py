@@ -1,0 +1,163 @@
+import logging
+import os
+import signal
+import socket
+import sys
+import threading
+import webbrowser
+
+from pc_daemon.api import ApiServer, WsHub, create_app
+from pc_daemon.api.routes import ApiDeps, build_status_dto
+from pc_daemon.config import DaemonConfig, parse_args, save_broker_config
+from pc_daemon.dispatcher import ActionDispatcher
+from pc_daemon.engine import (
+    ActiveWindowEvent,
+    DaemonEngine,
+    MqttConnectionEvent,
+    MqttMessageEvent,
+    RuntimeStatus,
+)
+from pc_daemon.models import WsEventType
+from pc_daemon.plugins import AudioPlugin, KeyboardPlugin, PluginRegistry
+from pc_daemon.storage import Database
+from pc_daemon.tray import TrayController
+from pc_daemon.window_watcher import WindowWatcher
+from shared.mqtt_client import MqttBrokerConfig, MqttClient
+from shared.mqtt_topics import Topic
+from shared.protocol import FeedbackPayload
+
+
+def _configure_logging(level_name: str) -> None:
+    handlers: list[logging.Handler] = [logging.FileHandler("gizmo_pc.log", encoding="utf-8")]
+    if sys.stderr is not None:
+        handlers.append(logging.StreamHandler(sys.stderr))
+    logging.basicConfig(
+        level=getattr(logging, level_name, logging.INFO),
+        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+        handlers=handlers,
+    )
+
+
+def _is_daemon_running(host: str, port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.settimeout(0.25)
+        return sock.connect_ex((host, port)) == 0
+
+
+class DaemonApplication:
+    """Composes and manages the lifecycle of all PC daemon subsystems."""
+
+    def __init__(self, cfg: DaemonConfig) -> None:
+        self._cfg = cfg
+        self._shutdown = threading.Event()
+        self._database = Database(cfg.database_url)
+        snapshot = self._database.initialize()
+
+        self._plugins = PluginRegistry()
+        self._plugins.register(KeyboardPlugin())
+        self._plugins.register(AudioPlugin())
+
+        self._ws_hub = WsHub()
+        self._dispatcher = ActionDispatcher(
+            registry=self._plugins,
+            on_feedback=self._publish_feedback,
+        )
+        self._mqtt = MqttClient(
+            config=MqttBrokerConfig(
+                host=cfg.broker_host,
+                port=cfg.broker_port,
+                client_id=f"gizmo-pc-daemon-{os.getpid()}",
+                status_topic=Topic.STATUS_PC,
+            ),
+            subscriptions=(Topic.IN_RFID, Topic.IN_INPUT, Topic.IN_MODE, Topic.STATUS_PI),
+            on_message=self._on_mqtt_message,
+            on_connection_change=self._on_mqtt_connection,
+        )
+        self._tray = (
+            None
+            if cfg.headless
+            else TrayController(on_open_ui=self._open_dashboard, on_quit=self._shutdown.set)
+        )
+        self._engine = DaemonEngine(
+            snapshot=snapshot,
+            reload_snapshot=self._database.reload_snapshot,
+            dispatcher=self._dispatcher,
+            publisher=self._mqtt,
+            on_status_change=self._on_status_change,
+            on_rfid_scan=self._on_rfid_scan,
+        )
+        self._api_deps = ApiDeps(
+            database=self._database,
+            engine=self._engine,
+            ws_hub=self._ws_hub,
+            get_broker=lambda: (self._mqtt.host, self._mqtt.port),
+            set_broker=self._set_broker,
+        )
+        self._api_server = ApiServer(create_app(self._api_deps), cfg.api_host, cfg.api_port)
+        self._watcher = WindowWatcher(on_change=lambda p: self._engine.post(ActiveWindowEvent(p)))
+
+    def run(self) -> None:
+        self._engine.start()
+        self._api_server.start()
+        self._mqtt.start()
+        self._watcher.start()
+        logging.getLogger(__name__).info("Dashboard & OpenAPI at %s", self._cfg.dashboard_url)
+
+        try:
+            if self._tray is not None:
+                self._tray.run()
+            else:
+                signal.signal(signal.SIGINT, lambda *_: self._shutdown.set())
+                signal.signal(signal.SIGTERM, lambda *_: self._shutdown.set())
+                while not self._shutdown.wait(timeout=0.5):
+                    pass
+        finally:
+            self._watcher.stop()
+            self._api_server.stop()
+            self._mqtt.stop()
+            self._engine.stop()
+            self._dispatcher.close()
+            self._plugins.close_all()
+            self._database.close()
+
+    def _open_dashboard(self) -> None:
+        webbrowser.open(self._cfg.dashboard_url)
+
+    def _publish_feedback(self, feedback: FeedbackPayload) -> None:
+        self._mqtt.publish(Topic.OUT_FEEDBACK, feedback.to_json())
+
+    def _on_mqtt_message(self, topic: str, payload: str) -> None:
+        self._engine.post(MqttMessageEvent(topic, payload))
+
+    def _on_mqtt_connection(self, connected: bool) -> None:
+        self._engine.post(MqttConnectionEvent(connected))
+
+    def _on_status_change(self, status: RuntimeStatus) -> None:
+        if self._tray is not None:
+            self._tray.update_status(status)
+        self._ws_hub.publish_threadsafe(
+            WsEventType.STATUS,
+            build_status_dto(self._api_deps).model_dump(),
+        )
+
+    def _on_rfid_scan(self, uid: str) -> None:
+        self._ws_hub.publish_threadsafe(WsEventType.RFID, {"uid": uid})
+
+    def _set_broker(self, host: str, port: int) -> None:
+        save_broker_config(self._cfg.config_path, host, port)
+        self._mqtt.reconnect_broker(host, port)
+
+
+def main() -> None:
+    cfg = parse_args()
+    if _is_daemon_running(cfg.api_host, cfg.api_port):
+        if not cfg.headless:
+            webbrowser.open(cfg.dashboard_url)
+        return
+    _configure_logging(cfg.log_level)
+    DaemonApplication(cfg).run()
+
+
+if __name__ == "__main__":
+    main()
+    sys.exit(0)

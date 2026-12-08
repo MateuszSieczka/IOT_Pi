@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.db
+*.sqlite3
+*.log
+.idea/
+.vscode/
+dist/
+build/
+*.egg-info/
+gizmo.toml
+web_ui/node_modules/
+web_ui/dist/

@@ -1,0 +1,106 @@
+import { useCallback, useEffect, useState } from "react";
+
+import { apiClient, connectEventsSocket } from "../services/apiClient";
+import type {
+  AppConfig,
+  AppInput,
+  Automation,
+  AutomationInput,
+  DaemonStatus,
+  Mapping,
+  MappingInput,
+  Profile,
+  ProfileInput,
+} from "../types/api";
+
+/** MVVM ViewModel holding daemon state and exposing typed commands to views. */
+export function useGizmoViewModel() {
+  const [status, setStatus] = useState<DaemonStatus | null>(null);
+  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [apps, setApps] = useState<AppConfig[]>([]);
+  const [mappings, setMappings] = useState<Mapping[]>([]);
+  const [automations, setAutomations] = useState<Automation[]>([]);
+  const [lastRfidUid, setLastRfidUid] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+
+  const refreshAll = useCallback(async () => {
+    try {
+      const [st, profs, appList, mapList, autoList] = await Promise.all([
+        apiClient.getStatus(),
+        apiClient.listProfiles(),
+        apiClient.listApps(),
+        apiClient.listMappings(),
+        apiClient.listAutomations(),
+      ]);
+      setStatus(st);
+      setLastRfidUid(st.last_rfid_uid);
+      setProfiles(profs);
+      setApps(appList);
+      setMappings(mapList);
+      setAutomations(autoList);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshAll();
+    return connectEventsSocket((msg) => {
+      if (msg.event === "status") {
+        setStatus(msg.data);
+        if (msg.data.last_rfid_uid) {
+          setLastRfidUid(msg.data.last_rfid_uid);
+        }
+      } else if (msg.event === "rfid") {
+        setLastRfidUid(msg.data.uid);
+      }
+    });
+  }, [refreshAll]);
+
+  const runCommand = useCallback(
+    async (action: () => Promise<unknown>) => {
+      setError(null);
+      try {
+        await action();
+        await refreshAll();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [refreshAll],
+  );
+
+  return {
+    status,
+    profiles,
+    apps,
+    mappings,
+    automations,
+    lastRfidUid,
+    error,
+    loading,
+    clearError: () => setError(null),
+    refreshAll,
+    saveBroker: (host: string, port: number) =>
+      runCommand(() => apiClient.updateBroker({ host, port })),
+    createProfile: (input: ProfileInput) => runCommand(() => apiClient.createProfile(input)),
+    updateProfile: (id: number, input: ProfileInput) =>
+      runCommand(() => apiClient.updateProfile(id, input)),
+    deleteProfile: (id: number) => runCommand(() => apiClient.deleteProfile(id)),
+    createApp: (input: AppInput) => runCommand(() => apiClient.createApp(input)),
+    deleteApp: (id: number) => runCommand(() => apiClient.deleteApp(id)),
+    createMapping: (input: MappingInput) => runCommand(() => apiClient.createMapping(input)),
+    updateMapping: (id: number, input: MappingInput) =>
+      runCommand(() => apiClient.updateMapping(id, input)),
+    deleteMapping: (id: number) => runCommand(() => apiClient.deleteMapping(id)),
+    createAutomation: (input: AutomationInput) =>
+      runCommand(() => apiClient.createAutomation(input)),
+    updateAutomation: (id: number, input: AutomationInput) =>
+      runCommand(() => apiClient.updateAutomation(id, input)),
+    deleteAutomation: (id: number) => runCommand(() => apiClient.deleteAutomation(id)),
+  };
+}

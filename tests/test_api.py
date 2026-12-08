@@ -1,0 +1,178 @@
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from pc_daemon.api import WsHub, create_app
+from pc_daemon.api.routes import ApiDeps
+from pc_daemon.dispatcher import ActionDispatcher
+from pc_daemon.engine import DaemonEngine
+from pc_daemon.plugins import PluginRegistry
+from pc_daemon.storage import Database
+from shared.mqtt_topics import Topic
+
+
+class NullPublisher:
+    def publish(self, topic: Topic | str, payload: str, qos: int = 0, retain: bool = False) -> None:
+        pass
+
+
+def test_api_crud_openapi_and_websocket(tmp_path: Path) -> None:
+    db = Database(f"sqlite:///{(tmp_path / 'api.db').as_posix()}")
+    snapshot = db.initialize()
+    dispatcher = ActionDispatcher(registry=PluginRegistry())
+    engine = DaemonEngine(
+        snapshot=snapshot,
+        reload_snapshot=db.reload_snapshot,
+        dispatcher=dispatcher,
+        publisher=NullPublisher(),
+    )
+    ws_hub = WsHub()
+    broker_host = "127.0.0.1"
+    broker_port = 1883
+
+    def set_broker(host: str, port: int) -> None:
+        nonlocal broker_host, broker_port
+        broker_host = host
+        broker_port = port
+
+    deps = ApiDeps(
+        database=db,
+        engine=engine,
+        ws_hub=ws_hub,
+        get_broker=lambda: (broker_host, broker_port),
+        set_broker=set_broker,
+    )
+    app = create_app(deps, static_dir=None)
+
+    try:
+        with TestClient(app) as client:
+            # OpenAPI schema is generated cleanly
+            openapi = client.get("/openapi.json")
+            assert openapi.status_code == 200
+            assert "/api/profiles" in openapi.json()["paths"]
+
+            # Status + Broker update
+            st = client.get("/api/status").json()
+            assert st["broker_host"] == "127.0.0.1"
+            assert st["active_profile"] == "Default"
+
+            upd = client.put("/api/settings/broker", json={"host": "192.168.1.42", "port": 1883})
+            assert upd.status_code == 200
+            assert (broker_host, broker_port) == ("192.168.1.42", 1883)
+
+            # Profiles CRUD
+            res = client.post(
+                "/api/profiles",
+                json={"name": "Gaming", "rfid_uid": "AA-11-22-33", "is_default": False},
+            )
+            assert res.status_code == 201
+            profile_id = res.json()["id"]
+
+            dup = client.post(
+                "/api/profiles",
+                json={"name": "Dup", "rfid_uid": "AA-11-22-33", "is_default": False},
+            )
+            assert dup.status_code == 409
+
+            # Apps CRUD + global '*' protection
+            apps = client.get("/api/apps").json()
+            global_app = next(a for a in apps if a["process_name"] == "*")
+            assert client.delete(f"/api/apps/{global_app['id']}").status_code == 400
+
+            app_res = client.post(
+                "/api/apps",
+                json={"process_name": "vlc.exe", "display_name": "VLC"},
+            )
+            assert app_res.status_code == 201
+            app_id = app_res.json()["id"]
+
+            # Mappings CRUD
+            map_res = client.post(
+                "/api/mappings",
+                json={
+                    "profile_id": profile_id,
+                    "app_id": app_id,
+                    "control": "green",
+                    "gesture": "short",
+                    "label": "Pause",
+                    "steps": [{"plugin": "keyboard", "action": "tap", "params": {"key": "space"}}],
+                },
+            )
+            assert map_res.status_code == 201
+            mapping_id = map_res.json()["id"]
+            assert client.delete(f"/api/mappings/{mapping_id}").status_code == 204
+
+            # Automations CRUD
+            auto_res = client.post(
+                "/api/automations",
+                json={
+                    "profile_id": profile_id,
+                    "trigger": "profile:enter",
+                    "enabled": True,
+                    "steps": [
+                        {
+                            "plugin": "audio",
+                            "action": "set_mute",
+                            "params": {"target": "discord.exe", "muted": True},
+                        }
+                    ],
+                },
+            )
+            assert auto_res.status_code == 201
+            auto_id = auto_res.json()["id"]
+            assert client.delete(f"/api/automations/{auto_id}").status_code == 204
+
+            # Media transport actions on audio plugin pass strict validation
+            media_map = client.post(
+                "/api/mappings",
+                json={
+                    "profile_id": profile_id,
+                    "app_id": app_id,
+                    "control": "green",
+                    "gesture": "double",
+                    "label": "Next",
+                    "steps": [
+                        {"plugin": "audio", "action": "next", "params": {"target": "active"}}
+                    ],
+                },
+            )
+            assert media_map.status_code == 201
+            assert client.delete(f"/api/mappings/{media_map.json()['id']}").status_code == 204
+
+            # Strict enum validation rejects unknown trigger or mismatched plugin/action
+            bad_trigger = client.post(
+                "/api/automations",
+                json={
+                    "profile_id": profile_id,
+                    "trigger": "invalid:trigger",
+                    "enabled": True,
+                    "steps": [{"plugin": "delay", "action": "sleep", "params": {"ms": 10}}],
+                },
+            )
+            assert bad_trigger.status_code == 422
+
+            bad_action = client.post(
+                "/api/mappings",
+                json={
+                    "profile_id": profile_id,
+                    "app_id": app_id,
+                    "control": "green",
+                    "gesture": "short",
+                    "label": "Bad",
+                    "steps": [{"plugin": "keyboard", "action": "toggle_mute", "params": {}}],
+                },
+            )
+            assert bad_action.status_code == 422
+
+            # Cleanup created app and profile
+            assert client.delete(f"/api/apps/{app_id}").status_code == 204
+            assert client.delete(f"/api/profiles/{profile_id}").status_code == 204
+
+            # WebSocket sends initial status payload
+            with client.websocket_connect("/api/ws") as ws:
+                msg = ws.receive_json()
+                assert msg["event"] == "status"
+                assert msg["data"]["broker_host"] == "192.168.1.42"
+    finally:
+        dispatcher.close()
+        db.close()

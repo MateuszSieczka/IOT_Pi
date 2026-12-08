@@ -1,0 +1,105 @@
+import ctypes
+import logging
+import threading
+from collections.abc import Callable
+from ctypes import wintypes
+
+import psutil
+import win32api
+import win32con
+import win32gui
+import win32process
+
+logger = logging.getLogger(__name__)
+
+EVENT_SYSTEM_FOREGROUND = 0x0003
+WINEVENT_OUTOFCONTEXT = 0x0000
+
+WIN_EVENT_PROC = ctypes.WINFUNCTYPE(
+    None,
+    wintypes.HANDLE,
+    wintypes.DWORD,
+    wintypes.HWND,
+    wintypes.LONG,
+    wintypes.LONG,
+    wintypes.DWORD,
+    wintypes.DWORD,
+)
+
+WindowChangeCallback = Callable[[str], None]
+
+
+def resolve_process_name(hwnd: int) -> str | None:
+    if not hwnd:
+        return None
+    _, pid = win32process.GetWindowThreadProcessId(hwnd)
+    if pid <= 0:
+        return None
+    try:
+        return psutil.Process(pid).name().lower()
+    except (psutil.NoSuchProcess, psutil.AccessDenied):
+        return None
+
+
+class WindowWatcher:
+    """Monitors foreground window changes via Win32 SetWinEventHook."""
+
+    def __init__(self, on_change: WindowChangeCallback) -> None:
+        self._on_change = on_change
+        self._thread: threading.Thread | None = None
+        self._thread_id: int | None = None
+        self._ready = threading.Event()
+        self._last_process: str = ""
+        self._callback_ref: object | None = None
+
+    def start(self) -> None:
+        self._thread = threading.Thread(
+            target=self._run,
+            name="gizmo-win-watcher",
+            daemon=True,
+        )
+        self._thread.start()
+        self._ready.wait(timeout=2.0)
+
+    def stop(self) -> None:
+        if self._thread_id is not None:
+            win32api.PostThreadMessage(self._thread_id, win32con.WM_QUIT, 0, 0)
+        if self._thread is not None:
+            self._thread.join(timeout=2.0)
+
+    def _emit_if_changed(self, hwnd: int) -> None:
+        process_name = resolve_process_name(hwnd)
+        if process_name and process_name != self._last_process:
+            self._last_process = process_name
+            self._on_change(process_name)
+
+    def _run(self) -> None:
+        self._thread_id = win32api.GetCurrentThreadId()
+        user32 = ctypes.windll.user32
+
+        @WIN_EVENT_PROC
+        def _win_event_callback(_hook, _event, hwnd, _id_obj, _id_child, _thread, _time) -> None:
+            self._emit_if_changed(int(hwnd))
+
+        # Keep ctypes callback reference alive for the lifetime of the hook.
+        self._callback_ref = _win_event_callback
+        hook = user32.SetWinEventHook(
+            EVENT_SYSTEM_FOREGROUND,
+            EVENT_SYSTEM_FOREGROUND,
+            0,
+            _win_event_callback,
+            0,
+            0,
+            WINEVENT_OUTOFCONTEXT,
+        )
+        self._ready.set()
+
+        if not hook:
+            logger.error("Failed to install SetWinEventHook")
+            return
+
+        self._emit_if_changed(win32gui.GetForegroundWindow())
+        try:
+            win32gui.PumpMessages()
+        finally:
+            user32.UnhookWinEvent(hook)

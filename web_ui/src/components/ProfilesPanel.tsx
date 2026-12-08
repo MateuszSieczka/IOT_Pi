@@ -1,0 +1,119 @@
+import { useState } from "react";
+
+import type { Profile, ProfileInput } from "../types/api";
+
+interface Props {
+  profiles: Profile[];
+  lastRfidUid: string | null;
+  onCreate: (input: ProfileInput) => Promise<void>;
+  onUpdate: (id: number, input: ProfileInput) => Promise<void>;
+  onDelete: (id: number) => Promise<void>;
+}
+
+export function ProfilesPanel({ profiles, lastRfidUid, onCreate, onUpdate, onDelete }: Props) {
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [name, setName] = useState("");
+  const [rfidUid, setRfidUid] = useState("");
+  const [isDefault, setIsDefault] = useState(false);
+
+  const reset = () => {
+    setEditingId(null);
+    setName("");
+    setRfidUid("");
+    setIsDefault(false);
+  };
+
+  const startEdit = (p: Profile) => {
+    setEditingId(p.id);
+    setName(p.name);
+    setRfidUid(p.rfid_uid ?? "");
+    setIsDefault(p.is_default);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const payload: ProfileInput = {
+      name: name.trim(),
+      rfid_uid: rfidUid.trim() || null,
+      is_default: isDefault,
+    };
+    if (editingId === null) {
+      await onCreate(payload);
+    } else {
+      await onUpdate(editingId, payload);
+    }
+    reset();
+  };
+
+  return (
+    <section>
+      <h2>Profiles & RFID</h2>
+      <form className="row" onSubmit={(e) => void handleSubmit(e)}>
+        <input
+          required
+          placeholder="Profile name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <input
+          placeholder="RFID UID (optional)"
+          value={rfidUid}
+          onChange={(e) => setRfidUid(e.target.value)}
+        />
+        <button
+          type="button"
+          disabled={!lastRfidUid}
+          onClick={() => lastRfidUid && setRfidUid(lastRfidUid)}
+        >
+          Use last RFID
+        </button>
+        <label>
+          <input
+            type="checkbox"
+            checked={isDefault}
+            onChange={(e) => setIsDefault(e.target.checked)}
+          />
+          Default
+        </label>
+        <button type="submit">{editingId === null ? "Add" : "Save"}</button>
+        {editingId !== null && (
+          <button type="button" onClick={reset}>
+            Cancel
+          </button>
+        )}
+      </form>
+
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Name</th>
+            <th>RFID UID</th>
+            <th>Default</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {profiles.map((p) => (
+            <tr key={p.id}>
+              <td>{p.id}</td>
+              <td>{p.name}</td>
+              <td>
+                <code>{p.rfid_uid ?? "-"}</code>
+              </td>
+              <td>{p.is_default ? "yes" : ""}</td>
+              <td>
+                <button type="button" onClick={() => startEdit(p)}>
+                  Edit
+                </button>{" "}
+                <button type="button" onClick={() => void onDelete(p.id)}>
+                  Delete
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}

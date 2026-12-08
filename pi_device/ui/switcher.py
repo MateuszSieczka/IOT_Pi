@@ -1,0 +1,61 @@
+from enum import StrEnum
+
+from pi_device.apps.base import GizmoApp
+from pi_device.input_events import ButtonEvent, EncoderEvent, InputEvent
+from shared.protocol import AppMode, ControlType, GestureType
+
+
+class SwitcherAction(StrEnum):
+    NONE = "none"
+    CANCEL = "cancel"
+    SELECT = "select"
+
+
+class AppSwitcher:
+    """Modal overlay for switching between registered Gizmo apps."""
+
+    def __init__(self, apps: tuple[GizmoApp, ...]) -> None:
+        self._apps = apps
+        self._open = False
+        self._selected_index = 0
+
+    @property
+    def is_open(self) -> bool:
+        return self._open
+
+    @property
+    def apps(self) -> tuple[GizmoApp, ...]:
+        return self._apps
+
+    @property
+    def selected_index(self) -> int:
+        return self._selected_index
+
+    @property
+    def selected_mode(self) -> AppMode:
+        return self._apps[self._selected_index].mode
+
+    def open(self, current_mode: AppMode) -> None:
+        for idx, app in enumerate(self._apps):
+            if app.mode == current_mode:
+                self._selected_index = idx
+                break
+        self._open = True
+
+    def close(self) -> None:
+        self._open = False
+
+    def handle_input(self, event: InputEvent) -> SwitcherAction:
+        match event:
+            case EncoderEvent(delta=delta) if delta != 0:
+                step = 1 if delta > 0 else -1
+                self._selected_index = (self._selected_index + step) % len(self._apps)
+                return SwitcherAction.NONE
+            case ButtonEvent(button=ControlType.GREEN, gesture=GestureType.SHORT):
+                self._open = False
+                return SwitcherAction.SELECT
+            case ButtonEvent(button=ControlType.RED, gesture=GestureType.SHORT | GestureType.LONG):
+                self._open = False
+                return SwitcherAction.CANCEL
+            case _:
+                return SwitcherAction.NONE
