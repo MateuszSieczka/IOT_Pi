@@ -43,7 +43,7 @@ def _to_mapping_out(row: MappingORM) -> MappingOut:
         control=ControlType(row.control),
         gesture=GestureType(row.gesture),
         label=row.label,
-        steps=[ActionStepDTO(**step) for step in row.steps_json],
+        steps=[ActionStepDTO.model_validate(step) for step in row.steps_json],
     )
 
 
@@ -53,7 +53,7 @@ def _to_automation_out(row: AutomationORM) -> AutomationOut:
         profile_id=row.profile_id,
         trigger=TriggerType(row.trigger),
         enabled=row.enabled,
-        steps=[ActionStepDTO(**step) for step in row.steps_json],
+        steps=[ActionStepDTO.model_validate(step) for step in row.steps_json],
     )
 
 

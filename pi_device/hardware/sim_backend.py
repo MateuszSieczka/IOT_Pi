@@ -114,18 +114,18 @@ class SimulatorHost:
         user32.SetWindowLongW(hwnd, GWL_EXSTYLE, ex_style | WS_EX_NOACTIVATE)
         user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, SWP_FRAME_FLAGS)
 
-        @_WNDPROC
-        def _wndproc(w_hwnd, msg, wparam, lparam):
+        def _handle_msg(w_hwnd: int, msg: int, wparam: int, lparam: int) -> int:
             if msg == WM_MOUSEACTIVATE:
                 return MA_NOACTIVATE
-            return user32.CallWindowProcW(self._orig_wndproc, w_hwnd, msg, wparam, lparam)
+            return int(user32.CallWindowProcW(self._orig_wndproc, w_hwnd, msg, wparam, lparam))
 
+        wndproc = _WNDPROC(_handle_msg)
         self._top_hwnd = hwnd
-        self._wndproc_ref = _wndproc
+        self._wndproc_ref = wndproc
         self._orig_wndproc = user32.SetWindowLongPtrW(
             hwnd,
             GWL_WNDPROC,
-            ctypes.cast(_wndproc, ctypes.c_void_p).value,
+            ctypes.cast(wndproc, ctypes.c_void_p).value,
         )
 
     def _restore_wndproc(self) -> None:

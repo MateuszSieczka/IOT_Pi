@@ -3,6 +3,7 @@ from PIL import Image
 from pi_device.apps import create_default_registry
 from pi_device.device import GizmoDevice, HardwareInputEvent, MqttInboundEvent, MqttLinkEvent
 from pi_device.hardware import NullLedBackend
+from pi_device.hardware.base import InputCallback
 from pi_device.input_events import ButtonEvent, EncoderEvent, RfidEvent
 from pi_device.ui import OLED_HEIGHT, OLED_WIDTH
 from shared.mqtt_topics import Topic
@@ -30,7 +31,7 @@ class FakeDisplay:
 
 
 class FakeInputs:
-    def start(self, on_event) -> None:
+    def start(self, on_event: InputCallback) -> None:
         pass
 
     def stop(self) -> None:

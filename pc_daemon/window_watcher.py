@@ -36,7 +36,7 @@ def resolve_process_name(hwnd: int) -> str | None:
     if pid <= 0:
         return None
     try:
-        return psutil.Process(pid).name().lower()
+        return str(psutil.Process(pid).name()).lower()
     except (psutil.NoSuchProcess, psutil.AccessDenied):
         return None
 
@@ -77,17 +77,25 @@ class WindowWatcher:
         self._thread_id = win32api.GetCurrentThreadId()
         user32 = ctypes.windll.user32
 
-        @WIN_EVENT_PROC
-        def _win_event_callback(_hook, _event, hwnd, _id_obj, _id_child, _thread, _time) -> None:
-            self._emit_if_changed(int(hwnd))
+        def _on_win_event(
+            _hook: int,
+            _event: int,
+            hwnd: int,
+            _id_obj: int,
+            _id_child: int,
+            _thread: int,
+            _time: int,
+        ) -> None:
+            self._emit_if_changed(hwnd)
 
         # Keep ctypes callback reference alive for the lifetime of the hook.
-        self._callback_ref = _win_event_callback
+        win_event_callback = WIN_EVENT_PROC(_on_win_event)
+        self._callback_ref = win_event_callback
         hook = user32.SetWinEventHook(
             EVENT_SYSTEM_FOREGROUND,
             EVENT_SYSTEM_FOREGROUND,
             0,
-            _win_event_callback,
+            win_event_callback,
             0,
             0,
             WINEVENT_OUTOFCONTEXT,
