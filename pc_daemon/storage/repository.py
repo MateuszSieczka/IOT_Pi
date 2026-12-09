@@ -5,30 +5,24 @@ from sqlalchemy.orm import Session
 
 from pc_daemon.models import (
     GLOBAL_APP_PROCESS,
-    ActionStep,
     AppConfig,
     Automation,
     ConfigSnapshot,
     Mapping,
-    PluginName,
     Profile,
     TriggerType,
-    parse_action,
 )
+from pc_daemon.steps import ActionStep, parse_action_step
 from pc_daemon.storage.orm import AppORM, AutomationORM, MappingORM, ProfileORM
 from shared.protocol import ControlType, GestureType
 
 
 def _parse_steps(raw_steps: list[dict[str, Any]]) -> tuple[ActionStep, ...]:
-    parsed: list[ActionStep] = []
-    for step in raw_steps:
-        plugin = PluginName(step["plugin"])
-        action = parse_action(plugin, str(step["action"]))
-        parsed.append(ActionStep(plugin=plugin, action=action, params=dict(step.get("params", {}))))
-    return tuple(parsed)
+    return tuple(parse_action_step(step) for step in raw_steps)
 
 
 def load_snapshot(session: Session) -> ConfigSnapshot:
+    """Read all ORM tables and return a detached, immutable ConfigSnapshot."""
     profile_rows = session.scalars(select(ProfileORM)).all()
     if not profile_rows:
         raise RuntimeError("Database contains no profiles")

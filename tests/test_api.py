@@ -9,11 +9,11 @@ from pc_daemon.engine import DaemonEngine
 from pc_daemon.plugins import PluginRegistry
 from pc_daemon.storage import Database
 from shared.mqtt_client import MqttPublisher
-from shared.mqtt_topics import Topic
+from shared.mqtt_topics import PcToPiTopic
 
 
-class NullPublisher(MqttPublisher):
-    def publish(self, topic: Topic | str, payload: str, qos: int = 0, retain: bool = False) -> None:
+class NullPublisher(MqttPublisher[PcToPiTopic]):
+    def publish(self, topic: PcToPiTopic, payload: str, qos: int = 0, retain: bool = False) -> None:
         pass
 
 
@@ -164,6 +164,25 @@ def test_api_crud_openapi_and_websocket(tmp_path: Path) -> None:
                 },
             )
             assert bad_action.status_code == 422
+
+            bad_params = client.post(
+                "/api/mappings",
+                json={
+                    "profile_id": profile_id,
+                    "app_id": app_id,
+                    "control": "green",
+                    "gesture": "short",
+                    "label": "BadVol",
+                    "steps": [
+                        {
+                            "plugin": "audio",
+                            "action": "set_volume",
+                            "params": {"target": "active", "level": 5.0},
+                        }
+                    ],
+                },
+            )
+            assert bad_params.status_code == 422
 
             # Cleanup created app and profile
             assert client.delete(f"/api/apps/{app_id}").status_code == 204

@@ -7,7 +7,7 @@ from pi_device.hardware.base import InputCallback
 from pi_device.input_events import ButtonEvent, EncoderEvent, RfidEvent
 from pi_device.ui import OLED_HEIGHT, OLED_WIDTH
 from shared.mqtt_client import MqttPublisher
-from shared.mqtt_topics import Topic
+from shared.mqtt_topics import PcToPiTopic, PiToPcTopic
 from shared.protocol import (
     AppMode,
     AppStatePayload,
@@ -39,13 +39,12 @@ class FakeInputs(InputBackend):
         pass
 
 
-class FakePublisher(MqttPublisher):
+class FakePublisher(MqttPublisher[PiToPcTopic]):
     def __init__(self) -> None:
-        self.messages: list[tuple[str, str, bool]] = []
+        self.messages: list[tuple[PiToPcTopic, str, bool]] = []
 
-    def publish(self, topic: Topic | str, payload: str, qos: int = 0, retain: bool = False) -> None:
-        key = topic.value if isinstance(topic, Topic) else topic
-        self.messages.append((key, payload, retain))
+    def publish(self, topic: PiToPcTopic, payload: str, qos: int = 0, retain: bool = False) -> None:
+        self.messages.append((topic, payload, retain))
 
 
 def test_pi_device_app_control_switcher_and_rendering() -> None:
@@ -63,7 +62,7 @@ def test_pi_device_app_control_switcher_and_rendering() -> None:
     device.handle_event(MqttLinkEvent(connected=True), now=1.0)
     device.handle_event(
         MqttInboundEvent(
-            Topic.OUT_APP_STATE,
+            PcToPiTopic.APP_STATE,
             AppStatePayload(
                 profile="Default",
                 app_name="Chrome",
@@ -81,19 +80,19 @@ def test_pi_device_app_control_switcher_and_rendering() -> None:
 
     # RFID event publishes to gizmo/in/rfid
     device.handle_event(HardwareInputEvent(RfidEvent(uid="SIM-WORK")), now=1.3)
-    assert (Topic.IN_RFID.value, RfidPayload(uid="SIM-WORK").to_json(), False) in pub.messages
+    assert (PiToPcTopic.RFID, RfidPayload(uid="SIM-WORK").to_json(), False) in pub.messages
 
     # Green short in APP mode publishes input
     device.handle_event(
         HardwareInputEvent(ButtonEvent(ControlType.GREEN, GestureType.SHORT)), now=1.4
     )
     expected_in = InputPayload(ControlType.GREEN, GestureType.SHORT).to_json()
-    assert (Topic.IN_INPUT.value, expected_in, False) in pub.messages
+    assert (PiToPcTopic.INPUT, expected_in, False) in pub.messages
 
     # Feedback toast displays and expires cleanly
     device.handle_event(
         MqttInboundEvent(
-            Topic.OUT_FEEDBACK, FeedbackPayload(text="Vol 50%", duration_ms=500).to_json()
+            PcToPiTopic.FEEDBACK, FeedbackPayload(text="Vol 50%", duration_ms=500).to_json()
         ),
         now=2.0,
     )
@@ -113,7 +112,7 @@ def test_pi_device_app_control_switcher_and_rendering() -> None:
     )
     assert device.switcher.is_open is False
     assert device.active_app.mode == AppMode.HOME
-    assert (Topic.IN_MODE.value, ModePayload(AppMode.HOME).to_json(), True) in pub.messages
+    assert (PiToPcTopic.MODE, ModePayload(AppMode.HOME).to_json(), True) in pub.messages
 
     # Render placeholder app frame
     device.tick(now=3.4)

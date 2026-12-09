@@ -1,6 +1,10 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Generic, TypeVar
+
+from pc_daemon.steps import ActionStep, PluginName
+
+StepT_contra = TypeVar("StepT_contra", bound=ActionStep, contravariant=True)
 
 
 @dataclass(frozen=True, slots=True)
@@ -9,24 +13,28 @@ class ExecutionContext:
     delta: int = 0
 
 
-class ActionPlugin(ABC):
-    name: str
+class ActionPlugin(ABC, Generic[StepT_contra]):
+    """Base interface for pluggable PC action executors (keyboard, audio, Spotify, etc.)."""
+
+    name: PluginName
 
     @abstractmethod
-    def execute(self, action: str, params: dict[str, Any], ctx: ExecutionContext) -> str | None: ...
+    def execute(self, step: StepT_contra, ctx: ExecutionContext) -> str | None: ...
 
     def close(self) -> None:
         pass
 
 
 class PluginRegistry:
-    def __init__(self) -> None:
-        self._plugins: dict[str, ActionPlugin] = {}
+    """Registry mapping plugin names to active ActionPlugin instances."""
 
-    def register(self, plugin: ActionPlugin) -> None:
+    def __init__(self) -> None:
+        self._plugins: dict[PluginName, ActionPlugin[Any]] = {}
+
+    def register(self, plugin: ActionPlugin[Any]) -> None:
         self._plugins[plugin.name] = plugin
 
-    def get(self, name: str) -> ActionPlugin:
+    def get(self, name: PluginName) -> ActionPlugin[Any]:
         try:
             return self._plugins[name]
         except KeyError as exc:

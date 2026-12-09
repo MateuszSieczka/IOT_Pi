@@ -1,25 +1,10 @@
-from typing import Any, Self
+from typing import Literal, TypeAlias
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 
-from pc_daemon.models import (
-    ActionName,
-    PluginName,
-    TriggerType,
-    parse_action,
-)
+from pc_daemon.models import TriggerType, WsEventType
+from pc_daemon.steps import ActionStep
 from shared.protocol import AppMode, ControlType, GestureType
-
-
-class ActionStepDTO(BaseModel):
-    plugin: PluginName
-    action: ActionName
-    params: dict[str, Any] = Field(default_factory=dict)
-
-    @model_validator(mode="after")
-    def _validate_action_for_plugin(self) -> Self:
-        self.action = parse_action(self.plugin, self.action.value)
-        return self
 
 
 class BrokerSettingsDTO(BaseModel):
@@ -67,7 +52,7 @@ class MappingIn(BaseModel):
     control: ControlType
     gesture: GestureType
     label: str = Field(default="", max_length=32)
-    steps: list[ActionStepDTO] = Field(min_length=1)
+    steps: list[ActionStep] = Field(min_length=1)
 
 
 class MappingOut(BaseModel):
@@ -77,14 +62,14 @@ class MappingOut(BaseModel):
     control: ControlType
     gesture: GestureType
     label: str
-    steps: list[ActionStepDTO]
+    steps: list[ActionStep]
 
 
 class AutomationIn(BaseModel):
     profile_id: int | None = None
     trigger: TriggerType
     enabled: bool = True
-    steps: list[ActionStepDTO] = Field(min_length=1)
+    steps: list[ActionStep] = Field(min_length=1)
 
 
 class AutomationOut(BaseModel):
@@ -92,4 +77,21 @@ class AutomationOut(BaseModel):
     profile_id: int | None
     trigger: TriggerType
     enabled: bool
-    steps: list[ActionStepDTO]
+    steps: list[ActionStep]
+
+
+class RfidEventDTO(BaseModel):
+    uid: str
+
+
+class StatusWsMessage(BaseModel):
+    event: Literal[WsEventType.STATUS] = WsEventType.STATUS
+    data: StatusDTO
+
+
+class RfidWsMessage(BaseModel):
+    event: Literal[WsEventType.RFID] = WsEventType.RFID
+    data: RfidEventDTO
+
+
+WsMessage: TypeAlias = StatusWsMessage | RfidWsMessage

@@ -10,7 +10,7 @@ from pi_device.hardware.base import DisplayBackend, InputBackend, LedBackend
 from pi_device.input_events import ButtonEvent, InputEvent, RfidEvent
 from pi_device.ui import AppSwitcher, OledRenderer, SwitcherAction
 from shared.mqtt_client import MqttPublisher
-from shared.mqtt_topics import Topic
+from shared.mqtt_topics import PcToPiTopic, PiToPcTopic
 from shared.protocol import (
     AppMode,
     AppStatePayload,
@@ -59,7 +59,7 @@ class GizmoDevice:
         display: DisplayBackend,
         inputs: InputBackend,
         leds: LedBackend,
-        publisher: MqttPublisher,
+        publisher: MqttPublisher[PiToPcTopic],
         initial_mode: AppMode = AppMode.APP,
         min_frame_interval_s: float = 0.05,
     ) -> None:
@@ -131,6 +131,7 @@ class GizmoDevice:
                 self._handle_mqtt(topic, payload, ts)
 
     def tick(self, now: float | None = None) -> None:
+        """Expire feedback toasts and flush dirty frames within the FPS cap."""
         ts = time.monotonic() if now is None else now
         if self._ctx.feedback is not None and ts >= self._ctx.feedback_expires_at:
             self._ctx.feedback = None
@@ -167,7 +168,7 @@ class GizmoDevice:
 
     def _handle_input(self, event: InputEvent) -> None:
         if isinstance(event, RfidEvent):
-            self._publisher.publish(Topic.IN_RFID, RfidPayload(uid=event.uid).to_json())
+            self._publisher.publish(PiToPcTopic.RFID, RfidPayload(uid=event.uid).to_json())
             return
 
         # RED long-press is system-reserved to toggle the App Switcher.
@@ -193,16 +194,16 @@ class GizmoDevice:
     def _handle_mqtt(self, topic: str, payload: str, now: float) -> None:
         try:
             match topic:
-                case Topic.OUT_APP_STATE:
+                case PcToPiTopic.APP_STATE:
                     self._ctx.app_state = AppStatePayload.from_json(payload)
                     self._ctx.pc_online = True
                     self._dirty = True
-                case Topic.OUT_FEEDBACK:
+                case PcToPiTopic.FEEDBACK:
                     fb = FeedbackPayload.from_json(payload)
                     self._ctx.feedback = fb
                     self._ctx.feedback_expires_at = now + (fb.duration_ms / 1000.0)
                     self._dirty = True
-                case Topic.STATUS_PC:
+                case PcToPiTopic.STATUS_PC:
                     self._ctx.pc_online = payload == DeviceStatus.ONLINE
                     self._dirty = True
         except (ValueError, KeyError, TypeError) as exc:
@@ -219,7 +220,7 @@ class GizmoDevice:
         logger.info("Switched active app to %s", mode.value)
 
     def _publish_input(self, payload: InputPayload) -> None:
-        self._publisher.publish(Topic.IN_INPUT, payload.to_json())
+        self._publisher.publish(PiToPcTopic.INPUT, payload.to_json())
 
     def _publish_mode(self, mode: AppMode) -> None:
-        self._publisher.publish(Topic.IN_MODE, ModePayload(mode=mode).to_json(), retain=True)
+        self._publisher.publish(PiToPcTopic.MODE, ModePayload(mode=mode).to_json(), retain=True)

@@ -1,14 +1,18 @@
 from enum import StrEnum
 
 
-class Topic(StrEnum):
-    # RPi -> PC
-    IN_RFID = "gizmo/in/rfid"
-    IN_INPUT = "gizmo/in/input"
-    IN_MODE = "gizmo/in/mode"
+class PiToPcTopic(StrEnum):
+    """MQTT topics published by Raspberry Pi and subscribed by PC daemon."""
+
+    RFID = "gizmo/in/rfid"
+    INPUT = "gizmo/in/input"
+    MODE = "gizmo/in/mode"
     STATUS_PI = "gizmo/status/pi"
 
-    # PC -> RPi
-    OUT_APP_STATE = "gizmo/out/app_state"
-    OUT_FEEDBACK = "gizmo/out/feedback"
+
+class PcToPiTopic(StrEnum):
+    """MQTT topics published by PC daemon and subscribed by Raspberry Pi."""
+
+    APP_STATE = "gizmo/out/app_state"
+    FEEDBACK = "gizmo/out/feedback"
     STATUS_PC = "gizmo/status/pc"

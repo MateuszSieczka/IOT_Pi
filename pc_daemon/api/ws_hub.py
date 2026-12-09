@@ -1,9 +1,8 @@
 import asyncio
-from typing import Any
 
 from fastapi import WebSocket, WebSocketDisconnect
 
-from pc_daemon.models import WsEventType
+from pc_daemon.api.schemas import WsMessage
 
 
 class WsHub:
@@ -24,26 +23,26 @@ class WsHub:
     def disconnect(self, ws: WebSocket) -> None:
         self._clients.discard(ws)
 
-    def publish_threadsafe(self, event: WsEventType, data: dict[str, Any]) -> None:
+    def publish_threadsafe(self, message: WsMessage) -> None:
+        """Schedule a typed WebSocket broadcast from any non-asyncio worker thread."""
         if self._loop is None or self._loop.is_closed():
             return
-        self._loop.call_soon_threadsafe(
-            self._schedule_broadcast,
-            {"event": event.value, "data": data},
-        )
+        self._loop.call_soon_threadsafe(self._schedule_broadcast, message)
 
-    def _schedule_broadcast(self, message: dict[str, Any]) -> None:
+    def _schedule_broadcast(self, message: WsMessage) -> None:
         if not self._clients:
             return
+        # Retain a strong reference until completion so Python GC cannot cancel the task.
         task = asyncio.create_task(self._broadcast(message))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
-    async def _broadcast(self, message: dict[str, Any]) -> None:
+    async def _broadcast(self, message: WsMessage) -> None:
+        payload = message.model_dump(mode="json")
         dead: list[WebSocket] = []
         for ws in tuple(self._clients):
             try:
-                await ws.send_json(message)
+                await ws.send_json(payload)
             except (WebSocketDisconnect, RuntimeError, OSError):
                 dead.append(ws)
         for ws in dead:

@@ -2,45 +2,50 @@ import logging
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Any, TypeAlias
+from enum import StrEnum
+from typing import Any, Generic, TypeAlias, TypeVar
 
 import paho.mqtt.client as mqtt
 from paho.mqtt.enums import CallbackAPIVersion
 from paho.mqtt.properties import Properties
 from paho.mqtt.reasoncodes import ReasonCode
 
-from shared.mqtt_topics import Topic
 from shared.protocol import DeviceStatus
 
 logger = logging.getLogger(__name__)
+
+PubTopicT = TypeVar("PubTopicT", bound=StrEnum)
+SubTopicT = TypeVar("SubTopicT", bound=StrEnum)
 
 MessageHandler: TypeAlias = Callable[[str, str], None]
 ConnectionHandler: TypeAlias = Callable[[bool], None]
 
 
-class MqttPublisher(ABC):
+class MqttPublisher(ABC, Generic[PubTopicT]):
+    """Direction-typed publish contract decoupled from paho-mqtt for testability."""
+
     @abstractmethod
     def publish(
-        self, topic: Topic | str, payload: str, qos: int = 0, retain: bool = False
+        self, topic: PubTopicT, payload: str, qos: int = 0, retain: bool = False
     ) -> None: ...
 
 
 @dataclass(frozen=True, slots=True)
-class MqttBrokerConfig:
+class MqttBrokerConfig(Generic[PubTopicT]):
     host: str = "127.0.0.1"
     port: int = 1883
     keepalive: int = 30
     client_id: str = "gizmo-client"
-    status_topic: Topic | None = None
+    status_topic: PubTopicT | None = None
 
 
-class MqttClient(MqttPublisher):
-    """Thin paho-mqtt 2.x wrapper with LWT, auto-resubscribe, and callbacks."""
+class MqttClient(MqttPublisher[PubTopicT], Generic[PubTopicT, SubTopicT]):
+    """Thin paho-mqtt 2.x wrapper with LWT, auto-resubscribe, and direction-typed topics."""
 
     def __init__(
         self,
-        config: MqttBrokerConfig,
-        subscriptions: Sequence[Topic],
+        config: MqttBrokerConfig[PubTopicT],
+        subscriptions: Sequence[SubTopicT],
         on_message: MessageHandler,
         on_connection_change: ConnectionHandler | None = None,
     ) -> None:
@@ -56,6 +61,7 @@ class MqttClient(MqttPublisher):
         )
         self._client.reconnect_delay_set(min_delay=1, max_delay=15)
 
+        # LWT notifies peers automatically if this process drops off the network.
         if config.status_topic is not None:
             self._client.will_set(
                 config.status_topic.value,
@@ -81,6 +87,7 @@ class MqttClient(MqttPublisher):
         return self._config.port
 
     def start(self) -> None:
+        """Connect asynchronously and start paho's background network thread."""
         self._client.connect_async(
             self._config.host,
             self._config.port,
@@ -105,14 +112,14 @@ class MqttClient(MqttPublisher):
         self.start()
 
     def stop(self) -> None:
+        """Publish clean offline status and stop the MQTT network loop."""
         if self._connected and self._config.status_topic is not None:
             self.publish(self._config.status_topic, DeviceStatus.OFFLINE.value, qos=1, retain=True)
         self._client.disconnect()
         self._client.loop_stop()
 
-    def publish(self, topic: Topic | str, payload: str, qos: int = 0, retain: bool = False) -> None:
-        topic_str = topic.value if isinstance(topic, Topic) else topic
-        self._client.publish(topic_str, payload=payload, qos=qos, retain=retain)
+    def publish(self, topic: PubTopicT, payload: str, qos: int = 0, retain: bool = False) -> None:
+        self._client.publish(topic.value, payload=payload, qos=qos, retain=retain)
 
     def _handle_connect(
         self,

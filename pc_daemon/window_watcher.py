@@ -31,6 +31,7 @@ WindowChangeCallback: TypeAlias = Callable[[str], None]
 
 
 def resolve_process_name(hwnd: int) -> str | None:
+    """Resolve a Win32 window handle to a lowercase executable name."""
     if not hwnd:
         return None
     _, pid = win32process.GetWindowThreadProcessId(hwnd)
@@ -63,6 +64,7 @@ class WindowWatcher:
         self._ready.wait(timeout=2.0)
 
     def stop(self) -> None:
+        """Signal the Win32 message loop to exit and join the watcher thread."""
         if self._thread_id is not None:
             win32api.PostThreadMessage(self._thread_id, win32con.WM_QUIT, 0, 0)
         if self._thread is not None:
@@ -107,6 +109,7 @@ class WindowWatcher:
             logger.error("Failed to install SetWinEventHook")
             return
 
+        # SetWinEventHook requires an active Win32 message pump on the registering thread.
         self._emit_if_changed(win32gui.GetForegroundWindow())
         try:
             win32gui.PumpMessages()

@@ -72,6 +72,7 @@ class RpiInputBackend(InputBackend):
             callback=self._on_button_edge,
             bouncetime=20,
         )
+        # Encoder omits bouncetime so rapid Gray-code edges are never dropped.
         gpio.add_event_detect(
             self._pins.encoder_left,
             gpio.BOTH,
@@ -159,6 +160,7 @@ class RpiInputBackend(InputBackend):
 
             uid = "-".join(f"{byte:02X}" for byte in raw_uid)
             now = time.monotonic()
+            # Cooldown suppresses repeated reads while a card stays near MFRC522.
             if uid == last_uid and (now - last_seen_at) < RFID_COOLDOWN_S:
                 continue
 

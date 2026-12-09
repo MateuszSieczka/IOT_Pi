@@ -8,6 +8,7 @@ import webbrowser
 
 from pc_daemon.api import ApiServer, WsHub, create_app
 from pc_daemon.api.routes import ApiDeps, build_status_dto
+from pc_daemon.api.schemas import RfidEventDTO, RfidWsMessage, StatusWsMessage
 from pc_daemon.config import DaemonConfig, parse_args, save_broker_config
 from pc_daemon.dispatcher import ActionDispatcher
 from pc_daemon.engine import (
@@ -17,13 +18,12 @@ from pc_daemon.engine import (
     MqttMessageEvent,
     RuntimeStatus,
 )
-from pc_daemon.models import WsEventType
 from pc_daemon.plugins import AudioPlugin, KeyboardPlugin, PluginRegistry
 from pc_daemon.storage import Database
 from pc_daemon.tray import TrayController
 from pc_daemon.window_watcher import WindowWatcher
 from shared.mqtt_client import MqttBrokerConfig, MqttClient
-from shared.mqtt_topics import Topic
+from shared.mqtt_topics import PcToPiTopic, PiToPcTopic
 from shared.protocol import FeedbackPayload
 
 
@@ -39,6 +39,7 @@ def _configure_logging(level_name: str) -> None:
 
 
 def _is_daemon_running(host: str, port: int) -> bool:
+    """Probe the local API port to enforce a single running daemon instance."""
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         sock.settimeout(0.25)
         return sock.connect_ex((host, port)) == 0
@@ -62,14 +63,14 @@ class DaemonApplication:
             registry=self._plugins,
             on_feedback=self._publish_feedback,
         )
-        self._mqtt = MqttClient(
+        self._mqtt: MqttClient[PcToPiTopic, PiToPcTopic] = MqttClient(
             config=MqttBrokerConfig(
                 host=cfg.broker_host,
                 port=cfg.broker_port,
                 client_id=f"gizmo-pc-daemon-{os.getpid()}",
-                status_topic=Topic.STATUS_PC,
+                status_topic=PcToPiTopic.STATUS_PC,
             ),
-            subscriptions=(Topic.IN_RFID, Topic.IN_INPUT, Topic.IN_MODE, Topic.STATUS_PI),
+            subscriptions=tuple(PiToPcTopic),
             on_message=self._on_mqtt_message,
             on_connection_change=self._on_mqtt_connection,
         )
@@ -112,6 +113,7 @@ class DaemonApplication:
                 while not self._shutdown.wait(timeout=0.5):
                     pass
         finally:
+            # Stop producers first, then drain engine/workers before closing SQLite.
             self._watcher.stop()
             self._api_server.stop()
             self._mqtt.stop()
@@ -124,7 +126,7 @@ class DaemonApplication:
         webbrowser.open(self._cfg.dashboard_url)
 
     def _publish_feedback(self, feedback: FeedbackPayload) -> None:
-        self._mqtt.publish(Topic.OUT_FEEDBACK, feedback.to_json())
+        self._mqtt.publish(PcToPiTopic.FEEDBACK, feedback.to_json())
 
     def _on_mqtt_message(self, topic: str, payload: str) -> None:
         self._engine.post(MqttMessageEvent(topic, payload))
@@ -135,13 +137,10 @@ class DaemonApplication:
     def _on_status_change(self, status: RuntimeStatus) -> None:
         if self._tray is not None:
             self._tray.update_status(status)
-        self._ws_hub.publish_threadsafe(
-            WsEventType.STATUS,
-            build_status_dto(self._api_deps).model_dump(),
-        )
+        self._ws_hub.publish_threadsafe(StatusWsMessage(data=build_status_dto(self._api_deps)))
 
     def _on_rfid_scan(self, uid: str) -> None:
-        self._ws_hub.publish_threadsafe(WsEventType.RFID, {"uid": uid})
+        self._ws_hub.publish_threadsafe(RfidWsMessage(data=RfidEventDTO(uid=uid)))
 
     def _set_broker(self, host: str, port: int) -> None:
         save_broker_config(self._cfg.config_path, host, port)

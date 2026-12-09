@@ -16,6 +16,8 @@ DEFAULT_STATIC_DIR = Path(__file__).resolve().parent.parent.parent / "web_ui" / 
 
 
 def create_app(deps: ApiDeps, static_dir: Path | None = DEFAULT_STATIC_DIR) -> FastAPI:
+    """Build the FastAPI application serving OpenAPI /api routes and built React UI."""
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         deps.ws_hub.bind_loop(asyncio.get_running_loop())

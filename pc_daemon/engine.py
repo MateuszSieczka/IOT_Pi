@@ -9,7 +9,7 @@ from pc_daemon.dispatcher import ActionDispatcher
 from pc_daemon.models import GLOBAL_APP_PROCESS, AppConfig, ConfigSnapshot, Profile, TriggerType
 from pc_daemon.plugins.base import ExecutionContext
 from shared.mqtt_client import MqttPublisher
-from shared.mqtt_topics import Topic
+from shared.mqtt_topics import PcToPiTopic, PiToPcTopic
 from shared.protocol import (
     AppMode,
     AppStatePayload,
@@ -78,7 +78,7 @@ class DaemonEngine:
         snapshot: ConfigSnapshot,
         reload_snapshot: Callable[[], ConfigSnapshot],
         dispatcher: ActionDispatcher,
-        publisher: MqttPublisher,
+        publisher: MqttPublisher[PcToPiTopic],
         on_status_change: StatusListener | None = None,
         on_rfid_scan: RfidListener | None = None,
     ) -> None:
@@ -112,6 +112,7 @@ class DaemonEngine:
         return self._active_app
 
     def get_status(self) -> RuntimeStatus:
+        """Thread-safe snapshot of current runtime state for API and tray."""
         with self._status_lock:
             return self._status_snapshot
 
@@ -135,6 +136,7 @@ class DaemonEngine:
             self.handle_event(event)
 
     def handle_event(self, event: EngineEvent) -> None:
+        """Process one engine event synchronously on the single consumer thread."""
         match event:
             case MqttConnectionEvent(connected=connected):
                 self._mqtt_connected = connected
@@ -162,15 +164,15 @@ class DaemonEngine:
     def _handle_mqtt(self, topic: str, payload: str) -> None:
         try:
             match topic:
-                case Topic.IN_RFID:
+                case PiToPcTopic.RFID:
                     self._handle_rfid(RfidPayload.from_json(payload).uid)
-                case Topic.IN_INPUT:
+                case PiToPcTopic.INPUT:
                     self._handle_input(InputPayload.from_json(payload))
-                case Topic.IN_MODE:
+                case PiToPcTopic.MODE:
                     self._pi_mode = ModePayload.from_json(payload).mode
                     logger.info("Pi mode changed to %s", self._pi_mode.value)
                     self._notify_status()
-                case Topic.STATUS_PI:
+                case PiToPcTopic.STATUS_PI:
                     self._pi_online = payload == DeviceStatus.ONLINE
                     if self._pi_online:
                         self._publish_app_state()
@@ -196,6 +198,7 @@ class DaemonEngine:
             self._run_automations(TriggerType.PROFILE_RESCAN)
             return
 
+        # Run exit automations for the outgoing profile before switching active state.
         self._run_automations(TriggerType.PROFILE_EXIT)
         self._active_profile = profile
         logger.info("Switched profile to %s (UID=%s)", profile.name, uid)
@@ -267,10 +270,11 @@ class DaemonEngine:
             red_hint=red,
             encoder_hint=encoder,
         )
-        self._publisher.publish(Topic.OUT_APP_STATE, state.to_json(), qos=0, retain=True)
+        # Retain app_state so a rebooted RPi receives the current screen immediately.
+        self._publisher.publish(PcToPiTopic.APP_STATE, state.to_json(), qos=0, retain=True)
 
     def _publish_feedback(self, feedback: FeedbackPayload) -> None:
-        self._publisher.publish(Topic.OUT_FEEDBACK, feedback.to_json(), qos=0, retain=False)
+        self._publisher.publish(PcToPiTopic.FEEDBACK, feedback.to_json(), qos=0, retain=False)
 
     def _build_status(self) -> RuntimeStatus:
         return RuntimeStatus(

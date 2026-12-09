@@ -25,6 +25,7 @@ class DaemonConfig:
 
 
 def load_broker_config(path: Path) -> tuple[str, int] | None:
+    """Read saved MQTT broker host/port from gizmo.toml, if present."""
     if not path.is_file():
         return None
     with path.open("rb") as fh:
@@ -38,11 +39,13 @@ def load_broker_config(path: Path) -> tuple[str, int] | None:
 
 
 def save_broker_config(path: Path, host: str, port: int) -> None:
+    """Persist MQTT broker host/port to gizmo.toml."""
     content = f'[broker]\nhost = "{host}"\nport = {port}\n'
     path.write_text(content, encoding="utf-8")
 
 
 def parse_args(argv: list[str] | None = None) -> DaemonConfig:
+    """Parse CLI flags, overriding saved gizmo.toml broker settings when provided."""
     parser = argparse.ArgumentParser(description="Gizmo PC daemon")
     parser.add_argument("--config", type=Path, default=Path("gizmo.toml"), help="Config TOML path")
     parser.add_argument(

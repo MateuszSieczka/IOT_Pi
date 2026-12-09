@@ -41,6 +41,7 @@ class ButtonStateMachine:
         self._pending_short_at: float | None = None
 
     def on_edge(self, pressed: bool, now: float) -> list[ButtonEvent]:
+        """Process a press/release transition; emits DOUBLE immediately on second release."""
         if pressed == self._pressed:
             return []
         self._pressed = pressed
@@ -62,6 +63,7 @@ class ButtonStateMachine:
         return []
 
     def tick(self, now: float) -> list[ButtonEvent]:
+        """Emit LONG while held past threshold, or SHORT once double-click window expires."""
         events: list[ButtonEvent] = []
         if (
             self._pressed

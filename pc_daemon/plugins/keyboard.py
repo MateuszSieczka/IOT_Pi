@@ -1,9 +1,13 @@
-from typing import Any
-
 from pynput.keyboard import Controller, Key, KeyCode
 
-from pc_daemon.models import KeyboardAction, PluginName
 from pc_daemon.plugins.base import ActionPlugin, ExecutionContext
+from pc_daemon.steps import (
+    KeyboardComboStep,
+    KeyboardStep,
+    KeyboardTapStep,
+    KeyboardTextStep,
+    PluginName,
+)
 
 SPECIAL_KEYS: dict[str, Key] = {
     "ctrl": Key.ctrl_l,
@@ -31,6 +35,7 @@ SPECIAL_KEYS: dict[str, Key] = {
 
 
 def resolve_key(name: str) -> Key | KeyCode:
+    """Map a normalized key name or single character to a pynput key object."""
     normalized = name.lower()
     if normalized in SPECIAL_KEYS:
         return SPECIAL_KEYS[normalized]
@@ -39,24 +44,24 @@ def resolve_key(name: str) -> Key | KeyCode:
     raise ValueError(f"Unsupported key: {name!r}")
 
 
-class KeyboardPlugin(ActionPlugin):
-    name = PluginName.KEYBOARD.value
+class KeyboardPlugin(ActionPlugin[KeyboardStep]):
+    """Sends keyboard taps, key combos, and text input via pynput."""
+
+    name = PluginName.KEYBOARD
 
     def __init__(self, controller: Controller | None = None) -> None:
         self._controller = controller or Controller()
 
-    def execute(self, action: str, params: dict[str, Any], ctx: ExecutionContext) -> str | None:
-        match KeyboardAction(action):
-            case KeyboardAction.TAP:
-                key = resolve_key(str(params["key"]))
-                self._controller.tap(key)
+    def execute(self, step: KeyboardStep, ctx: ExecutionContext) -> str | None:
+        match step:
+            case KeyboardTapStep(params=p):
+                self._controller.tap(resolve_key(p.key))
                 return None
-            case KeyboardAction.COMBO:
-                keys = [resolve_key(str(k)) for k in params["keys"]]
-                self._press_combo(keys)
+            case KeyboardComboStep(params=p):
+                self._press_combo([resolve_key(k) for k in p.keys])
                 return None
-            case KeyboardAction.TEXT:
-                self._controller.type(str(params["text"]))
+            case KeyboardTextStep(params=p):
+                self._controller.type(p.text)
                 return None
 
     def _press_combo(self, keys: list[Key | KeyCode]) -> None:
@@ -65,11 +70,9 @@ class KeyboardPlugin(ActionPlugin):
         *modifiers, final_key = keys
         for mod in modifiers:
             self._controller.press(mod)
+        # Release modifiers in reverse order inside finally so keys never stick.
         try:
             self._controller.tap(final_key)
         finally:
             for mod in reversed(modifiers):
                 self._controller.release(mod)
-
-    def close(self) -> None:
-        pass

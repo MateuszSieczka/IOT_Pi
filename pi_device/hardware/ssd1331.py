@@ -77,6 +77,7 @@ class SSD1331Display(DisplayBackend):
         self._write_commands(_INIT_COMMANDS)
 
     def show(self, image: Image.Image) -> None:
+        """Convert 96x64 RGB image to RGB565 and stream to OLED in 4KB SPI chunks."""
         if image.size != (OLED_WIDTH, OLED_HEIGHT):
             raise ValueError(f"Expected {OLED_WIDTH}x{OLED_HEIGHT} image, got {image.size}")
 

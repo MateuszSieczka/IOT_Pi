@@ -1,5 +1,4 @@
 from collections.abc import Callable
-from typing import Any
 
 import pystray
 from PIL import Image, ImageDraw
@@ -66,9 +65,9 @@ class TrayController:
     def _context_text(self, _item: pystray.MenuItem) -> str:
         return f"{self._profile} | {self._app}"
 
-    def _handle_open_ui(self, _icon: Any, _item: pystray.MenuItem) -> None:
+    def _handle_open_ui(self, _icon: object, _item: pystray.MenuItem) -> None:
         self._on_open_ui()
 
-    def _handle_quit(self, _icon: Any, _item: pystray.MenuItem) -> None:
+    def _handle_quit(self, _icon: object, _item: pystray.MenuItem) -> None:
         self._icon.stop()
         self._on_quit()

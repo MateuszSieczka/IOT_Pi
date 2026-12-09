@@ -4,8 +4,8 @@ from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from typing import TypeAlias
 
-from pc_daemon.models import ActionStep, PluginName
 from pc_daemon.plugins.base import ExecutionContext, PluginRegistry
+from pc_daemon.steps import ActionStep, DelaySleepStep
 from shared.protocol import FeedbackPayload
 
 logger = logging.getLogger(__name__)
@@ -32,6 +32,7 @@ class ActionDispatcher:
         ctx: ExecutionContext,
         default_label: str = "",
     ) -> Future[None]:
+        """Submit a macro step sequence for asynchronous execution."""
         return self._executor.submit(self._execute_steps, steps, ctx, default_label)
 
     def close(self, wait: bool = False) -> None:
@@ -46,14 +47,13 @@ class ActionDispatcher:
         last_message: str | None = None
         try:
             for step in steps:
-                if step.plugin == PluginName.DELAY:
-                    ms = int(step.params.get("ms", 0))
-                    if ms > 0:
-                        time.sleep(ms / 1000.0)
+                if isinstance(step, DelaySleepStep):
+                    if step.params.ms > 0:
+                        time.sleep(step.params.ms / 1000.0)
                     continue
 
-                plugin = self._registry.get(step.plugin.value)
-                result = plugin.execute(step.action.value, step.params, ctx)
+                plugin = self._registry.get(step.plugin)
+                result = plugin.execute(step, ctx)
                 if result:
                     last_message = result
         except Exception:
