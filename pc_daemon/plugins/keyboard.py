@@ -8,6 +8,7 @@ from pc_daemon.steps import (
     KeyboardTextStep,
     PluginName,
 )
+from shared.protocol import FeedbackPayload
 
 SPECIAL_KEYS: dict[str, Key] = {
     "ctrl": Key.ctrl_l,
@@ -52,7 +53,7 @@ class KeyboardPlugin(ActionPlugin[KeyboardStep]):
     def __init__(self, controller: Controller | None = None) -> None:
         self._controller = controller or Controller()
 
-    def execute(self, step: KeyboardStep, ctx: ExecutionContext) -> str | None:
+    def execute(self, step: KeyboardStep, ctx: ExecutionContext) -> FeedbackPayload | None:
         match step:
             case KeyboardTapStep(params=p):
                 self._controller.tap(resolve_key(p.key))

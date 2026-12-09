@@ -1,5 +1,4 @@
 import asyncio
-import re
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -30,6 +29,7 @@ from pc_daemon.steps import (
     AudioVolumeStep,
     PluginName,
 )
+from shared.protocol import FeedbackPayload
 
 SESSION_CACHE_TTL_S = 2.0
 
@@ -41,11 +41,15 @@ def _init_com_thread() -> None:
 def matches_media_session(process_name: str, app_user_model_id: str) -> bool:
     """Match an .exe name against a Windows SMTC AUMID (e.g. TIDALPlayer.exe -> com.squirrel.TIDAL)."""
     stem = process_name.lower().removesuffix(".exe")
-    app_id = app_user_model_id.lower()
-    if stem in app_id:
-        return True
-    tokens = [tok for tok in re.split(r"[._!\\/\s-]+", app_id) if len(tok) >= 3]
-    return any(tok in stem for tok in tokens)
+    # Extract the app segment (after '\' path, '!' UWP suffix, or final '.' in reverse-DNS IDs).
+    app_name = (
+        app_user_model_id.lower()
+        .removesuffix(".exe")
+        .rsplit("\\", 1)[-1]
+        .rsplit("!", 1)[-1]
+        .rsplit(".", 1)[-1]
+    )
+    return bool(app_name) and (stem in app_name or app_name in stem)
 
 
 def _apply_volume_step(
@@ -58,23 +62,23 @@ def _apply_volume_step(
     set_mute: Callable[[bool], None],
     vol_prefix: str,
     muted_labels: tuple[str, str],
-) -> str:
+) -> FeedbackPayload:
     match step:
         case AudioChangeVolumeStep(params=p):
             ticks = delta if delta != 0 else p.delta
             updated = max(0.0, min(1.0, get_volume() + p.step * ticks))
             set_volume(updated)
-            return f"{vol_prefix} {round(updated * 100)}%"
+            return FeedbackPayload(f"{vol_prefix} {round(updated * 100)}%")
         case AudioSetVolumeStep(params=p):
             set_volume(p.level)
-            return f"{vol_prefix} {round(p.level * 100)}%"
+            return FeedbackPayload(f"{vol_prefix} {round(p.level * 100)}%")
         case AudioToggleMuteStep():
             muted = not get_mute()
             set_mute(muted)
-            return muted_labels[0] if muted else muted_labels[1]
+            return FeedbackPayload(muted_labels[0] if muted else muted_labels[1])
         case AudioSetMuteStep(params=p):
             set_mute(p.muted)
-            return muted_labels[0] if p.muted else muted_labels[1]
+            return FeedbackPayload(muted_labels[0] if p.muted else muted_labels[1])
 
 
 class AudioPlugin(ActionPlugin[AudioStep]):
@@ -92,13 +96,13 @@ class AudioPlugin(ActionPlugin[AudioStep]):
         self._cached_sessions: list[AudioSession] = []
         self._cache_expires_at: float = 0.0
 
-    def execute(self, step: AudioStep, ctx: ExecutionContext) -> str | None:
+    def execute(self, step: AudioStep, ctx: ExecutionContext) -> FeedbackPayload | None:
         return self._executor.submit(self._run_in_com_thread, step, ctx).result()
 
     def close(self) -> None:
         self._executor.shutdown(wait=False)
 
-    def _run_in_com_thread(self, step: AudioStep, ctx: ExecutionContext) -> str | None:
+    def _run_in_com_thread(self, step: AudioStep, ctx: ExecutionContext) -> FeedbackPayload | None:
         raw_target = step.params.target.lower()
 
         if isinstance(step, (AudioPlayPauseStep, AudioNextStep, AudioPreviousStep)):
@@ -118,22 +122,22 @@ class AudioPlugin(ActionPlugin[AudioStep]):
         step: AudioMediaStep,
         raw_target: str,
         active_process: str,
-    ) -> str:
+    ) -> FeedbackPayload:
         manager = await MediaSessionManager.request_async()
         session = self._resolve_media_session(manager, raw_target, active_process)
         if session is None:
-            return "No media"
+            return FeedbackPayload("No media", ok=False)
 
         match step:
             case AudioPlayPauseStep():
                 await session.try_toggle_play_pause_async()
-                return "Play/Pause"
+                return FeedbackPayload("Play/Pause")
             case AudioNextStep():
                 await session.try_skip_next_async()
-                return "Next"
+                return FeedbackPayload("Next")
             case AudioPreviousStep():
                 await session.try_skip_previous_async()
-                return "Previous"
+                return FeedbackPayload("Previous")
 
     def _resolve_media_session(
         self,
@@ -171,7 +175,7 @@ class AudioPlugin(ActionPlugin[AudioStep]):
 
     def _apply_process(
         self, sessions: list[AudioSession], step: AudioVolumeStep, delta: int
-    ) -> str:
+    ) -> FeedbackPayload:
         volumes = [s.SimpleAudioVolume for s in sessions]
 
         def set_vol(level: float) -> None:
@@ -193,10 +197,10 @@ class AudioPlugin(ActionPlugin[AudioStep]):
             muted_labels=("Muted", "Unmuted"),
         )
 
-    def _apply_master(self, step: AudioVolumeStep, delta: int) -> str:
+    def _apply_master(self, step: AudioVolumeStep, delta: int) -> FeedbackPayload:
         speakers = AudioUtilities.GetSpeakers()
         if speakers is None:
-            return "No audio"
+            return FeedbackPayload("No audio", ok=False)
         endpoint = speakers.EndpointVolume
         return _apply_volume_step(
             step,

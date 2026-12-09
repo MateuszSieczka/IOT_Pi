@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 class RuntimeStatus:
     mqtt_connected: bool
     pi_online: bool
-    pi_mode: str
+    pi_mode: AppMode
     active_profile_id: int
     active_profile: str
     active_app: str
@@ -280,7 +280,7 @@ class DaemonEngine:
         return RuntimeStatus(
             mqtt_connected=self._mqtt_connected,
             pi_online=self._pi_online,
-            pi_mode=self._pi_mode.value,
+            pi_mode=self._pi_mode,
             active_profile_id=self._active_profile.id,
             active_profile=self._active_profile.name,
             active_app=self._active_app.display_name,

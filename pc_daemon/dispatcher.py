@@ -44,7 +44,7 @@ class ActionDispatcher:
         ctx: ExecutionContext,
         default_label: str,
     ) -> None:
-        last_message: str | None = None
+        last_feedback: FeedbackPayload | None = None
         try:
             for step in steps:
                 if isinstance(step, DelaySleepStep):
@@ -54,14 +54,17 @@ class ActionDispatcher:
 
                 plugin = self._registry.get(step.plugin)
                 result = plugin.execute(step, ctx)
-                if result:
-                    last_message = result
+                if result is not None:
+                    last_feedback = result
         except Exception:
             logger.exception("Action execution failed")
             if self._on_feedback is not None:
                 self._on_feedback(FeedbackPayload(text="Action error", ok=False))
             return
 
-        message = last_message or default_label
-        if message and self._on_feedback is not None:
-            self._on_feedback(FeedbackPayload(text=message, ok=True))
+        if self._on_feedback is None:
+            return
+        if last_feedback is not None:
+            self._on_feedback(last_feedback)
+        elif default_label:
+            self._on_feedback(FeedbackPayload(text=default_label, ok=True))

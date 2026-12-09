@@ -1,7 +1,9 @@
 import time
 
 import numpy as np
+import spidev
 from PIL import Image
+from RPi import GPIO
 
 from pi_device.config import PinMap
 from pi_device.hardware.base import DisplayBackend
@@ -56,10 +58,6 @@ class SSD1331Display(DisplayBackend):
     """Fast local SSD1331 96x64 SPI OLED driver without BL_PIN (GPIO 18) conflict."""
 
     def __init__(self, pins: PinMap, spi_speed_hz: int = 4_000_000) -> None:
-        import spidev
-        from RPi import GPIO
-
-        self._gpio = GPIO
         self._pins = pins
         self._spi = spidev.SpiDev()
         self._spi.open(pins.oled_spi_bus, pins.oled_spi_device)
@@ -87,7 +85,7 @@ class SSD1331Display(DisplayBackend):
         payload = np.dstack((high, low)).ravel().tobytes()
 
         self._write_commands((0x15, 0, OLED_WIDTH - 1, 0x75, 0, OLED_HEIGHT - 1))
-        self._gpio.output(self._pins.oled_dc, self._gpio.HIGH)
+        GPIO.output(self._pins.oled_dc, GPIO.HIGH)
         for offset in range(0, len(payload), SPI_CHUNK_SIZE):
             self._spi.writebytes2(payload[offset : offset + SPI_CHUNK_SIZE])
 
@@ -98,13 +96,13 @@ class SSD1331Display(DisplayBackend):
             self._spi.close()
 
     def _reset(self) -> None:
-        self._gpio.output(self._pins.oled_rst, self._gpio.HIGH)
+        GPIO.output(self._pins.oled_rst, GPIO.HIGH)
         time.sleep(0.05)
-        self._gpio.output(self._pins.oled_rst, self._gpio.LOW)
+        GPIO.output(self._pins.oled_rst, GPIO.LOW)
         time.sleep(0.05)
-        self._gpio.output(self._pins.oled_rst, self._gpio.HIGH)
+        GPIO.output(self._pins.oled_rst, GPIO.HIGH)
         time.sleep(0.05)
 
     def _write_commands(self, cmds: tuple[int, ...]) -> None:
-        self._gpio.output(self._pins.oled_dc, self._gpio.LOW)
+        GPIO.output(self._pins.oled_dc, GPIO.LOW)
         self._spi.writebytes(list(cmds))

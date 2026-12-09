@@ -43,9 +43,9 @@ class StubPlugin(ActionPlugin[ActionStep]):
         self.name = name
         self.calls: list[tuple[ActionStep, ExecutionContext]] = []
 
-    def execute(self, step: ActionStep, ctx: ExecutionContext) -> str | None:
+    def execute(self, step: ActionStep, ctx: ExecutionContext) -> FeedbackPayload | None:
         self.calls.append((step, ctx))
-        return f"{self.name.value}:{step.action.value}"
+        return FeedbackPayload(f"{self.name.value}:{step.action.value}")
 
 
 def test_engine_window_rfid_and_input_routing(tmp_path: Path) -> None:

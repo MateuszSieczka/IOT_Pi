@@ -25,7 +25,7 @@ from pc_daemon.models import GLOBAL_APP_PROCESS, TriggerType
 from pc_daemon.steps import parse_action_step
 from pc_daemon.storage import Database
 from pc_daemon.storage.orm import AppORM, AutomationORM, MappingORM, ProfileORM
-from shared.protocol import AppMode, ControlType, GestureType
+from shared.protocol import ControlType, GestureType
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,7 +75,7 @@ def build_status_dto(deps: ApiDeps) -> StatusDTO:
     return StatusDTO(
         mqtt_connected=rt.mqtt_connected,
         pi_online=rt.pi_online,
-        pi_mode=AppMode(rt.pi_mode),
+        pi_mode=rt.pi_mode,
         broker_host=host,
         broker_port=port,
         active_profile_id=rt.active_profile_id,

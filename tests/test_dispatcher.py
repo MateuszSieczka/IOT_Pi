@@ -17,12 +17,12 @@ from shared.protocol import FeedbackPayload
 class RecordingPlugin(ActionPlugin[KeyboardStep]):
     name = PluginName.KEYBOARD
 
-    def __init__(self, reply: str | None = None, fail: bool = False) -> None:
+    def __init__(self, reply: FeedbackPayload | None = None, fail: bool = False) -> None:
         self.calls: list[tuple[KeyboardStep, ExecutionContext]] = []
         self._reply = reply
         self._fail = fail
 
-    def execute(self, step: KeyboardStep, ctx: ExecutionContext) -> str | None:
+    def execute(self, step: KeyboardStep, ctx: ExecutionContext) -> FeedbackPayload | None:
         self.calls.append((step, ctx))
         if self._fail:
             raise RuntimeError("boom")
@@ -31,7 +31,7 @@ class RecordingPlugin(ActionPlugin[KeyboardStep]):
 
 def test_dispatcher_executes_multistep_macro_with_delay() -> None:
     registry = PluginRegistry()
-    plugin = RecordingPlugin(reply="Done")
+    plugin = RecordingPlugin(reply=FeedbackPayload("Done"))
     registry.register(plugin)
     feedbacks: list[FeedbackPayload] = []
 

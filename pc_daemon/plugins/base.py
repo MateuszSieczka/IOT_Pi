@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from typing import Any, Generic, TypeVar
 
 from pc_daemon.steps import ActionStep, PluginName
+from shared.protocol import FeedbackPayload
 
 StepT_contra = TypeVar("StepT_contra", bound=ActionStep, contravariant=True)
 
@@ -19,7 +20,7 @@ class ActionPlugin(ABC, Generic[StepT_contra]):
     name: PluginName
 
     @abstractmethod
-    def execute(self, step: StepT_contra, ctx: ExecutionContext) -> str | None: ...
+    def execute(self, step: StepT_contra, ctx: ExecutionContext) -> FeedbackPayload | None: ...
 
     def close(self) -> None:
         pass
