@@ -126,7 +126,7 @@ class DaemonApplication:
         webbrowser.open(self._cfg.dashboard_url)
 
     def _publish_feedback(self, feedback: FeedbackPayload) -> None:
-        self._mqtt.publish(PcToPiTopic.FEEDBACK, feedback.to_json())
+        self._mqtt.publish(PcToPiTopic.FEEDBACK, feedback.model_dump_json())
 
     def _on_mqtt_message(self, topic: str, payload: str) -> None:
         self._engine.post(MqttMessageEvent(topic, payload))

@@ -5,6 +5,8 @@ import time
 from dataclasses import dataclass
 from typing import TypeAlias
 
+from pydantic import ValidationError
+
 from pi_device.apps import AppContext, AppRegistry, GizmoApp
 from pi_device.hardware.base import DisplayBackend, InputBackend, LedBackend
 from pi_device.input_events import ButtonEvent, InputEvent, RfidEvent
@@ -168,7 +170,7 @@ class GizmoDevice:
 
     def _handle_input(self, event: InputEvent) -> None:
         if isinstance(event, RfidEvent):
-            self._publisher.publish(PiToPcTopic.RFID, RfidPayload(uid=event.uid).to_json())
+            self._publisher.publish(PiToPcTopic.RFID, RfidPayload(uid=event.uid).model_dump_json())
             return
 
         # RED long-press is system-reserved to toggle the App Switcher.
@@ -195,18 +197,18 @@ class GizmoDevice:
         try:
             match topic:
                 case PcToPiTopic.APP_STATE:
-                    self._ctx.app_state = AppStatePayload.from_json(payload)
+                    self._ctx.app_state = AppStatePayload.model_validate_json(payload)
                     self._ctx.pc_online = True
                     self._dirty = True
                 case PcToPiTopic.FEEDBACK:
-                    fb = FeedbackPayload.from_json(payload)
+                    fb = FeedbackPayload.model_validate_json(payload)
                     self._ctx.feedback = fb
                     self._ctx.feedback_expires_at = now + (fb.duration_ms / 1000.0)
                     self._dirty = True
                 case PcToPiTopic.STATUS_PC:
                     self._ctx.pc_online = payload == DeviceStatus.ONLINE
                     self._dirty = True
-        except (ValueError, KeyError, TypeError) as exc:
+        except ValidationError as exc:
             logger.warning("Ignoring malformed MQTT payload on %s: %s", topic, exc)
 
     def _switch_to(self, mode: AppMode) -> None:
@@ -220,7 +222,9 @@ class GizmoDevice:
         logger.info("Switched active app to %s", mode.value)
 
     def _publish_input(self, payload: InputPayload) -> None:
-        self._publisher.publish(PiToPcTopic.INPUT, payload.to_json())
+        self._publisher.publish(PiToPcTopic.INPUT, payload.model_dump_json())
 
     def _publish_mode(self, mode: AppMode) -> None:
-        self._publisher.publish(PiToPcTopic.MODE, ModePayload(mode=mode).to_json(), retain=True)
+        self._publisher.publish(
+            PiToPcTopic.MODE, ModePayload(mode=mode).model_dump_json(), retain=True
+        )

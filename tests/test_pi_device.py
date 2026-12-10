@@ -70,7 +70,7 @@ def test_pi_device_app_control_switcher_and_rendering() -> None:
                 green_hint="NewTab",
                 red_hint="Close",
                 encoder_hint="Tabs",
-            ).to_json(),
+            ).model_dump_json(),
         ),
         now=1.1,
     )
@@ -80,19 +80,22 @@ def test_pi_device_app_control_switcher_and_rendering() -> None:
 
     # RFID event publishes to gizmo/in/rfid
     device.handle_event(HardwareInputEvent(RfidEvent(uid="SIM-WORK")), now=1.3)
-    assert (PiToPcTopic.RFID, RfidPayload(uid="SIM-WORK").to_json(), False) in pub.messages
+    assert (PiToPcTopic.RFID, RfidPayload(uid="SIM-WORK").model_dump_json(), False) in pub.messages
 
     # Green short in APP mode publishes input
     device.handle_event(
         HardwareInputEvent(ButtonEvent(ControlType.GREEN, GestureType.SHORT)), now=1.4
     )
-    expected_in = InputPayload(ControlType.GREEN, GestureType.SHORT).to_json()
+    expected_in = InputPayload(
+        control=ControlType.GREEN, gesture=GestureType.SHORT
+    ).model_dump_json()
     assert (PiToPcTopic.INPUT, expected_in, False) in pub.messages
 
     # Feedback toast displays and expires cleanly
     device.handle_event(
         MqttInboundEvent(
-            PcToPiTopic.FEEDBACK, FeedbackPayload(text="Vol 50%", duration_ms=500).to_json()
+            PcToPiTopic.FEEDBACK,
+            FeedbackPayload(text="Vol 50%", duration_ms=500).model_dump_json(),
         ),
         now=2.0,
     )
@@ -112,7 +115,11 @@ def test_pi_device_app_control_switcher_and_rendering() -> None:
     )
     assert device.switcher.is_open is False
     assert device.active_app.mode == AppMode.HOME
-    assert (PiToPcTopic.MODE, ModePayload(AppMode.HOME).to_json(), True) in pub.messages
+    assert (
+        PiToPcTopic.MODE,
+        ModePayload(mode=AppMode.HOME).model_dump_json(),
+        True,
+    ) in pub.messages
 
     # Render placeholder app frame
     device.tick(now=3.4)

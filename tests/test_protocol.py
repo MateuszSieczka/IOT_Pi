@@ -12,17 +12,17 @@ from shared.protocol import (
 
 def test_rfid_payload_roundtrip() -> None:
     payload = RfidPayload(uid="AA-BB-CC-DD")
-    assert RfidPayload.from_json(payload.to_json()) == payload
+    assert RfidPayload.model_validate_json(payload.model_dump_json()) == payload
 
 
 def test_input_payload_roundtrip() -> None:
     payload = InputPayload(control=ControlType.ENCODER, gesture=GestureType.ROTATE, delta=-3)
-    assert InputPayload.from_json(payload.to_json()) == payload
+    assert InputPayload.model_validate_json(payload.model_dump_json()) == payload
 
 
 def test_mode_payload_roundtrip() -> None:
     payload = ModePayload(mode=AppMode.POMODORO)
-    assert ModePayload.from_json(payload.to_json()) == payload
+    assert ModePayload.model_validate_json(payload.model_dump_json()) == payload
 
 
 def test_app_state_payload_roundtrip() -> None:
@@ -34,9 +34,9 @@ def test_app_state_payload_roundtrip() -> None:
         red_hint="Term",
         encoder_hint="Vol",
     )
-    assert AppStatePayload.from_json(payload.to_json()) == payload
+    assert AppStatePayload.model_validate_json(payload.model_dump_json()) == payload
 
 
 def test_feedback_payload_roundtrip() -> None:
     payload = FeedbackPayload(text="Vol 70%", ok=True, duration_ms=900)
-    assert FeedbackPayload.from_json(payload.to_json()) == payload
+    assert FeedbackPayload.model_validate_json(payload.model_dump_json()) == payload

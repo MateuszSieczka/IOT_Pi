@@ -55,14 +55,9 @@ class MappingIn(BaseModel):
     steps: list[ActionStep] = Field(min_length=1)
 
 
-class MappingOut(BaseModel):
+class MappingOut(MappingIn):
+    model_config = ConfigDict(from_attributes=True)
     id: int
-    profile_id: int
-    app_id: int
-    control: ControlType
-    gesture: GestureType
-    label: str
-    steps: list[ActionStep]
 
 
 class AutomationIn(BaseModel):
@@ -72,12 +67,9 @@ class AutomationIn(BaseModel):
     steps: list[ActionStep] = Field(min_length=1)
 
 
-class AutomationOut(BaseModel):
+class AutomationOut(AutomationIn):
+    model_config = ConfigDict(from_attributes=True)
     id: int
-    profile_id: int | None
-    trigger: TriggerType
-    enabled: bool
-    steps: list[ActionStep]
 
 
 class RfidEventDTO(BaseModel):

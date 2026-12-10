@@ -21,11 +21,9 @@ from pc_daemon.api.schemas import (
 )
 from pc_daemon.api.ws_hub import WsHub
 from pc_daemon.engine import DaemonEngine, ReloadDbEvent
-from pc_daemon.models import GLOBAL_APP_PROCESS, TriggerType
-from pc_daemon.steps import parse_action_step
+from pc_daemon.models import GLOBAL_APP_PROCESS
 from pc_daemon.storage import Database
 from pc_daemon.storage.orm import AppORM, AutomationORM, MappingORM, ProfileORM
-from shared.protocol import ControlType, GestureType
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,28 +42,6 @@ def _commit_or_conflict(session: Session, detail: str) -> None:
     except IntegrityError as exc:
         session.rollback()
         raise HTTPException(status_code=409, detail=detail) from exc
-
-
-def _to_mapping_out(row: MappingORM) -> MappingOut:
-    return MappingOut(
-        id=row.id,
-        profile_id=row.profile_id,
-        app_id=row.app_id,
-        control=ControlType(row.control),
-        gesture=GestureType(row.gesture),
-        label=row.label,
-        steps=[parse_action_step(step) for step in row.steps_json],
-    )
-
-
-def _to_automation_out(row: AutomationORM) -> AutomationOut:
-    return AutomationOut(
-        id=row.id,
-        profile_id=row.profile_id,
-        trigger=TriggerType(row.trigger),
-        enabled=row.enabled,
-        steps=[parse_action_step(step) for step in row.steps_json],
-    )
 
 
 def build_status_dto(deps: ApiDeps) -> StatusDTO:
@@ -213,7 +189,7 @@ def _register_mapping_routes(router: APIRouter, deps: ApiDeps) -> None:
             stmt = stmt.where(MappingORM.app_id == app_id)
         with deps.database.session() as session:
             rows = session.scalars(stmt).all()
-            return [_to_mapping_out(r) for r in rows]
+            return [MappingOut.model_validate(r) for r in rows]
 
     @router.post("/mappings", response_model=MappingOut, status_code=status.HTTP_201_CREATED)
     def create_mapping(body: MappingIn) -> MappingOut:
@@ -224,12 +200,12 @@ def _register_mapping_routes(router: APIRouter, deps: ApiDeps) -> None:
                 control=body.control.value,
                 gesture=body.gesture.value,
                 label=body.label.strip(),
-                steps_json=[s.model_dump(mode="json") for s in body.steps],
+                steps=[s.model_dump(mode="json") for s in body.steps],
             )
             session.add(row)
             _commit_or_conflict(session, "Mapping slot already exists or invalid FK")
             session.refresh(row)
-            out = _to_mapping_out(row)
+            out = MappingOut.model_validate(row)
         deps.engine.post(ReloadDbEvent())
         return out
 
@@ -244,10 +220,10 @@ def _register_mapping_routes(router: APIRouter, deps: ApiDeps) -> None:
             row.control = body.control.value
             row.gesture = body.gesture.value
             row.label = body.label.strip()
-            row.steps_json = [s.model_dump(mode="json") for s in body.steps]
+            row.steps = [s.model_dump(mode="json") for s in body.steps]
             _commit_or_conflict(session, "Mapping slot conflict or invalid FK")
             session.refresh(row)
-            out = _to_mapping_out(row)
+            out = MappingOut.model_validate(row)
         deps.engine.post(ReloadDbEvent())
         return out
 
@@ -267,7 +243,7 @@ def _register_automation_routes(router: APIRouter, deps: ApiDeps) -> None:
     def list_automations() -> list[AutomationOut]:
         with deps.database.session() as session:
             rows = session.scalars(select(AutomationORM).order_by(AutomationORM.id)).all()
-            return [_to_automation_out(r) for r in rows]
+            return [AutomationOut.model_validate(r) for r in rows]
 
     @router.post("/automations", response_model=AutomationOut, status_code=status.HTTP_201_CREATED)
     def create_automation(body: AutomationIn) -> AutomationOut:
@@ -276,12 +252,12 @@ def _register_automation_routes(router: APIRouter, deps: ApiDeps) -> None:
                 profile_id=body.profile_id,
                 trigger=body.trigger.value,
                 enabled=body.enabled,
-                steps_json=[s.model_dump(mode="json") for s in body.steps],
+                steps=[s.model_dump(mode="json") for s in body.steps],
             )
             session.add(row)
             _commit_or_conflict(session, "Invalid profile_id")
             session.refresh(row)
-            out = _to_automation_out(row)
+            out = AutomationOut.model_validate(row)
         deps.engine.post(ReloadDbEvent())
         return out
 
@@ -294,10 +270,10 @@ def _register_automation_routes(router: APIRouter, deps: ApiDeps) -> None:
             row.profile_id = body.profile_id
             row.trigger = body.trigger.value
             row.enabled = body.enabled
-            row.steps_json = [s.model_dump(mode="json") for s in body.steps]
+            row.steps = [s.model_dump(mode="json") for s in body.steps]
             _commit_or_conflict(session, "Invalid profile_id")
             session.refresh(row)
-            out = _to_automation_out(row)
+            out = AutomationOut.model_validate(row)
         deps.engine.post(ReloadDbEvent())
         return out
 

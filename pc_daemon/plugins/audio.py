@@ -68,17 +68,17 @@ def _apply_volume_step(
             ticks = delta if delta != 0 else p.delta
             updated = max(0.0, min(1.0, get_volume() + p.step * ticks))
             set_volume(updated)
-            return FeedbackPayload(f"{vol_prefix} {round(updated * 100)}%")
+            return FeedbackPayload(text=f"{vol_prefix} {round(updated * 100)}%")
         case AudioSetVolumeStep(params=p):
             set_volume(p.level)
-            return FeedbackPayload(f"{vol_prefix} {round(p.level * 100)}%")
+            return FeedbackPayload(text=f"{vol_prefix} {round(p.level * 100)}%")
         case AudioToggleMuteStep():
             muted = not get_mute()
             set_mute(muted)
-            return FeedbackPayload(muted_labels[0] if muted else muted_labels[1])
+            return FeedbackPayload(text=muted_labels[0] if muted else muted_labels[1])
         case AudioSetMuteStep(params=p):
             set_mute(p.muted)
-            return FeedbackPayload(muted_labels[0] if p.muted else muted_labels[1])
+            return FeedbackPayload(text=muted_labels[0] if p.muted else muted_labels[1])
 
 
 class AudioPlugin(ActionPlugin[AudioStep]):
@@ -126,18 +126,18 @@ class AudioPlugin(ActionPlugin[AudioStep]):
         manager = await MediaSessionManager.request_async()
         session = self._resolve_media_session(manager, raw_target, active_process)
         if session is None:
-            return FeedbackPayload("No media", ok=False)
+            return FeedbackPayload(text="No media", ok=False)
 
         match step:
             case AudioPlayPauseStep():
                 await session.try_toggle_play_pause_async()
-                return FeedbackPayload("Play/Pause")
+                return FeedbackPayload(text="Play/Pause")
             case AudioNextStep():
                 await session.try_skip_next_async()
-                return FeedbackPayload("Next")
+                return FeedbackPayload(text="Next")
             case AudioPreviousStep():
                 await session.try_skip_previous_async()
-                return FeedbackPayload("Previous")
+                return FeedbackPayload(text="Previous")
 
     def _resolve_media_session(
         self,
@@ -200,7 +200,7 @@ class AudioPlugin(ActionPlugin[AudioStep]):
     def _apply_master(self, step: AudioVolumeStep, delta: int) -> FeedbackPayload:
         speakers = AudioUtilities.GetSpeakers()
         if speakers is None:
-            return FeedbackPayload("No audio", ok=False)
+            return FeedbackPayload(text="No audio", ok=False)
         endpoint = speakers.EndpointVolume
         return _apply_volume_step(
             step,

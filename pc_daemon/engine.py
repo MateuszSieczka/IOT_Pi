@@ -5,6 +5,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TypeAlias
 
+from pydantic import ValidationError
+
 from pc_daemon.dispatcher import ActionDispatcher
 from pc_daemon.models import GLOBAL_APP_PROCESS, AppConfig, ConfigSnapshot, Profile, TriggerType
 from pc_daemon.plugins.base import ExecutionContext
@@ -165,11 +167,11 @@ class DaemonEngine:
         try:
             match topic:
                 case PiToPcTopic.RFID:
-                    self._handle_rfid(RfidPayload.from_json(payload).uid)
+                    self._handle_rfid(RfidPayload.model_validate_json(payload).uid)
                 case PiToPcTopic.INPUT:
-                    self._handle_input(InputPayload.from_json(payload))
+                    self._handle_input(InputPayload.model_validate_json(payload))
                 case PiToPcTopic.MODE:
-                    self._pi_mode = ModePayload.from_json(payload).mode
+                    self._pi_mode = ModePayload.model_validate_json(payload).mode
                     logger.info("Pi mode changed to %s", self._pi_mode.value)
                     self._notify_status()
                 case PiToPcTopic.STATUS_PI:
@@ -177,7 +179,7 @@ class DaemonEngine:
                     if self._pi_online:
                         self._publish_app_state()
                     self._notify_status()
-        except (ValueError, KeyError, TypeError) as exc:
+        except ValidationError as exc:
             logger.warning("Ignoring malformed MQTT payload on %s: %s", topic, exc)
 
     def _handle_rfid(self, uid: str) -> None:
@@ -271,10 +273,12 @@ class DaemonEngine:
             encoder_hint=encoder,
         )
         # Retain app_state so a rebooted RPi receives the current screen immediately.
-        self._publisher.publish(PcToPiTopic.APP_STATE, state.to_json(), qos=0, retain=True)
+        self._publisher.publish(PcToPiTopic.APP_STATE, state.model_dump_json(), qos=0, retain=True)
 
     def _publish_feedback(self, feedback: FeedbackPayload) -> None:
-        self._publisher.publish(PcToPiTopic.FEEDBACK, feedback.to_json(), qos=0, retain=False)
+        self._publisher.publish(
+            PcToPiTopic.FEEDBACK, feedback.model_dump_json(), qos=0, retain=False
+        )
 
     def _build_status(self) -> RuntimeStatus:
         return RuntimeStatus(

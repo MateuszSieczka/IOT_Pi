@@ -3,6 +3,17 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
+from pydantic import BaseModel, Field, ValidationError
+
+
+class _BrokerSection(BaseModel):
+    host: str = Field(min_length=1)
+    port: int = Field(default=1883, ge=1, le=65535)
+
+
+class _GizmoTomlConfig(BaseModel):
+    broker: _BrokerSection | None = None
+
 
 @dataclass(frozen=True, slots=True)
 class DaemonConfig:
@@ -28,14 +39,14 @@ def load_broker_config(path: Path) -> tuple[str, int] | None:
     """Read saved MQTT broker host/port from gizmo.toml, if present."""
     if not path.is_file():
         return None
-    with path.open("rb") as fh:
-        data = tomllib.load(fh)
-    broker = data.get("broker", {})
-    host = broker.get("host")
-    port = broker.get("port", 1883)
-    if isinstance(host, str) and host.strip():
-        return host.strip(), int(port)
-    return None
+    try:
+        with path.open("rb") as fh:
+            cfg = _GizmoTomlConfig.model_validate(tomllib.load(fh))
+    except (tomllib.TOMLDecodeError, ValidationError):
+        return None
+    if cfg.broker is None or not cfg.broker.host.strip():
+        return None
+    return cfg.broker.host.strip(), cfg.broker.port
 
 
 def save_broker_config(path: Path, host: str, port: int) -> None:

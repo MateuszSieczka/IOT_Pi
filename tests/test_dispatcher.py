@@ -31,7 +31,7 @@ class RecordingPlugin(ActionPlugin[KeyboardStep]):
 
 def test_dispatcher_executes_multistep_macro_with_delay() -> None:
     registry = PluginRegistry()
-    plugin = RecordingPlugin(reply=FeedbackPayload("Done"))
+    plugin = RecordingPlugin(reply=FeedbackPayload(text="Done"))
     registry.register(plugin)
     feedbacks: list[FeedbackPayload] = []
 

@@ -39,7 +39,7 @@ class MappingORM(Base):
     control: Mapped[str] = mapped_column(String(16), nullable=False)
     gesture: Mapped[str] = mapped_column(String(16), nullable=False)
     label: Mapped[str] = mapped_column(String(32), default="", nullable=False)
-    steps_json: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False)
+    steps: Mapped[list[dict[str, Any]]] = mapped_column("steps_json", JSON, nullable=False)
 
 
 class AutomationORM(Base):
@@ -51,4 +51,4 @@ class AutomationORM(Base):
     )
     trigger: Mapped[str] = mapped_column(String(64), nullable=False)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
-    steps_json: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False)
+    steps: Mapped[list[dict[str, Any]]] = mapped_column("steps_json", JSON, nullable=False)

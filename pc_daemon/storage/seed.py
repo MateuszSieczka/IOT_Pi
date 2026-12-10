@@ -53,7 +53,7 @@ def seed_if_empty(session: Session) -> None:
                 control=ControlType.GREEN.value,
                 gesture=GestureType.SHORT.value,
                 label="Play",
-                steps_json=_dump(KeyboardTapStep(params=TapParams(key="media_play_pause"))),
+                steps=_dump(KeyboardTapStep(params=TapParams(key="media_play_pause"))),
             ),
             MappingORM(
                 profile_id=default_profile.id,
@@ -61,7 +61,7 @@ def seed_if_empty(session: Session) -> None:
                 control=ControlType.GREEN.value,
                 gesture=GestureType.DOUBLE.value,
                 label="Next",
-                steps_json=_dump(KeyboardTapStep(params=TapParams(key="media_next"))),
+                steps=_dump(KeyboardTapStep(params=TapParams(key="media_next"))),
             ),
             MappingORM(
                 profile_id=default_profile.id,
@@ -69,7 +69,7 @@ def seed_if_empty(session: Session) -> None:
                 control=ControlType.RED.value,
                 gesture=GestureType.SHORT.value,
                 label="Mute",
-                steps_json=_dump(AudioToggleMuteStep()),
+                steps=_dump(AudioToggleMuteStep()),
             ),
             MappingORM(
                 profile_id=default_profile.id,
@@ -77,7 +77,7 @@ def seed_if_empty(session: Session) -> None:
                 control=ControlType.ENCODER.value,
                 gesture=GestureType.ROTATE.value,
                 label="Vol",
-                steps_json=_dump(AudioChangeVolumeStep(params=ChangeVolumeParams(step=0.05))),
+                steps=_dump(AudioChangeVolumeStep(params=ChangeVolumeParams(step=0.05))),
             ),
             # Default profile - Chrome
             MappingORM(
@@ -86,7 +86,7 @@ def seed_if_empty(session: Session) -> None:
                 control=ControlType.GREEN.value,
                 gesture=GestureType.SHORT.value,
                 label="NewTab",
-                steps_json=_dump(KeyboardComboStep(params=ComboParams(keys=("ctrl", "t")))),
+                steps=_dump(KeyboardComboStep(params=ComboParams(keys=("ctrl", "t")))),
             ),
             MappingORM(
                 profile_id=default_profile.id,
@@ -94,7 +94,7 @@ def seed_if_empty(session: Session) -> None:
                 control=ControlType.RED.value,
                 gesture=GestureType.SHORT.value,
                 label="Close",
-                steps_json=_dump(KeyboardComboStep(params=ComboParams(keys=("ctrl", "w")))),
+                steps=_dump(KeyboardComboStep(params=ComboParams(keys=("ctrl", "w")))),
             ),
             MappingORM(
                 profile_id=default_profile.id,
@@ -102,7 +102,7 @@ def seed_if_empty(session: Session) -> None:
                 control=ControlType.ENCODER.value,
                 gesture=GestureType.ROTATE_CW.value,
                 label="Tabs",
-                steps_json=_dump(KeyboardComboStep(params=ComboParams(keys=("ctrl", "tab")))),
+                steps=_dump(KeyboardComboStep(params=ComboParams(keys=("ctrl", "tab")))),
             ),
             MappingORM(
                 profile_id=default_profile.id,
@@ -110,9 +110,7 @@ def seed_if_empty(session: Session) -> None:
                 control=ControlType.ENCODER.value,
                 gesture=GestureType.ROTATE_CCW.value,
                 label="Tabs",
-                steps_json=_dump(
-                    KeyboardComboStep(params=ComboParams(keys=("ctrl", "shift", "tab")))
-                ),
+                steps=_dump(KeyboardComboStep(params=ComboParams(keys=("ctrl", "shift", "tab")))),
             ),
             # Default profile - Spotify
             MappingORM(
@@ -121,7 +119,7 @@ def seed_if_empty(session: Session) -> None:
                 control=ControlType.GREEN.value,
                 gesture=GestureType.SHORT.value,
                 label="Play",
-                steps_json=_dump(KeyboardTapStep(params=TapParams(key="media_play_pause"))),
+                steps=_dump(KeyboardTapStep(params=TapParams(key="media_play_pause"))),
             ),
             MappingORM(
                 profile_id=default_profile.id,
@@ -129,9 +127,7 @@ def seed_if_empty(session: Session) -> None:
                 control=ControlType.RED.value,
                 gesture=GestureType.SHORT.value,
                 label="Mute",
-                steps_json=_dump(
-                    AudioToggleMuteStep(params=AudioTargetParams(target="spotify.exe"))
-                ),
+                steps=_dump(AudioToggleMuteStep(params=AudioTargetParams(target="spotify.exe"))),
             ),
             MappingORM(
                 profile_id=default_profile.id,
@@ -139,7 +135,7 @@ def seed_if_empty(session: Session) -> None:
                 control=ControlType.ENCODER.value,
                 gesture=GestureType.ROTATE.value,
                 label="Vol",
-                steps_json=_dump(
+                steps=_dump(
                     AudioChangeVolumeStep(
                         params=ChangeVolumeParams(target="spotify.exe", step=0.05)
                     )
@@ -152,7 +148,7 @@ def seed_if_empty(session: Session) -> None:
                 control=ControlType.GREEN.value,
                 gesture=GestureType.SHORT.value,
                 label="Save",
-                steps_json=_dump(KeyboardComboStep(params=ComboParams(keys=("ctrl", "s")))),
+                steps=_dump(KeyboardComboStep(params=ComboParams(keys=("ctrl", "s")))),
             ),
             MappingORM(
                 profile_id=default_profile.id,
@@ -160,7 +156,7 @@ def seed_if_empty(session: Session) -> None:
                 control=ControlType.GREEN.value,
                 gesture=GestureType.LONG.value,
                 label="Fmt+Sv",
-                steps_json=_dump(
+                steps=_dump(
                     KeyboardComboStep(params=ComboParams(keys=("shift", "alt", "f"))),
                     DelaySleepStep(params=SleepParams(ms=150)),
                     KeyboardComboStep(params=ComboParams(keys=("ctrl", "s"))),
@@ -172,7 +168,7 @@ def seed_if_empty(session: Session) -> None:
                 control=ControlType.RED.value,
                 gesture=GestureType.SHORT.value,
                 label="Term",
-                steps_json=_dump(KeyboardComboStep(params=ComboParams(keys=("ctrl", "`")))),
+                steps=_dump(KeyboardComboStep(params=ComboParams(keys=("ctrl", "`")))),
             ),
             # Work profile
             MappingORM(
@@ -181,9 +177,7 @@ def seed_if_empty(session: Session) -> None:
                 control=ControlType.GREEN.value,
                 gesture=GestureType.SHORT.value,
                 label="MuteMic",
-                steps_json=_dump(
-                    KeyboardComboStep(params=ComboParams(keys=("ctrl", "shift", "m")))
-                ),
+                steps=_dump(KeyboardComboStep(params=ComboParams(keys=("ctrl", "shift", "m")))),
             ),
             MappingORM(
                 profile_id=work_profile.id,
@@ -191,7 +185,7 @@ def seed_if_empty(session: Session) -> None:
                 control=ControlType.RED.value,
                 gesture=GestureType.SHORT.value,
                 label="MuteApp",
-                steps_json=_dump(AudioToggleMuteStep()),
+                steps=_dump(AudioToggleMuteStep()),
             ),
             MappingORM(
                 profile_id=work_profile.id,
@@ -199,13 +193,13 @@ def seed_if_empty(session: Session) -> None:
                 control=ControlType.ENCODER.value,
                 gesture=GestureType.ROTATE.value,
                 label="Vol",
-                steps_json=_dump(AudioChangeVolumeStep(params=ChangeVolumeParams(step=0.04))),
+                steps=_dump(AudioChangeVolumeStep(params=ChangeVolumeParams(step=0.04))),
             ),
             AutomationORM(
                 profile_id=work_profile.id,
                 trigger=TriggerType.PROFILE_ENTER.value,
                 enabled=True,
-                steps_json=_dump(
+                steps=_dump(
                     AudioSetMuteStep(params=SetMuteParams(target="discord.exe", muted=True))
                 ),
             ),

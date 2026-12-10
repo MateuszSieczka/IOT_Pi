@@ -71,7 +71,7 @@ def load_snapshot(session: Session) -> ConfigSnapshot:
             control=control,
             gesture=gesture,
             label=mapping_row.label,
-            steps=_parse_steps(mapping_row.steps_json),
+            steps=_parse_steps(mapping_row.steps),
         )
         mappings[(mapping.profile_id, mapping.app_id, control, gesture)] = mapping
 
@@ -82,7 +82,7 @@ def load_snapshot(session: Session) -> ConfigSnapshot:
             profile_id=auto_row.profile_id,
             trigger=TriggerType(auto_row.trigger),
             enabled=auto_row.enabled,
-            steps=_parse_steps(auto_row.steps_json),
+            steps=_parse_steps(auto_row.steps),
         )
         for auto_row in automation_rows
     )
