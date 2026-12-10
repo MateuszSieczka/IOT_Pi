@@ -3,15 +3,15 @@ import queue
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TypeAlias
+from typing import Any, TypeAlias
 
 from pydantic import ValidationError
 
 from pc_daemon.dispatcher import ActionDispatcher
 from pc_daemon.models import GLOBAL_APP_PROCESS, AppConfig, ConfigSnapshot, Profile, TriggerType
 from pc_daemon.plugins.base import ExecutionContext
-from shared.mqtt_client import MqttPublisher
-from shared.mqtt_topics import PcToPi, PcToPiDir, PiToPc
+from shared.mqtt_client import MqttPublisher, MqttRouter
+from shared.mqtt_topics import PayloadT, PcToPi, PcToPiDir, PiToPc, PiToPcDir, TopicSpec
 from shared.protocol import (
     AppMode,
     AppStatePayload,
@@ -21,6 +21,9 @@ from shared.protocol import (
     EncoderInputPayload,
     FeedbackPayload,
     GestureType,
+    ModePayload,
+    RfidPayload,
+    StatusPayload,
 )
 
 logger = logging.getLogger(__name__)
@@ -105,6 +108,25 @@ class DaemonEngine:
         self._queue: queue.Queue[EngineEvent] = queue.Queue()
         self._thread: threading.Thread | None = None
 
+        self._mqtt_router: MqttRouter[PiToPcDir] = MqttRouter()
+        self._mqtt_router.register(PiToPc.RFID, self._handle_rfid)
+        self._mqtt_router.register(PiToPc.BUTTON, self._handle_button)
+        self._mqtt_router.register(PiToPc.ENCODER, self._handle_encoder)
+        self._mqtt_router.register(PiToPc.MODE, self._handle_mode)
+        self._mqtt_router.register(PiToPc.STATUS, self._handle_pi_status)
+
+    @property
+    def handled_topics(self) -> tuple[TopicSpec[PiToPcDir, Any], ...]:
+        return self._mqtt_router.topics
+
+    def register_mqtt_handler(
+        self,
+        topic: TopicSpec[PiToPcDir, PayloadT],
+        handler: Callable[[PayloadT], None],
+    ) -> None:
+        """Register an additional Pi->PC MQTT handler without modifying DaemonEngine."""
+        self._mqtt_router.register(topic, handler)
+
     @property
     def active_profile(self) -> Profile:
         return self._active_profile
@@ -123,7 +145,7 @@ class DaemonEngine:
         self._thread.start()
 
     def stop(self) -> None:
-        self._queue.put(StopEvent())
+        self.post(StopEvent())
         if self._thread is not None:
             self._thread.join(timeout=3.0)
 
@@ -165,26 +187,24 @@ class DaemonEngine:
 
     def _handle_mqtt(self, topic: str, payload: str) -> None:
         try:
-            match topic:
-                case PiToPc.RFID.name:
-                    self._handle_rfid(PiToPc.RFID.parse(payload).uid)
-                case PiToPc.BUTTON.name:
-                    self._handle_button(PiToPc.BUTTON.parse(payload))
-                case PiToPc.ENCODER.name:
-                    self._handle_encoder(PiToPc.ENCODER.parse(payload))
-                case PiToPc.MODE.name:
-                    self._pi_mode = PiToPc.MODE.parse(payload).mode
-                    logger.info("Pi mode changed to %s", self._pi_mode.value)
-                    self._notify_status()
-                case PiToPc.STATUS.name:
-                    self._pi_online = PiToPc.STATUS.parse(payload).status == DeviceStatus.ONLINE
-                    if self._pi_online:
-                        self._publish_app_state()
-                    self._notify_status()
+            if not self._mqtt_router.dispatch(topic, payload):
+                logger.warning("Unhandled MQTT topic: %s", topic)
         except ValidationError as exc:
             logger.warning("Ignoring malformed MQTT payload on %s: %s", topic, exc)
 
-    def _handle_rfid(self, uid: str) -> None:
+    def _handle_mode(self, msg: ModePayload) -> None:
+        self._pi_mode = msg.mode
+        logger.info("Pi mode changed to %s", self._pi_mode.value)
+        self._notify_status()
+
+    def _handle_pi_status(self, msg: StatusPayload) -> None:
+        self._pi_online = msg.status == DeviceStatus.ONLINE
+        if self._pi_online:
+            self._publish_app_state()
+        self._notify_status()
+
+    def _handle_rfid(self, msg: RfidPayload) -> None:
+        uid = msg.uid
         self._last_rfid_uid = uid
         if self._on_rfid_scan is not None:
             self._on_rfid_scan(uid)

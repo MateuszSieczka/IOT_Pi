@@ -28,6 +28,36 @@ class MqttPublisher(ABC, Generic[PubDirT]):
     def publish(self, topic: TopicSpec[PubDirT, PayloadT], payload: PayloadT) -> None: ...
 
 
+class MqttRouter(Generic[SubDirT]):
+    """Direction- and payload-typed inbound MQTT message router."""
+
+    def __init__(self) -> None:
+        self._topics: dict[str, TopicSpec[SubDirT, Any]] = {}
+        self._handlers: dict[str, Callable[[str], None]] = {}
+
+    @property
+    def topics(self) -> tuple[TopicSpec[SubDirT, Any], ...]:
+        return tuple(self._topics.values())
+
+    def register(
+        self,
+        topic: TopicSpec[SubDirT, PayloadT],
+        handler: Callable[[PayloadT], None],
+    ) -> None:
+        def _invoke(raw: str) -> None:
+            handler(topic.parse(raw))
+
+        self._topics[topic.name] = topic
+        self._handlers[topic.name] = _invoke
+
+    def dispatch(self, topic_name: str, raw_payload: str) -> bool:
+        handler = self._handlers.get(topic_name)
+        if handler is None:
+            return False
+        handler(raw_payload)
+        return True
+
+
 @dataclass(frozen=True, slots=True)
 class MqttBrokerConfig(Generic[PubDirT]):
     host: str = "127.0.0.1"

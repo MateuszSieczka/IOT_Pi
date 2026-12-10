@@ -2,8 +2,9 @@ import logging
 import queue
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TypeAlias
+from typing import Any, TypeAlias
 
 from pydantic import ValidationError
 
@@ -11,17 +12,20 @@ from pi_device.apps import AppContext, AppRegistry, GizmoApp
 from pi_device.hardware.base import DisplayBackend, InputBackend, LedBackend
 from pi_device.input_events import ButtonEvent, InputEvent, RfidEvent
 from pi_device.ui import AppSwitcher, OledRenderer, SwitcherAction
-from shared.mqtt_client import MqttPublisher
-from shared.mqtt_topics import PcToPi, PiToPc, PiToPcDir
+from shared.mqtt_client import MqttPublisher, MqttRouter
+from shared.mqtt_topics import PayloadT, PcToPi, PcToPiDir, PiToPc, PiToPcDir, TopicSpec
 from shared.protocol import (
     AppMode,
+    AppStatePayload,
     ButtonControl,
     ButtonGesture,
     ButtonInputPayload,
     DeviceStatus,
     EncoderInputPayload,
+    FeedbackPayload,
     ModePayload,
     RfidPayload,
+    StatusPayload,
 )
 
 logger = logging.getLogger(__name__)
@@ -76,6 +80,7 @@ class GizmoDevice:
         self._active_app: GizmoApp = registry.get(initial_mode)
         self._dirty = True
         self._last_render_at = 0.0
+        self._current_ts = 0.0
 
         self._queue: queue.Queue[DeviceEvent] = queue.Queue()
         self._thread: threading.Thread | None = None
@@ -85,6 +90,22 @@ class GizmoDevice:
             publish_encoder=self._publish_encoder,
             request_redraw=self.mark_dirty,
         )
+        self._mqtt_router: MqttRouter[PcToPiDir] = MqttRouter()
+        self._mqtt_router.register(PcToPi.APP_STATE, self._handle_app_state)
+        self._mqtt_router.register(PcToPi.FEEDBACK, self._handle_feedback)
+        self._mqtt_router.register(PcToPi.STATUS, self._handle_pc_status)
+
+    @property
+    def handled_topics(self) -> tuple[TopicSpec[PcToPiDir, Any], ...]:
+        return self._mqtt_router.topics
+
+    def register_mqtt_handler(
+        self,
+        topic: TopicSpec[PcToPiDir, PayloadT],
+        handler: Callable[[PayloadT], None],
+    ) -> None:
+        """Register an additional PC->Pi MQTT handler without modifying GizmoDevice."""
+        self._mqtt_router.register(topic, handler)
 
     @property
     def active_app(self) -> GizmoApp:
@@ -118,7 +139,7 @@ class GizmoDevice:
         self._leds.clear()
 
     def handle_event(self, event: DeviceEvent, now: float | None = None) -> None:
-        ts = time.monotonic() if now is None else now
+        self._current_ts = time.monotonic() if now is None else now
         match event:
             case HardwareInputEvent(event=inp):
                 self._handle_input(inp)
@@ -130,7 +151,7 @@ class GizmoDevice:
                     self._ctx.pc_online = False
                 self._dirty = True
             case MqttInboundEvent(topic=topic, payload=payload):
-                self._handle_mqtt(topic, payload, ts)
+                self._handle_mqtt(topic, payload)
 
     def tick(self, now: float | None = None) -> None:
         """Expire feedback toasts and flush dirty frames within the FPS cap."""
@@ -193,23 +214,26 @@ class GizmoDevice:
 
         self._active_app.on_input(event, self._ctx)
 
-    def _handle_mqtt(self, topic: str, payload: str, now: float) -> None:
+    def _handle_mqtt(self, topic: str, payload: str) -> None:
         try:
-            match topic:
-                case PcToPi.APP_STATE.name:
-                    self._ctx.app_state = PcToPi.APP_STATE.parse(payload)
-                    self._ctx.pc_online = True
-                    self._dirty = True
-                case PcToPi.FEEDBACK.name:
-                    fb = PcToPi.FEEDBACK.parse(payload)
-                    self._ctx.feedback = fb
-                    self._ctx.feedback_expires_at = now + (fb.duration_ms / 1000.0)
-                    self._dirty = True
-                case PcToPi.STATUS.name:
-                    self._ctx.pc_online = PcToPi.STATUS.parse(payload).status == DeviceStatus.ONLINE
-                    self._dirty = True
+            if not self._mqtt_router.dispatch(topic, payload):
+                logger.warning("Unhandled MQTT topic: %s", topic)
         except ValidationError as exc:
             logger.warning("Ignoring malformed MQTT payload on %s: %s", topic, exc)
+
+    def _handle_app_state(self, state: AppStatePayload) -> None:
+        self._ctx.app_state = state
+        self._ctx.pc_online = True
+        self._dirty = True
+
+    def _handle_feedback(self, fb: FeedbackPayload) -> None:
+        self._ctx.feedback = fb
+        self._ctx.feedback_expires_at = self._current_ts + (fb.duration_ms / 1000.0)
+        self._dirty = True
+
+    def _handle_pc_status(self, msg: StatusPayload) -> None:
+        self._ctx.pc_online = msg.status == DeviceStatus.ONLINE
+        self._dirty = True
 
     def _switch_to(self, mode: AppMode) -> None:
         if mode == self._active_app.mode:

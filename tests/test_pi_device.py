@@ -63,6 +63,7 @@ def test_pi_device_app_control_switcher_and_rendering() -> None:
         min_frame_interval_s=0.0,
     )
 
+    assert set(device.handled_topics) == set(PcToPi.all())
     device.handle_event(MqttLinkEvent(connected=True), now=1.0)
     device.handle_event(
         MqttInboundEvent(

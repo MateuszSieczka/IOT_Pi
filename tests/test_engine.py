@@ -76,6 +76,7 @@ def test_engine_window_rfid_and_input_routing(tmp_path: Path) -> None:
     )
 
     try:
+        assert set(engine.handled_topics) == set(PiToPc.all())
         engine.handle_event(MqttConnectionEvent(connected=True))
         engine.handle_event(ActiveWindowEvent(process_name="chrome.exe"))
 
