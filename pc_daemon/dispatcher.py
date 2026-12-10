@@ -1,5 +1,7 @@
+import asyncio
+import concurrent.futures
 import logging
-import time
+import threading
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from typing import TypeAlias
@@ -14,17 +16,29 @@ FeedbackCallback: TypeAlias = Callable[[FeedbackPayload], None]
 
 
 class ActionDispatcher:
-    """Executes multi-step action sequences without blocking the engine loop."""
+    """Executes multi-step macros on an asyncio loop so delays never occupy worker threads."""
 
     def __init__(
         self,
         registry: PluginRegistry,
         on_feedback: FeedbackCallback | None = None,
-        max_workers: int = 4,
+        max_workers: int = 2,
+        max_in_flight: int = 32,
     ) -> None:
         self._registry = registry
         self._on_feedback = on_feedback
-        self._executor = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="gizmo-act")
+        self._max_in_flight = max_in_flight
+
+        self._pool = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="gizmo-act")
+        self._loop = asyncio.new_event_loop()
+        self._ready = threading.Event()
+        self._lock = threading.Lock()
+        self._active: set[Future[None]] = set()
+        self._closed = False
+
+        self._thread = threading.Thread(target=self._run_loop, name="gizmo-dispatch", daemon=True)
+        self._thread.start()
+        self._ready.wait(timeout=2.0)
 
     def dispatch(
         self,
@@ -33,12 +47,59 @@ class ActionDispatcher:
         default_label: str = "",
     ) -> Future[None]:
         """Submit a macro step sequence for asynchronous execution."""
-        return self._executor.submit(self._execute_steps, steps, ctx, default_label)
+        with self._lock:
+            if self._closed or len(self._active) >= self._max_in_flight:
+                if not self._closed:
+                    logger.warning(
+                        "Dropping action: max_in_flight (%d) reached", self._max_in_flight
+                    )
+                done: Future[None] = Future()
+                done.set_result(None)
+                return done
+
+            fut = asyncio.run_coroutine_threadsafe(
+                self._execute_steps(steps, ctx, default_label),
+                self._loop,
+            )
+            self._active.add(fut)
+            fut.add_done_callback(self._release_future)
+            return fut
 
     def close(self, wait: bool = False) -> None:
-        self._executor.shutdown(wait=wait)
+        with self._lock:
+            if self._closed:
+                return
+            self._closed = True
+            pending = tuple(self._active)
 
-    def _execute_steps(
+        if wait and pending:
+            concurrent.futures.wait(pending, timeout=5.0)
+
+        if self._loop.is_running():
+            asyncio.run_coroutine_threadsafe(self._shutdown_loop(), self._loop)
+        self._thread.join(timeout=2.0)
+        self._pool.shutdown(wait=wait)
+
+    def _run_loop(self) -> None:
+        asyncio.set_event_loop(self._loop)
+        self._loop.call_soon(self._ready.set)
+        self._loop.run_forever()
+        self._loop.close()
+
+    async def _shutdown_loop(self) -> None:
+        current = asyncio.current_task()
+        tasks = [task for task in asyncio.all_tasks(self._loop) if task is not current]
+        for task in tasks:
+            task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        self._loop.stop()
+
+    def _release_future(self, fut: Future[None]) -> None:
+        with self._lock:
+            self._active.discard(fut)
+
+    async def _execute_steps(
         self,
         steps: tuple[ActionStep, ...],
         ctx: ExecutionContext,
@@ -49,13 +110,15 @@ class ActionDispatcher:
             for step in steps:
                 if isinstance(step, DelaySleepStep):
                     if step.params.ms > 0:
-                        time.sleep(step.params.ms / 1000.0)
+                        await asyncio.sleep(step.params.ms / 1000.0)
                     continue
 
                 plugin = self._registry.get(step.plugin)
-                result = plugin.execute(step, ctx)
+                result = await self._loop.run_in_executor(self._pool, plugin.execute, step, ctx)
                 if result is not None:
                     last_feedback = result
+        except asyncio.CancelledError:
+            raise
         except Exception:
             logger.exception("Action execution failed")
             if self._on_feedback is not None:

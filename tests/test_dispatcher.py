@@ -1,3 +1,5 @@
+import time
+
 from pc_daemon.dispatcher import ActionDispatcher
 from pc_daemon.plugins.base import ActionPlugin, ExecutionContext, PluginRegistry
 from pc_daemon.steps import (
@@ -62,5 +64,35 @@ def test_dispatcher_reports_error_feedback() -> None:
         dispatcher.dispatch(steps, ExecutionContext(active_process="*")).result(timeout=2.0)
         assert len(feedbacks) == 1
         assert feedbacks[0].ok is False
+    finally:
+        dispatcher.close()
+
+
+def test_dispatcher_delays_do_not_starve_fast_actions() -> None:
+    registry = PluginRegistry()
+    plugin = RecordingPlugin()
+    registry.register(plugin)
+
+    dispatcher = ActionDispatcher(registry=registry, max_workers=2, max_in_flight=16)
+    try:
+        ctx = ExecutionContext(active_process="code.exe")
+        slow = (
+            DelaySleepStep(params=SleepParams(ms=400)),
+            KeyboardTapStep(params=TapParams(key="z")),
+        )
+        fast = (KeyboardTapStep(params=TapParams(key="a")),)
+
+        # Launch more sleeping macros than worker threads.
+        for _ in range(6):
+            dispatcher.dispatch(slow, ctx)
+
+        started = time.monotonic()
+        dispatcher.dispatch(fast, ctx).result(timeout=1.0)
+        elapsed = time.monotonic() - started
+
+        assert elapsed < 0.25
+        assert any(
+            isinstance(step, KeyboardTapStep) and step.params.key == "a" for step, _ in plugin.calls
+        )
     finally:
         dispatcher.close()
