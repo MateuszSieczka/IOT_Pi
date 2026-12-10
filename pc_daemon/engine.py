@@ -111,8 +111,8 @@ class DaemonEngine:
         self._thread: threading.Thread | None = None
 
         self._mqtt_router.register(PiToPc.RFID, self._handle_rfid)
-        self._mqtt_router.register(PiToPc.BUTTON, self._handle_button)
-        self._mqtt_router.register(PiToPc.ENCODER, self._handle_encoder)
+        self._mqtt_router.register(PiToPc.APP_BUTTON, self._handle_button)
+        self._mqtt_router.register(PiToPc.APP_ENCODER, self._handle_encoder)
         self._mqtt_router.register(PiToPc.MODE, self._handle_mode)
         self._mqtt_router.register(PiToPc.STATUS, self._handle_pi_status)
 

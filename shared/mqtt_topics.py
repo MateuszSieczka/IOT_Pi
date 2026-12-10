@@ -53,11 +53,11 @@ class PiToPc(_TopicGroup[PiToPcDir]):
     """MQTT topics published by Raspberry Pi and subscribed by PC daemon."""
 
     RFID: Final[TopicSpec[PiToPcDir, RfidPayload]] = TopicSpec("gizmo/in/rfid", RfidPayload)
-    BUTTON: Final[TopicSpec[PiToPcDir, ButtonInputPayload]] = TopicSpec(
-        "gizmo/in/button", ButtonInputPayload
+    APP_BUTTON: Final[TopicSpec[PiToPcDir, ButtonInputPayload]] = TopicSpec(
+        "gizmo/in/app/button", ButtonInputPayload
     )
-    ENCODER: Final[TopicSpec[PiToPcDir, EncoderInputPayload]] = TopicSpec(
-        "gizmo/in/encoder", EncoderInputPayload
+    APP_ENCODER: Final[TopicSpec[PiToPcDir, EncoderInputPayload]] = TopicSpec(
+        "gizmo/in/app/encoder", EncoderInputPayload
     )
     MODE: Final[TopicSpec[PiToPcDir, ModePayload]] = TopicSpec(
         "gizmo/in/mode", ModePayload, retain=True
@@ -71,7 +71,7 @@ class PcToPi(_TopicGroup[PcToPiDir]):
     """MQTT topics published by PC daemon and subscribed by Raspberry Pi."""
 
     APP_STATE: Final[TopicSpec[PcToPiDir, AppStatePayload]] = TopicSpec(
-        "gizmo/out/app_state", AppStatePayload, retain=True
+        "gizmo/out/app/state", AppStatePayload, retain=True
     )
     FEEDBACK: Final[TopicSpec[PcToPiDir, FeedbackPayload]] = TopicSpec(
         "gizmo/out/feedback", FeedbackPayload

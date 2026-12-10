@@ -93,7 +93,7 @@ def test_engine_window_rfid_and_input_routing(tmp_path: Path) -> None:
         # Input in APP mode triggers Chrome mapping
         engine.handle_event(
             MqttMessageEvent(
-                PiToPc.BUTTON.name,
+                PiToPc.APP_BUTTON.name,
                 ButtonInputPayload(
                     button=ButtonControl.GREEN, gesture=ButtonGesture.SHORT
                 ).model_dump_json(),
@@ -101,7 +101,7 @@ def test_engine_window_rfid_and_input_routing(tmp_path: Path) -> None:
         )
         engine.handle_event(
             MqttMessageEvent(
-                PiToPc.ENCODER.name,
+                PiToPc.APP_ENCODER.name,
                 EncoderInputPayload(delta=1).model_dump_json(),
             )
         )
@@ -118,7 +118,7 @@ def test_engine_window_rfid_and_input_routing(tmp_path: Path) -> None:
         )
         engine.handle_event(
             MqttMessageEvent(
-                PiToPc.BUTTON.name,
+                PiToPc.APP_BUTTON.name,
                 ButtonInputPayload(
                     button=ButtonControl.GREEN, gesture=ButtonGesture.SHORT
                 ).model_dump_json(),

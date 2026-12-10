@@ -13,8 +13,10 @@ Wymaga konta **Spotify Premium** (sterowanie odtwarzaniem przez Spotify Web API)
    - Odświeżanie tokenów w tle oraz wysyłanie statusu autoryzacji (`connected` / `reauth_required`) do RPi.
 
 2. **Sterowanie i podgląd (`pc_daemon` + `pi_device`)**
-   - Sterowanie przez Spotify Web API: Play/Pause, Next/Prev, głośność, uruchomienie wybranej playlisty (działa w tle bez fokusu).
-   - Odczyt aktualnego utworu oraz kolejki (`sp.queue()`) publikowany jako `gizmo/out/spotify_state` (retain).
+   - Dedykowane tematy MQTT wpinane osobno w `MqttRouter` (bez modyfikowania obsługi trybu `APP` w `DaemonEngine`):
+     - `gizmo/in/spotify/cmd` — komendy z RPi do PC (Play/Pause, Next/Prev, głośność, uruchomienie wybranej playlisty).
+     - `gizmo/out/spotify/state` (retain) — aktualny utwór, status odtwarzania oraz kolejka (`sp.queue()`).
+   - Sterowanie przez Spotify Web API w tle bez fokusu okna.
    - Na RPi: zastąpienie `PlaceholderApp` dla `AppMode.SPOTIFY` właściwym widokiem (utwór + podgląd kolejki) oraz live badge `♪` na górnym pasku statusu, gdy muzyka gra w tle.
 
 3. **Sugestie playlist na podstawie czujników**

@@ -94,12 +94,12 @@ def test_pi_device_app_control_switcher_and_rendering() -> None:
         HardwareInputEvent(ButtonEvent(ButtonControl.GREEN, ButtonGesture.SHORT)), now=1.4
     )
     assert (
-        PiToPc.BUTTON,
+        PiToPc.APP_BUTTON,
         ButtonInputPayload(button=ButtonControl.GREEN, gesture=ButtonGesture.SHORT),
     ) in pub.messages
 
     device.handle_event(HardwareInputEvent(EncoderEvent(delta=-2)), now=1.5)
-    assert (PiToPc.ENCODER, EncoderInputPayload(delta=-2)) in pub.messages
+    assert (PiToPc.APP_ENCODER, EncoderInputPayload(delta=-2)) in pub.messages
 
     # Feedback toast displays and expires cleanly
     device.handle_event(

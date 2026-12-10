@@ -22,12 +22,12 @@ def test_rfid_payload_roundtrip() -> None:
 
 def test_button_input_payload_roundtrip() -> None:
     payload = ButtonInputPayload(button=ButtonControl.GREEN, gesture=ButtonGesture.DOUBLE)
-    assert PiToPc.BUTTON.parse(payload.model_dump_json()) == payload
+    assert PiToPc.APP_BUTTON.parse(payload.model_dump_json()) == payload
 
 
 def test_encoder_input_payload_roundtrip() -> None:
     payload = EncoderInputPayload(delta=-3)
-    assert PiToPc.ENCODER.parse(payload.model_dump_json()) == payload
+    assert PiToPc.APP_ENCODER.parse(payload.model_dump_json()) == payload
 
 
 def test_mode_payload_roundtrip() -> None:
@@ -59,7 +59,13 @@ def test_status_payload_roundtrip() -> None:
 
 
 def test_topic_groups_collect_all_specs() -> None:
-    assert PiToPc.all() == (PiToPc.RFID, PiToPc.BUTTON, PiToPc.ENCODER, PiToPc.MODE, PiToPc.STATUS)
+    assert PiToPc.all() == (
+        PiToPc.RFID,
+        PiToPc.APP_BUTTON,
+        PiToPc.APP_ENCODER,
+        PiToPc.MODE,
+        PiToPc.STATUS,
+    )
     assert PcToPi.all() == (PcToPi.APP_STATE, PcToPi.FEEDBACK, PcToPi.STATUS)
 
 

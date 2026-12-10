@@ -234,10 +234,10 @@ class GizmoDevice:
         logger.info("Switched active app to %s", mode.value)
 
     def _publish_button(self, payload: ButtonInputPayload) -> None:
-        self._publisher.publish(PiToPc.BUTTON, payload)
+        self._publisher.publish(PiToPc.APP_BUTTON, payload)
 
     def _publish_encoder(self, payload: EncoderInputPayload) -> None:
-        self._publisher.publish(PiToPc.ENCODER, payload)
+        self._publisher.publish(PiToPc.APP_ENCODER, payload)
 
     def _publish_mode(self, mode: AppMode) -> None:
         self._publisher.publish(PiToPc.MODE, ModePayload(mode=mode))
