@@ -23,6 +23,11 @@ def test_alembic_migrate_seed_and_snapshot(tmp_path: Path) -> None:
         )
         assert cw_mapping is not None
         assert cw_mapping.gesture == GestureType.ROTATE_CW
+        assert snapshot.resolve_hints(snapshot.default_profile.id, chrome.id) == (
+            "NewTab",
+            "Close",
+            "Tabs",
+        )
 
         # Unknown app falls back to '*'
         unknown = snapshot.resolve_app("notepad.exe")

@@ -1,13 +1,18 @@
+from collections.abc import Iterator
 from dataclasses import dataclass
 from enum import StrEnum
 
 from pc_daemon.steps import (
     ActionStep,
+    ActiveAudioTarget,
     AudioAction,
     AudioTarget,
+    AudioTargetKind,
     DelayAction,
     KeyboardAction,
+    MasterAudioTarget,
     PluginName,
+    ProcessAudioTarget,
 )
 from shared.protocol import ControlType, GestureType
 
@@ -138,6 +143,18 @@ class ConfigSnapshot:
             return (app_id,)
         return (app_id, self.global_app.id)
 
+    def _iter_mappings(
+        self,
+        profile_id: int,
+        app_id: int,
+        control: ControlType,
+        gestures: tuple[GestureType, ...],
+    ) -> Iterator[Mapping]:
+        for candidate_app_id in self._app_search_order(app_id):
+            for gesture in gestures:
+                if mapping := self.mappings.get((profile_id, candidate_app_id, control, gesture)):
+                    yield mapping
+
     def _find_mapping(
         self,
         profile_id: int,
@@ -145,11 +162,7 @@ class ConfigSnapshot:
         control: ControlType,
         gestures: tuple[GestureType, ...],
     ) -> Mapping | None:
-        for candidate_app_id in self._app_search_order(app_id):
-            for gesture in gestures:
-                if mapping := self.mappings.get((profile_id, candidate_app_id, control, gesture)):
-                    return mapping
-        return None
+        return next(self._iter_mappings(profile_id, app_id, control, gestures), None)
 
     def _first_label(
         self,
@@ -158,25 +171,32 @@ class ConfigSnapshot:
         control: ControlType,
         gestures: tuple[GestureType, ...],
     ) -> str:
-        for gesture in gestures:
-            mapping = self.resolve_mapping(profile_id, app_id, control, gesture)
-            if mapping is not None and mapping.label:
-                return mapping.label
-        return ""
+        return next(
+            (
+                m.label
+                for m in self._iter_mappings(profile_id, app_id, control, gestures)
+                if m.label
+            ),
+            "",
+        )
 
 
 __all__ = [
     "GLOBAL_APP_PROCESS",
     "ActionStep",
+    "ActiveAudioTarget",
     "AppConfig",
     "AudioAction",
     "AudioTarget",
+    "AudioTargetKind",
     "Automation",
     "ConfigSnapshot",
     "DelayAction",
     "KeyboardAction",
     "Mapping",
+    "MasterAudioTarget",
     "PluginName",
+    "ProcessAudioTarget",
     "Profile",
     "TriggerType",
     "WsEventType",

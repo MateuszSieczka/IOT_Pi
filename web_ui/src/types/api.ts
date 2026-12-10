@@ -23,6 +23,11 @@ export const TRIGGER_OPTIONS: ReadonlyArray<{ value: TriggerType; label: string 
   { value: "profile:rescan", label: "Profile rescan (tap active card again)" },
 ];
 
+export type AudioTarget =
+  | { kind: "active" }
+  | { kind: "master" }
+  | { kind: "process"; process: string };
+
 export const AUDIO_SPECIAL_TARGETS = [
   { value: "active", label: "Active window" },
   { value: "master", label: "System master" },

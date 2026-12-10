@@ -114,7 +114,10 @@ def test_api_crud_openapi_and_websocket(tmp_path: Path) -> None:
                         {
                             "plugin": "audio",
                             "action": "set_mute",
-                            "params": {"target": "discord.exe", "muted": True},
+                            "params": {
+                                "target": {"kind": "process", "process": "discord.exe"},
+                                "muted": True,
+                            },
                         }
                     ],
                 },
@@ -133,7 +136,11 @@ def test_api_crud_openapi_and_websocket(tmp_path: Path) -> None:
                     "gesture": "double",
                     "label": "Next",
                     "steps": [
-                        {"plugin": "audio", "action": "next", "params": {"target": "active"}}
+                        {
+                            "plugin": "audio",
+                            "action": "next",
+                            "params": {"target": {"kind": "active"}},
+                        }
                     ],
                 },
             )
@@ -177,7 +184,7 @@ def test_api_crud_openapi_and_websocket(tmp_path: Path) -> None:
                         {
                             "plugin": "audio",
                             "action": "set_volume",
-                            "params": {"target": "active", "level": 5.0},
+                            "params": {"target": {"kind": "active"}, "level": 5.0},
                         }
                     ],
                 },

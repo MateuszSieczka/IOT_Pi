@@ -35,7 +35,11 @@ export function AutomationsPanel({
   const [profileId, setProfileId] = useState<string>("");
   const [trigger, setTrigger] = useState<TriggerType>("profile:enter");
   const [steps, setSteps] = useState<ActionStep[]>([
-    { plugin: "audio", action: "set_mute", params: { target: "discord.exe", muted: true } },
+    {
+      plugin: "audio",
+      action: "set_mute",
+      params: { target: { kind: "process", process: "discord.exe" }, muted: true },
+    },
   ]);
 
   const profileName = (id: number | null) =>

@@ -3,6 +3,7 @@ import {
   type ActionName,
   type ActionStep,
   type AppConfig,
+  type AudioTarget,
   type PluginName,
 } from "../types/api";
 import { KeyRecorder } from "./KeyRecorder";
@@ -13,9 +14,26 @@ interface Props {
   onChange: (steps: ActionStep[]) => void;
 }
 
+const DEFAULT_AUDIO_TARGET: AudioTarget = { kind: "active" };
+
+function targetToSelectValue(raw: unknown): string {
+  if (typeof raw === "object" && raw !== null && "kind" in raw) {
+    const t = raw as AudioTarget;
+    if (t.kind === "process") return `process:${t.process}`;
+    if (t.kind === "master") return "master";
+  }
+  return "active";
+}
+
+function selectValueToTarget(value: string): AudioTarget {
+  if (value === "master") return { kind: "master" };
+  if (value.startsWith("process:")) return { kind: "process", process: value.slice(8) };
+  return { kind: "active" };
+}
+
 const DEFAULT_ACTIONS: Record<PluginName, { action: ActionName; params: Record<string, unknown> }> = {
   keyboard: { action: "combo", params: { keys: ["ctrl", "c"] } },
-  audio: { action: "toggle_mute", params: { target: "active" } },
+  audio: { action: "toggle_mute", params: { target: DEFAULT_AUDIO_TARGET } },
   delay: { action: "sleep", params: { ms: 150 } },
 };
 
@@ -29,13 +47,13 @@ const DEFAULT_PARAMS_BY_ACTION: Record<ActionName, Record<string, unknown>> = {
   tap: { key: "media_play_pause" },
   combo: { keys: ["ctrl", "c"] },
   text: { text: "" },
-  change_volume: { target: "active", step: 0.05 },
-  set_volume: { target: "active", level: 0.5 },
-  toggle_mute: { target: "active" },
-  set_mute: { target: "active", muted: true },
-  play_pause: { target: "active" },
-  next: { target: "active" },
-  previous: { target: "active" },
+  change_volume: { target: DEFAULT_AUDIO_TARGET, step: 0.05 },
+  set_volume: { target: DEFAULT_AUDIO_TARGET, level: 0.5 },
+  toggle_mute: { target: DEFAULT_AUDIO_TARGET },
+  set_mute: { target: DEFAULT_AUDIO_TARGET, muted: true },
+  play_pause: { target: DEFAULT_AUDIO_TARGET },
+  next: { target: DEFAULT_AUDIO_TARGET },
+  previous: { target: DEFAULT_AUDIO_TARGET },
   sleep: { ms: 150 },
 };
 
@@ -158,18 +176,19 @@ function StepParamsInput({
   }
 
   if (step.plugin === "audio") {
-    const target = String(step.params.target ?? "active");
+    const targetVal = targetToSelectValue(step.params.target);
+    const targetObj = selectValueToTarget(targetVal);
     const appTargets = apps.filter((a) => a.process_name !== "*");
     const knownValues = new Set<string>([
       ...AUDIO_SPECIAL_TARGETS.map((t) => t.value),
-      ...appTargets.map((a) => a.process_name),
+      ...appTargets.map((a) => `process:${a.process_name}`),
     ]);
 
     return (
       <>
         <select
-          value={target}
-          onChange={(e) => onChange({ ...step.params, target: e.target.value })}
+          value={targetVal}
+          onChange={(e) => onChange({ ...step.params, target: selectValueToTarget(e.target.value) })}
         >
           {AUDIO_SPECIAL_TARGETS.map((t) => (
             <option key={t.value} value={t.value}>
@@ -177,11 +196,15 @@ function StepParamsInput({
             </option>
           ))}
           {appTargets.map((a) => (
-            <option key={a.id} value={a.process_name}>
+            <option key={a.id} value={`process:${a.process_name}`}>
               {a.display_name} ({a.process_name})
             </option>
           ))}
-          {!knownValues.has(target) && <option value={target}>{target}</option>}
+          {!knownValues.has(targetVal) && (
+            <option value={targetVal}>
+              {targetObj.kind === "process" ? targetObj.process : targetVal}
+            </option>
+          )}
         </select>
 
         {step.action === "change_volume" && (
@@ -190,7 +213,9 @@ function StepParamsInput({
             step="0.01"
             size={5}
             value={Number(step.params.step ?? 0.05)}
-            onChange={(e) => onChange({ ...step.params, target, step: Number(e.target.value) })}
+            onChange={(e) =>
+              onChange({ ...step.params, target: targetObj, step: Number(e.target.value) })
+            }
           />
         )}
         {step.action === "set_volume" && (
@@ -201,7 +226,9 @@ function StepParamsInput({
             max={1}
             size={5}
             value={Number(step.params.level ?? 0.5)}
-            onChange={(e) => onChange({ ...step.params, target, level: Number(e.target.value) })}
+            onChange={(e) =>
+              onChange({ ...step.params, target: targetObj, level: Number(e.target.value) })
+            }
           />
         )}
         {step.action === "set_mute" && (
@@ -209,7 +236,9 @@ function StepParamsInput({
             <input
               type="checkbox"
               checked={Boolean(step.params.muted ?? true)}
-              onChange={(e) => onChange({ ...step.params, target, muted: e.target.checked })}
+              onChange={(e) =>
+                onChange({ ...step.params, target: targetObj, muted: e.target.checked })
+              }
             />
             muted
           </label>

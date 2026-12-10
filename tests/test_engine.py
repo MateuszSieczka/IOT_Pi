@@ -17,6 +17,7 @@ from pc_daemon.steps import (
     AudioSetMuteStep,
     KeyboardComboStep,
     PluginName,
+    ProcessAudioTarget,
 )
 from pc_daemon.storage import Database
 from shared.mqtt_client import MqttPublisher
@@ -84,6 +85,7 @@ def test_engine_window_rfid_and_input_routing(tmp_path: Path) -> None:
         latest_state = state_msgs[-1]
         assert latest_state.app_name == "Chrome"
         assert latest_state.green_hint == "NewTab"
+        assert latest_state.encoder_hint == "Tabs"
 
         # Input in APP mode triggers Chrome mapping
         engine.handle_event(
@@ -135,7 +137,8 @@ def test_engine_window_rfid_and_input_routing(tmp_path: Path) -> None:
         dispatcher.close(wait=True)
         assert engine.active_profile.name == "Work"
         assert any(
-            isinstance(step, AudioSetMuteStep) and step.params.target == "discord.exe"
+            isinstance(step, AudioSetMuteStep)
+            and step.params.target == ProcessAudioTarget(process="discord.exe")
             for step, _ in audio.calls
         )
 

@@ -1,5 +1,5 @@
 from enum import StrEnum
-from typing import Literal, TypeAlias
+from typing import Annotated, Literal, TypeAlias
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
@@ -30,13 +30,33 @@ class DelayAction(StrEnum):
     SLEEP = "sleep"
 
 
-class AudioTarget(StrEnum):
+class AudioTargetKind(StrEnum):
     ACTIVE = "active"
     MASTER = "master"
+    PROCESS = "process"
 
 
 class _StrictModel(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
+
+
+class ActiveAudioTarget(_StrictModel):
+    kind: Literal[AudioTargetKind.ACTIVE] = AudioTargetKind.ACTIVE
+
+
+class MasterAudioTarget(_StrictModel):
+    kind: Literal[AudioTargetKind.MASTER] = AudioTargetKind.MASTER
+
+
+class ProcessAudioTarget(_StrictModel):
+    kind: Literal[AudioTargetKind.PROCESS] = AudioTargetKind.PROCESS
+    process: str = Field(min_length=1)
+
+
+AudioTarget: TypeAlias = Annotated[
+    ActiveAudioTarget | MasterAudioTarget | ProcessAudioTarget,
+    Field(discriminator="kind"),
+]
 
 
 # --- Keyboard steps ---
@@ -76,22 +96,22 @@ class KeyboardTextStep(_StrictModel):
 
 
 class AudioTargetParams(_StrictModel):
-    target: str = AudioTarget.ACTIVE.value
+    target: AudioTarget = Field(default_factory=ActiveAudioTarget)
 
 
 class ChangeVolumeParams(_StrictModel):
-    target: str = AudioTarget.ACTIVE.value
+    target: AudioTarget = Field(default_factory=ActiveAudioTarget)
     step: float = Field(default=0.05, gt=0.0, le=1.0)
     delta: int = 1
 
 
 class SetVolumeParams(_StrictModel):
-    target: str = AudioTarget.ACTIVE.value
+    target: AudioTarget = Field(default_factory=ActiveAudioTarget)
     level: float = Field(ge=0.0, le=1.0)
 
 
 class SetMuteParams(_StrictModel):
-    target: str = AudioTarget.ACTIVE.value
+    target: AudioTarget = Field(default_factory=ActiveAudioTarget)
     muted: bool
 
 

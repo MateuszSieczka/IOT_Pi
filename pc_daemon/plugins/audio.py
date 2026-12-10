@@ -16,6 +16,7 @@ from winrt.windows.media.control import (
 from pc_daemon.models import GLOBAL_APP_PROCESS
 from pc_daemon.plugins.base import ActionPlugin, ExecutionContext
 from pc_daemon.steps import (
+    ActiveAudioTarget,
     AudioChangeVolumeStep,
     AudioMediaStep,
     AudioNextStep,
@@ -27,7 +28,9 @@ from pc_daemon.steps import (
     AudioTarget,
     AudioToggleMuteStep,
     AudioVolumeStep,
+    MasterAudioTarget,
     PluginName,
+    ProcessAudioTarget,
 )
 from shared.protocol import FeedbackPayload
 
@@ -103,28 +106,37 @@ class AudioPlugin(ActionPlugin[AudioStep]):
         self._executor.shutdown(wait=False)
 
     def _run_in_com_thread(self, step: AudioStep, ctx: ExecutionContext) -> FeedbackPayload | None:
-        raw_target = step.params.target.lower()
-
         if isinstance(step, (AudioPlayPauseStep, AudioNextStep, AudioPreviousStep)):
-            return asyncio.run(self._apply_media_transport(step, raw_target, ctx.active_process))
+            return asyncio.run(
+                self._apply_media_transport(step, step.params.target, ctx.active_process)
+            )
 
-        target = ctx.active_process.lower() if raw_target == AudioTarget.ACTIVE else raw_target
-        if target in (AudioTarget.MASTER, GLOBAL_APP_PROCESS, ""):
-            return self._apply_master(step, ctx.delta)
-
-        sessions = self._find_process_sessions(target)
-        if not sessions:
-            return self._apply_master(step, ctx.delta)
-        return self._apply_process(sessions, step, ctx.delta)
+        match step.params.target:
+            case MasterAudioTarget():
+                return self._apply_master(step, ctx.delta)
+            case ActiveAudioTarget():
+                proc = ctx.active_process.lower()
+                if (
+                    proc
+                    and proc != GLOBAL_APP_PROCESS
+                    and (sessions := self._find_process_sessions(proc))
+                ):
+                    return self._apply_process(sessions, step, ctx.delta)
+                return self._apply_master(step, ctx.delta)
+            case ProcessAudioTarget(process=process):
+                sessions = self._find_process_sessions(process.lower())
+                if not sessions:
+                    return FeedbackPayload(text="No audio", ok=False)
+                return self._apply_process(sessions, step, ctx.delta)
 
     async def _apply_media_transport(
         self,
         step: AudioMediaStep,
-        raw_target: str,
+        target: AudioTarget,
         active_process: str,
     ) -> FeedbackPayload:
         manager = await MediaSessionManager.request_async()
-        session = self._resolve_media_session(manager, raw_target, active_process)
+        session = self._resolve_media_session(manager, target, active_process)
         if session is None:
             return FeedbackPayload(text="No media", ok=False)
 
@@ -139,25 +151,35 @@ class AudioPlugin(ActionPlugin[AudioStep]):
                 await session.try_skip_previous_async()
                 return FeedbackPayload(text="Previous")
 
+    def _find_media_session(
+        self, manager: MediaSessionManager, process_name: str
+    ) -> MediaSession | None:
+        for session in manager.get_sessions():
+            if matches_media_session(process_name, session.source_app_user_model_id):
+                return session
+        return None
+
     def _resolve_media_session(
         self,
         manager: MediaSessionManager,
-        raw_target: str,
+        target: AudioTarget,
         active_process: str,
     ) -> MediaSession | None:
-        """Select target SMTC session, falling back to current session when target is 'active'."""
-        if raw_target in (AudioTarget.MASTER, GLOBAL_APP_PROCESS, ""):
-            return manager.get_current_session()
-
-        target_proc = active_process.lower() if raw_target == AudioTarget.ACTIVE else raw_target
-        if target_proc and target_proc != GLOBAL_APP_PROCESS:
-            for session in manager.get_sessions():
-                if matches_media_session(target_proc, session.source_app_user_model_id):
+        """Select target SMTC session, falling back to current session only for ActiveAudioTarget."""
+        match target:
+            case MasterAudioTarget():
+                return manager.get_current_session()
+            case ActiveAudioTarget():
+                proc = active_process.lower()
+                if (
+                    proc
+                    and proc != GLOBAL_APP_PROCESS
+                    and (session := self._find_media_session(manager, proc))
+                ):
                     return session
-
-        if raw_target == AudioTarget.ACTIVE:
-            return manager.get_current_session()
-        return None
+                return manager.get_current_session()
+            case ProcessAudioTarget(process=process):
+                return self._find_media_session(manager, process.lower())
 
     def _get_sessions(self) -> list[AudioSession]:
         now = time.monotonic()

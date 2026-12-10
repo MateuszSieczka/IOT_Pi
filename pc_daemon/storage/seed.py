@@ -15,6 +15,7 @@ from pc_daemon.steps import (
     DelaySleepStep,
     KeyboardComboStep,
     KeyboardTapStep,
+    ProcessAudioTarget,
     SetMuteParams,
     SleepParams,
     TapParams,
@@ -127,7 +128,11 @@ def seed_if_empty(session: Session) -> None:
                 control=ControlType.RED.value,
                 gesture=GestureType.SHORT.value,
                 label="Mute",
-                steps=_dump(AudioToggleMuteStep(params=AudioTargetParams(target="spotify.exe"))),
+                steps=_dump(
+                    AudioToggleMuteStep(
+                        params=AudioTargetParams(target=ProcessAudioTarget(process="spotify.exe"))
+                    )
+                ),
             ),
             MappingORM(
                 profile_id=default_profile.id,
@@ -137,7 +142,9 @@ def seed_if_empty(session: Session) -> None:
                 label="Vol",
                 steps=_dump(
                     AudioChangeVolumeStep(
-                        params=ChangeVolumeParams(target="spotify.exe", step=0.05)
+                        params=ChangeVolumeParams(
+                            target=ProcessAudioTarget(process="spotify.exe"), step=0.05
+                        )
                     )
                 ),
             ),
@@ -200,7 +207,11 @@ def seed_if_empty(session: Session) -> None:
                 trigger=TriggerType.PROFILE_ENTER.value,
                 enabled=True,
                 steps=_dump(
-                    AudioSetMuteStep(params=SetMuteParams(target="discord.exe", muted=True))
+                    AudioSetMuteStep(
+                        params=SetMuteParams(
+                            target=ProcessAudioTarget(process="discord.exe"), muted=True
+                        )
+                    )
                 ),
             ),
         ]
