@@ -16,13 +16,9 @@ interface Props {
 
 const DEFAULT_AUDIO_TARGET: AudioTarget = { kind: "active" };
 
-function targetToSelectValue(raw: unknown): string {
-  if (typeof raw === "object" && raw !== null && "kind" in raw) {
-    const t = raw as AudioTarget;
-    if (t.kind === "process") return `process:${t.process}`;
-    if (t.kind === "master") return "master";
-  }
-  return "active";
+function targetToSelectValue(target: AudioTarget): string {
+  if (target.kind === "process") return `process:${target.process}`;
+  return target.kind;
 }
 
 function selectValueToTarget(value: string): AudioTarget {
@@ -31,45 +27,65 @@ function selectValueToTarget(value: string): AudioTarget {
   return { kind: "active" };
 }
 
-const DEFAULT_ACTIONS: Record<PluginName, { action: ActionName; params: Record<string, unknown> }> = {
-  keyboard: { action: "combo", params: { keys: ["ctrl", "c"] } },
-  audio: { action: "toggle_mute", params: { target: DEFAULT_AUDIO_TARGET } },
-  delay: { action: "sleep", params: { ms: 150 } },
-};
-
-const ACTIONS_BY_PLUGIN: Record<PluginName, ActionName[]> = {
+const ACTIONS_BY_PLUGIN: Record<PluginName, ReadonlyArray<ActionName>> = {
   keyboard: ["tap", "combo", "text"],
   audio: ["change_volume", "set_volume", "toggle_mute", "set_mute", "play_pause", "next", "previous"],
   delay: ["sleep"],
 };
 
-const DEFAULT_PARAMS_BY_ACTION: Record<ActionName, Record<string, unknown>> = {
-  tap: { key: "media_play_pause" },
-  combo: { keys: ["ctrl", "c"] },
-  text: { text: "" },
-  change_volume: { target: DEFAULT_AUDIO_TARGET, step: 0.05 },
-  set_volume: { target: DEFAULT_AUDIO_TARGET, level: 0.5 },
-  toggle_mute: { target: DEFAULT_AUDIO_TARGET },
-  set_mute: { target: DEFAULT_AUDIO_TARGET, muted: true },
-  play_pause: { target: DEFAULT_AUDIO_TARGET },
-  next: { target: DEFAULT_AUDIO_TARGET },
-  previous: { target: DEFAULT_AUDIO_TARGET },
-  sleep: { ms: 150 },
-};
+function createDefaultStepForPlugin(plugin: PluginName): ActionStep {
+  switch (plugin) {
+    case "keyboard":
+      return { plugin: "keyboard", action: "combo", params: { keys: ["ctrl", "c"] } };
+    case "audio":
+      return { plugin: "audio", action: "toggle_mute", params: { target: DEFAULT_AUDIO_TARGET } };
+    case "delay":
+      return { plugin: "delay", action: "sleep", params: { ms: 150 } };
+  }
+}
+
+function createDefaultStepForAction(action: ActionName): ActionStep {
+  switch (action) {
+    case "tap":
+      return { plugin: "keyboard", action: "tap", params: { key: "media_play_pause" } };
+    case "combo":
+      return { plugin: "keyboard", action: "combo", params: { keys: ["ctrl", "c"] } };
+    case "text":
+      return { plugin: "keyboard", action: "text", params: { text: "" } };
+    case "change_volume":
+      return {
+        plugin: "audio",
+        action: "change_volume",
+        params: { target: DEFAULT_AUDIO_TARGET, step: 0.05 },
+      };
+    case "set_volume":
+      return {
+        plugin: "audio",
+        action: "set_volume",
+        params: { target: DEFAULT_AUDIO_TARGET, level: 0.5 },
+      };
+    case "toggle_mute":
+      return { plugin: "audio", action: "toggle_mute", params: { target: DEFAULT_AUDIO_TARGET } };
+    case "set_mute":
+      return {
+        plugin: "audio",
+        action: "set_mute",
+        params: { target: DEFAULT_AUDIO_TARGET, muted: true },
+      };
+    case "play_pause":
+      return { plugin: "audio", action: "play_pause", params: { target: DEFAULT_AUDIO_TARGET } };
+    case "next":
+      return { plugin: "audio", action: "next", params: { target: DEFAULT_AUDIO_TARGET } };
+    case "previous":
+      return { plugin: "audio", action: "previous", params: { target: DEFAULT_AUDIO_TARGET } };
+    case "sleep":
+      return { plugin: "delay", action: "sleep", params: { ms: 150 } };
+  }
+}
 
 export function StepEditor({ steps, apps, onChange }: Props) {
-  const updateStep = (idx: number, patch: Partial<ActionStep>) => {
-    const next = steps.map((s, i) => (i === idx ? { ...s, ...patch } : s));
-    onChange(next);
-  };
-
-  const changePlugin = (idx: number, plugin: PluginName) => {
-    const preset = DEFAULT_ACTIONS[plugin];
-    updateStep(idx, { plugin, action: preset.action, params: { ...preset.params } });
-  };
-
-  const changeAction = (idx: number, action: ActionName) => {
-    updateStep(idx, { action, params: { ...DEFAULT_PARAMS_BY_ACTION[action] } });
+  const replaceStep = (idx: number, nextStep: ActionStep) => {
+    onChange(steps.map((s, i) => (i === idx ? nextStep : s)));
   };
 
   const removeStep = (idx: number) => {
@@ -78,7 +94,7 @@ export function StepEditor({ steps, apps, onChange }: Props) {
   };
 
   const addStep = () => {
-    onChange([...steps, { plugin: "keyboard", action: "tap", params: { key: "media_play_pause" } }]);
+    onChange([...steps, createDefaultStepForAction("tap")]);
   };
 
   return (
@@ -88,7 +104,7 @@ export function StepEditor({ steps, apps, onChange }: Props) {
           <span>#{idx + 1}</span>
           <select
             value={step.plugin}
-            onChange={(e) => changePlugin(idx, e.target.value as PluginName)}
+            onChange={(e) => replaceStep(idx, createDefaultStepForPlugin(e.target.value as PluginName))}
           >
             <option value="keyboard">keyboard</option>
             <option value="audio">audio</option>
@@ -97,7 +113,7 @@ export function StepEditor({ steps, apps, onChange }: Props) {
 
           <select
             value={step.action}
-            onChange={(e) => changeAction(idx, e.target.value as ActionName)}
+            onChange={(e) => replaceStep(idx, createDefaultStepForAction(e.target.value as ActionName))}
           >
             {ACTIONS_BY_PLUGIN[step.plugin].map((act) => (
               <option key={act} value={act}>
@@ -106,11 +122,7 @@ export function StepEditor({ steps, apps, onChange }: Props) {
             ))}
           </select>
 
-          <StepParamsInput
-            step={step}
-            apps={apps}
-            onChange={(params) => updateStep(idx, { params })}
-          />
+          <StepParamsInput step={step} apps={apps} onChange={(next) => replaceStep(idx, next)} />
 
           <button type="button" onClick={() => removeStep(idx)} disabled={steps.length <= 1}>
             x
@@ -131,7 +143,7 @@ function StepParamsInput({
 }: {
   step: ActionStep;
   apps: AppConfig[];
-  onChange: (params: Record<string, unknown>) => void;
+  onChange: (nextStep: ActionStep) => void;
 }) {
   if (step.plugin === "delay") {
     return (
@@ -141,111 +153,138 @@ function StepParamsInput({
           type="number"
           size={6}
           min={0}
-          value={Number(step.params.ms ?? 100)}
-          onChange={(e) => onChange({ ms: Number(e.target.value) || 0 })}
+          value={step.params.ms}
+          onChange={(e) =>
+            onChange({ ...step, params: { ms: Math.max(0, Number(e.target.value) || 0) } })
+          }
         />
       </label>
     );
   }
 
-  if (step.plugin === "keyboard" && step.action === "tap") {
-    return (
-      <KeyRecorder
-        mode="tap"
-        value={String(step.params.key ?? "")}
-        onChange={(key) => onChange({ key })}
-      />
-    );
-  }
-
-  if (step.plugin === "keyboard" && step.action === "combo") {
-    const keys = Array.isArray(step.params.keys) ? step.params.keys.map(String) : [];
-    return (
-      <KeyRecorder mode="combo" value={keys} onChange={(nextKeys) => onChange({ keys: nextKeys })} />
-    );
-  }
-
-  if (step.plugin === "keyboard" && step.action === "text") {
-    return (
-      <input
-        placeholder="text to type"
-        value={String(step.params.text ?? "")}
-        onChange={(e) => onChange({ text: e.target.value })}
-      />
-    );
-  }
-
-  if (step.plugin === "audio") {
-    const targetVal = targetToSelectValue(step.params.target);
-    const targetObj = selectValueToTarget(targetVal);
-    const appTargets = apps.filter((a) => a.process_name !== "*");
-    const knownValues = new Set<string>([
-      ...AUDIO_SPECIAL_TARGETS.map((t) => t.value),
-      ...appTargets.map((a) => `process:${a.process_name}`),
-    ]);
-
-    return (
-      <>
-        <select
-          value={targetVal}
-          onChange={(e) => onChange({ ...step.params, target: selectValueToTarget(e.target.value) })}
-        >
-          {AUDIO_SPECIAL_TARGETS.map((t) => (
-            <option key={t.value} value={t.value}>
-              {t.label}
-            </option>
-          ))}
-          {appTargets.map((a) => (
-            <option key={a.id} value={`process:${a.process_name}`}>
-              {a.display_name} ({a.process_name})
-            </option>
-          ))}
-          {!knownValues.has(targetVal) && (
-            <option value={targetVal}>
-              {targetObj.kind === "process" ? targetObj.process : targetVal}
-            </option>
-          )}
-        </select>
-
-        {step.action === "change_volume" && (
+  if (step.plugin === "keyboard") {
+    switch (step.action) {
+      case "tap":
+        return (
+          <KeyRecorder
+            mode="tap"
+            value={step.params.key}
+            onChange={(key) => onChange({ ...step, params: { key } })}
+          />
+        );
+      case "combo":
+        return (
+          <KeyRecorder
+            mode="combo"
+            value={step.params.keys}
+            onChange={(keys) => onChange({ ...step, params: { keys } })}
+          />
+        );
+      case "text":
+        return (
           <input
-            type="number"
-            step="0.01"
-            size={5}
-            value={Number(step.params.step ?? 0.05)}
+            placeholder="text to type"
+            value={step.params.text}
+            onChange={(e) => onChange({ ...step, params: { text: e.target.value } })}
+          />
+        );
+    }
+  }
+
+  const targetVal = targetToSelectValue(step.params.target);
+  const appTargets = apps.filter((a) => a.process_name !== "*");
+  const knownValues = new Set<string>([
+    ...AUDIO_SPECIAL_TARGETS.map((t) => t.value),
+    ...appTargets.map((a) => `process:${a.process_name}`),
+  ]);
+
+  const updateTarget = (nextTarget: AudioTarget) => {
+    switch (step.action) {
+      case "change_volume":
+        onChange({ ...step, params: { ...step.params, target: nextTarget } });
+        return;
+      case "set_volume":
+        onChange({ ...step, params: { ...step.params, target: nextTarget } });
+        return;
+      case "set_mute":
+        onChange({ ...step, params: { ...step.params, target: nextTarget } });
+        return;
+      case "toggle_mute":
+      case "play_pause":
+      case "next":
+      case "previous":
+        onChange({ ...step, params: { target: nextTarget } });
+        return;
+    }
+  };
+
+  return (
+    <>
+      <select value={targetVal} onChange={(e) => updateTarget(selectValueToTarget(e.target.value))}>
+        {AUDIO_SPECIAL_TARGETS.map((t) => (
+          <option key={t.value} value={t.value}>
+            {t.label}
+          </option>
+        ))}
+        {appTargets.map((a) => (
+          <option key={a.id} value={`process:${a.process_name}`}>
+            {a.display_name} ({a.process_name})
+          </option>
+        ))}
+        {!knownValues.has(targetVal) && (
+          <option value={targetVal}>
+            {step.params.target.kind === "process" ? step.params.target.process : targetVal}
+          </option>
+        )}
+      </select>
+
+      {step.action === "change_volume" && (
+        <input
+          type="number"
+          step="0.01"
+          min={0.01}
+          max={1}
+          size={5}
+          value={step.params.step}
+          onChange={(e) =>
+            onChange({
+              ...step,
+              params: { ...step.params, step: Number(e.target.value) },
+            })
+          }
+        />
+      )}
+      {step.action === "set_volume" && (
+        <input
+          type="number"
+          step="0.05"
+          min={0}
+          max={1}
+          size={5}
+          value={step.params.level}
+          onChange={(e) =>
+            onChange({
+              ...step,
+              params: { ...step.params, level: Number(e.target.value) },
+            })
+          }
+        />
+      )}
+      {step.action === "set_mute" && (
+        <label>
+          <input
+            type="checkbox"
+            checked={step.params.muted}
             onChange={(e) =>
-              onChange({ ...step.params, target: targetObj, step: Number(e.target.value) })
+              onChange({
+                ...step,
+                params: { ...step.params, muted: e.target.checked },
+              })
             }
           />
-        )}
-        {step.action === "set_volume" && (
-          <input
-            type="number"
-            step="0.05"
-            min={0}
-            max={1}
-            size={5}
-            value={Number(step.params.level ?? 0.5)}
-            onChange={(e) =>
-              onChange({ ...step.params, target: targetObj, level: Number(e.target.value) })
-            }
-          />
-        )}
-        {step.action === "set_mute" && (
-          <label>
-            <input
-              type="checkbox"
-              checked={Boolean(step.params.muted ?? true)}
-              onChange={(e) =>
-                onChange({ ...step.params, target: targetObj, muted: e.target.checked })
-              }
-            />
-            muted
-          </label>
-        )}
-      </>
-    );
-  }
-
-  return null;
+          muted
+        </label>
+      )}
+    </>
+  );
 }

@@ -4,6 +4,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 
 import comtypes
+import psutil
 from pycaw.pycaw import AudioUtilities
 from pycaw.utils import AudioSession
 from winrt.windows.media.control import (
@@ -96,7 +97,7 @@ class AudioPlugin(ActionPlugin[AudioStep]):
             thread_name_prefix="gizmo-audio",
             initializer=_init_com_thread,
         )
-        self._cached_sessions: list[AudioSession] = []
+        self._cached_sessions: list[tuple[str, AudioSession]] = []
         self._cache_expires_at: float = 0.0
 
     def execute(self, step: AudioStep, ctx: ExecutionContext) -> FeedbackPayload | None:
@@ -113,21 +114,19 @@ class AudioPlugin(ActionPlugin[AudioStep]):
 
         match step.params.target:
             case MasterAudioTarget():
-                return self._apply_master(step, ctx.delta)
+                return self._apply_master_with_retry(step, ctx.delta)
             case ActiveAudioTarget():
                 proc = ctx.active_process.lower()
-                if (
-                    proc
-                    and proc != GLOBAL_APP_PROCESS
-                    and (sessions := self._find_process_sessions(proc))
-                ):
-                    return self._apply_process(sessions, step, ctx.delta)
-                return self._apply_master(step, ctx.delta)
+                if proc and proc != GLOBAL_APP_PROCESS:
+                    result = self._apply_process_with_retry(proc, step, ctx.delta)
+                    if result is not None:
+                        return result
+                return self._apply_master_with_retry(step, ctx.delta)
             case ProcessAudioTarget(process=process):
-                sessions = self._find_process_sessions(process.lower())
-                if not sessions:
+                result = self._apply_process_with_retry(process.lower(), step, ctx.delta)
+                if result is None:
                     return FeedbackPayload(text="No audio", ok=False)
-                return self._apply_process(sessions, step, ctx.delta)
+                return result
 
     async def _apply_media_transport(
         self,
@@ -181,19 +180,60 @@ class AudioPlugin(ActionPlugin[AudioStep]):
             case ProcessAudioTarget(process=process):
                 return self._find_media_session(manager, process.lower())
 
-    def _get_sessions(self) -> list[AudioSession]:
-        now = time.monotonic()
-        if now >= self._cache_expires_at:
-            self._cached_sessions = AudioUtilities.GetAllSessions()
-            self._cache_expires_at = now + SESSION_CACHE_TTL_S
-        return self._cached_sessions
+    def _enumerate_sessions(self) -> list[AudioSession]:
+        return list(AudioUtilities.GetAllSessions())
 
-    def _find_process_sessions(self, process_name: str) -> list[AudioSession]:
-        return [
-            session
-            for session in self._get_sessions()
-            if session.Process and session.Process.name().lower() == process_name
-        ]
+    def _invalidate_cache(self) -> None:
+        self._cached_sessions = []
+        self._cache_expires_at = 0.0
+
+    def _refresh_sessions(self) -> list[tuple[str, AudioSession]]:
+        entries: list[tuple[str, AudioSession]] = []
+        for session in self._enumerate_sessions():
+            proc = session.Process
+            if proc is None:
+                continue
+            try:
+                name = str(proc.name()).lower()
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                continue
+            entries.append((name, session))
+        self._cached_sessions = entries
+        self._cache_expires_at = time.monotonic() + SESSION_CACHE_TTL_S
+        return entries
+
+    def _find_process_sessions(
+        self, process_name: str, *, allow_refresh: bool = True
+    ) -> list[AudioSession]:
+        was_expired = time.monotonic() >= self._cache_expires_at
+        entries = self._refresh_sessions() if was_expired else self._cached_sessions
+        sessions = [session for name, session in entries if name == process_name]
+        if not sessions and allow_refresh and not was_expired:
+            entries = self._refresh_sessions()
+            sessions = [session for name, session in entries if name == process_name]
+        return sessions
+
+    def _apply_process_with_retry(
+        self, process_name: str, step: AudioVolumeStep, delta: int | None
+    ) -> FeedbackPayload | None:
+        sessions = self._find_process_sessions(process_name)
+        if not sessions:
+            return None
+        try:
+            return self._apply_process(sessions, step, delta)
+        except comtypes.COMError:
+            self._invalidate_cache()
+            refreshed = self._find_process_sessions(process_name, allow_refresh=False)
+            if not refreshed:
+                return None
+            return self._apply_process(refreshed, step, delta)
+
+    def _apply_master_with_retry(self, step: AudioVolumeStep, delta: int | None) -> FeedbackPayload:
+        try:
+            return self._apply_master(step, delta)
+        except comtypes.COMError:
+            self._invalidate_cache()
+            return self._apply_master(step, delta)
 
     def _apply_process(
         self, sessions: list[AudioSession], step: AudioVolumeStep, delta: int | None

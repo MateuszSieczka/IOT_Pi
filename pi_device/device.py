@@ -2,9 +2,8 @@ import logging
 import queue
 import threading
 import time
-from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, TypeAlias
+from typing import TypeAlias
 
 from pydantic import ValidationError
 
@@ -13,7 +12,7 @@ from pi_device.hardware.base import DisplayBackend, InputBackend, LedBackend
 from pi_device.input_events import ButtonEvent, InputEvent, RfidEvent
 from pi_device.ui import AppSwitcher, OledRenderer, SwitcherAction
 from shared.mqtt_client import MqttPublisher, MqttRouter
-from shared.mqtt_topics import PayloadT, PcToPi, PcToPiDir, PiToPc, PiToPcDir, TopicSpec
+from shared.mqtt_topics import PcToPi, PcToPiDir, PiToPc, PiToPcDir
 from shared.protocol import (
     AppMode,
     AppStatePayload,
@@ -65,6 +64,7 @@ class GizmoDevice:
         inputs: InputBackend,
         leds: LedBackend,
         publisher: MqttPublisher[PiToPcDir],
+        mqtt_router: MqttRouter[PcToPiDir],
         initial_mode: AppMode = AppMode.APP,
         min_frame_interval_s: float = 0.05,
     ) -> None:
@@ -73,6 +73,7 @@ class GizmoDevice:
         self._inputs = inputs
         self._leds = leds
         self._publisher = publisher
+        self._mqtt_router = mqtt_router
         self._min_frame_interval_s = min_frame_interval_s
 
         self._renderer = OledRenderer()
@@ -90,22 +91,9 @@ class GizmoDevice:
             publish_encoder=self._publish_encoder,
             request_redraw=self.mark_dirty,
         )
-        self._mqtt_router: MqttRouter[PcToPiDir] = MqttRouter()
         self._mqtt_router.register(PcToPi.APP_STATE, self._handle_app_state)
         self._mqtt_router.register(PcToPi.FEEDBACK, self._handle_feedback)
         self._mqtt_router.register(PcToPi.STATUS, self._handle_pc_status)
-
-    @property
-    def handled_topics(self) -> tuple[TopicSpec[PcToPiDir, Any], ...]:
-        return self._mqtt_router.topics
-
-    def register_mqtt_handler(
-        self,
-        topic: TopicSpec[PcToPiDir, PayloadT],
-        handler: Callable[[PayloadT], None],
-    ) -> None:
-        """Register an additional PC->Pi MQTT handler without modifying GizmoDevice."""
-        self._mqtt_router.register(topic, handler)
 
     @property
     def active_app(self) -> GizmoApp:

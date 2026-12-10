@@ -1,12 +1,15 @@
 import argparse
+import json
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 
 class _BrokerSection(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     host: str = Field(min_length=1)
     port: int = Field(default=1883, ge=1, le=65535)
 
@@ -44,14 +47,17 @@ def load_broker_config(path: Path) -> tuple[str, int] | None:
             cfg = _GizmoTomlConfig.model_validate(tomllib.load(fh))
     except (tomllib.TOMLDecodeError, ValidationError):
         return None
-    if cfg.broker is None or not cfg.broker.host.strip():
+    if cfg.broker is None:
         return None
-    return cfg.broker.host.strip(), cfg.broker.port
+    return cfg.broker.host, cfg.broker.port
 
 
 def save_broker_config(path: Path, host: str, port: int) -> None:
     """Persist MQTT broker host/port to gizmo.toml."""
-    content = f'[broker]\nhost = "{host}"\nport = {port}\n'
+    clean_host = host.strip()
+    if not clean_host:
+        raise ValueError("Broker host cannot be empty")
+    content = f"[broker]\nhost = {json.dumps(clean_host)}\nport = {port}\n"
     path.write_text(content, encoding="utf-8")
 
 

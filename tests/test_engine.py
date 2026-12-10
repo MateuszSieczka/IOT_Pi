@@ -20,8 +20,8 @@ from pc_daemon.steps import (
     ProcessAudioTarget,
 )
 from pc_daemon.storage import Database
-from shared.mqtt_client import MqttPublisher
-from shared.mqtt_topics import PayloadT, PcToPi, PcToPiDir, PiToPc, TopicSpec
+from shared.mqtt_client import MqttPublisher, MqttRouter
+from shared.mqtt_topics import PayloadT, PcToPi, PcToPiDir, PiToPc, PiToPcDir, TopicSpec
 from shared.protocol import (
     AppMode,
     AppStatePayload,
@@ -64,6 +64,7 @@ def test_engine_window_rfid_and_input_routing(tmp_path: Path) -> None:
     registry.register(audio)
 
     pub = FakePublisher()
+    router: MqttRouter[PiToPcDir] = MqttRouter()
     dispatcher = ActionDispatcher(
         registry=registry,
         on_feedback=lambda fb: pub.publish(PcToPi.FEEDBACK, fb),
@@ -73,10 +74,11 @@ def test_engine_window_rfid_and_input_routing(tmp_path: Path) -> None:
         reload_snapshot=db.reload_snapshot,
         dispatcher=dispatcher,
         publisher=pub,
+        mqtt_router=router,
     )
 
     try:
-        assert set(engine.handled_topics) == set(PiToPc.all())
+        assert set(router.topics) == set(PiToPc.all())
         engine.handle_event(MqttConnectionEvent(connected=True))
         engine.handle_event(ActiveWindowEvent(process_name="chrome.exe"))
 
@@ -103,16 +105,12 @@ def test_engine_window_rfid_and_input_routing(tmp_path: Path) -> None:
                 EncoderInputPayload(delta=1).model_dump_json(),
             )
         )
-        dispatcher.close(wait=True)
+        dispatcher.wait_idle()
         assert len(kb.calls) == 2
         assert isinstance(kb.calls[0][0], KeyboardComboStep)
         assert kb.calls[0][0].params.keys == ("ctrl", "t")
         assert isinstance(kb.calls[1][0], KeyboardComboStep)
         assert kb.calls[1][0].params.keys == ("ctrl", "tab")
-
-        # Recreate dispatcher for further assertions
-        dispatcher = ActionDispatcher(registry=registry)
-        engine._dispatcher = dispatcher
 
         # Non-APP mode ignores PC input
         engine.handle_event(
@@ -126,16 +124,14 @@ def test_engine_window_rfid_and_input_routing(tmp_path: Path) -> None:
                 ).model_dump_json(),
             )
         )
-        dispatcher.close(wait=True)
+        dispatcher.wait_idle()
         assert len(kb.calls) == 2
 
         # RFID switches to Work profile and runs profile:enter automation
-        dispatcher = ActionDispatcher(registry=registry)
-        engine._dispatcher = dispatcher
         engine.handle_event(
             MqttMessageEvent(PiToPc.RFID.name, RfidPayload(uid="SIM-WORK").model_dump_json())
         )
-        dispatcher.close(wait=True)
+        dispatcher.wait_idle()
         assert engine.active_profile.name == "Work"
         assert any(
             isinstance(step, AudioSetMuteStep)

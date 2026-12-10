@@ -15,9 +15,9 @@ interface Props {
   profiles: Profile[];
   apps: AppConfig[];
   automations: Automation[];
-  onCreate: (input: AutomationInput) => Promise<void>;
-  onUpdate: (id: number, input: AutomationInput) => Promise<void>;
-  onDelete: (id: number) => Promise<void>;
+  onCreate: (input: AutomationInput) => Promise<boolean>;
+  onUpdate: (id: number, input: AutomationInput) => Promise<boolean>;
+  onDelete: (id: number) => Promise<boolean>;
 }
 
 const TRIGGER_LABELS: Record<TriggerType, string> = Object.fromEntries(

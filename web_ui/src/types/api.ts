@@ -33,11 +33,83 @@ export const AUDIO_SPECIAL_TARGETS = [
   { value: "master", label: "System master" },
 ] as const;
 
-export interface ActionStep {
-  plugin: PluginName;
-  action: ActionName;
-  params: Record<string, unknown>;
+export interface KeyboardTapStep {
+  plugin: "keyboard";
+  action: "tap";
+  params: { key: string };
 }
+
+export interface KeyboardComboStep {
+  plugin: "keyboard";
+  action: "combo";
+  params: { keys: string[] };
+}
+
+export interface KeyboardTextStep {
+  plugin: "keyboard";
+  action: "text";
+  params: { text: string };
+}
+
+export interface AudioChangeVolumeStep {
+  plugin: "audio";
+  action: "change_volume";
+  params: { target: AudioTarget; step: number; delta?: number };
+}
+
+export interface AudioSetVolumeStep {
+  plugin: "audio";
+  action: "set_volume";
+  params: { target: AudioTarget; level: number };
+}
+
+export interface AudioToggleMuteStep {
+  plugin: "audio";
+  action: "toggle_mute";
+  params: { target: AudioTarget };
+}
+
+export interface AudioSetMuteStep {
+  plugin: "audio";
+  action: "set_mute";
+  params: { target: AudioTarget; muted: boolean };
+}
+
+export interface AudioPlayPauseStep {
+  plugin: "audio";
+  action: "play_pause";
+  params: { target: AudioTarget };
+}
+
+export interface AudioNextStep {
+  plugin: "audio";
+  action: "next";
+  params: { target: AudioTarget };
+}
+
+export interface AudioPreviousStep {
+  plugin: "audio";
+  action: "previous";
+  params: { target: AudioTarget };
+}
+
+export interface DelaySleepStep {
+  plugin: "delay";
+  action: "sleep";
+  params: { ms: number };
+}
+
+export type KeyboardStep = KeyboardTapStep | KeyboardComboStep | KeyboardTextStep;
+export type AudioStep =
+  | AudioChangeVolumeStep
+  | AudioSetVolumeStep
+  | AudioToggleMuteStep
+  | AudioSetMuteStep
+  | AudioPlayPauseStep
+  | AudioNextStep
+  | AudioPreviousStep;
+export type DelayStep = DelaySleepStep;
+export type ActionStep = KeyboardStep | AudioStep | DelayStep;
 
 export interface BrokerSettings {
   host: string;

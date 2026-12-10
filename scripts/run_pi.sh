@@ -10,7 +10,7 @@ cd "${REPO_DIR}"
 
 if [ ! -d "${VENV_DIR}" ]; then
     python3 -m venv --system-site-packages "${VENV_DIR}"
-    "${VENV_DIR}/bin/pip" install --quiet --upgrade "paho-mqtt>=2.1.0"
+    "${VENV_DIR}/bin/pip" install --quiet --upgrade "paho-mqtt>=2.1.0" "pydantic>=2.9.0"
 fi
 
 # Start local Mosquitto unless caller explicitly specified an external --broker.

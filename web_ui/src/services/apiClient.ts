@@ -12,15 +12,37 @@ import type {
   WsMessage,
 } from "../types/api";
 
+function formatErrorDetail(detail: unknown, fallback: string): string {
+  if (typeof detail === "string" && detail.trim()) {
+    return detail;
+  }
+  if (Array.isArray(detail)) {
+    const messages = detail
+      .map((item) => {
+        if (typeof item !== "object" || item === null) return null;
+        const record = item as { loc?: unknown; msg?: unknown };
+        if (typeof record.msg !== "string") return null;
+        const loc = Array.isArray(record.loc)
+          ? record.loc.filter((part) => part !== "body").join(".")
+          : "";
+        return loc ? `${loc}: ${record.msg}` : record.msg;
+      })
+      .filter((msg): msg is string => msg !== null);
+    if (messages.length > 0) {
+      return messages.join("; ");
+    }
+  }
+  return fallback;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
     headers: { "Content-Type": "application/json" },
     ...init,
   });
   if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    const detail = typeof body.detail === "string" ? body.detail : `HTTP ${res.status}`;
-    throw new Error(detail);
+    const body = (await res.json().catch(() => ({}))) as { detail?: unknown };
+    throw new Error(formatErrorDetail(body.detail, `HTTP ${res.status}`));
   }
   if (res.status === 204) {
     return undefined as T;

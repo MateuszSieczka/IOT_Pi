@@ -26,8 +26,7 @@ class PlaceholderApp(GizmoApp):
     def render_body(self, draw: ImageDraw, box: Rect, ctx: AppContext) -> None:
         x0, y0, _x1, _y1 = box
         draw.text((x0 + 4, y0 + 3), self.title, font=FONT_TITLE, fill=self._accent)
-        draw.text((x0 + 4, y0 + 17), "Do zaimple-", font=FONT_BODY, fill=(195, 200, 210))
-        draw.text((x0 + 4, y0 + 27), "mentowania", font=FONT_BODY, fill=(195, 200, 210))
+        draw.text((x0 + 4, y0 + 20), "Coming soon", font=FONT_BODY, fill=(195, 200, 210))
 
     def get_hints(self, ctx: AppContext) -> Hints:
         return Hints(green="", red="Hold:Menu")

@@ -65,6 +65,13 @@ class ActionDispatcher:
             fut.add_done_callback(self._release_future)
             return fut
 
+    def wait_idle(self, timeout: float = 5.0) -> None:
+        """Block until all currently in-flight actions finish."""
+        with self._lock:
+            pending = tuple(self._active)
+        if pending:
+            concurrent.futures.wait(pending, timeout=timeout)
+
     def close(self, wait: bool = False) -> None:
         with self._lock:
             if self._closed:

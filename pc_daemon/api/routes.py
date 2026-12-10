@@ -69,10 +69,9 @@ def _register_status_routes(router: APIRouter, deps: ApiDeps) -> None:
 
     @router.put("/settings/broker", response_model=BrokerSettingsDTO)
     def update_broker(body: BrokerSettingsDTO) -> BrokerSettingsDTO:
-        host = body.host.strip()
-        deps.set_broker(host, body.port)
+        deps.set_broker(body.host, body.port)
         deps.ws_hub.publish_threadsafe(StatusWsMessage(data=build_status_dto(deps)))
-        return BrokerSettingsDTO(host=host, port=body.port)
+        return BrokerSettingsDTO(host=body.host, port=body.port)
 
     @router.websocket("/ws")
     async def websocket_endpoint(ws: WebSocket) -> None:
@@ -83,6 +82,8 @@ def _register_status_routes(router: APIRouter, deps: ApiDeps) -> None:
             while True:
                 await ws.receive_text()
         except WebSocketDisconnect:
+            pass
+        finally:
             deps.ws_hub.disconnect(ws)
 
 
@@ -95,11 +96,10 @@ def _register_profile_routes(router: APIRouter, deps: ApiDeps) -> None:
 
     @router.post("/profiles", response_model=ProfileOut, status_code=status.HTTP_201_CREATED)
     def create_profile(body: ProfileIn) -> ProfileOut:
-        rfid_uid = body.rfid_uid.strip() if body.rfid_uid else None
         with deps.database.session() as session:
             if body.is_default:
                 session.execute(update(ProfileORM).values(is_default=False))
-            row = ProfileORM(name=body.name.strip(), rfid_uid=rfid_uid, is_default=body.is_default)
+            row = ProfileORM(name=body.name, rfid_uid=body.rfid_uid, is_default=body.is_default)
             session.add(row)
             _commit_or_conflict(session, "RFID UID already assigned")
             session.refresh(row)
@@ -109,15 +109,19 @@ def _register_profile_routes(router: APIRouter, deps: ApiDeps) -> None:
 
     @router.put("/profiles/{profile_id}", response_model=ProfileOut)
     def update_profile(profile_id: int, body: ProfileIn) -> ProfileOut:
-        rfid_uid = body.rfid_uid.strip() if body.rfid_uid else None
         with deps.database.session() as session:
             row = session.get(ProfileORM, profile_id)
             if row is None:
                 raise HTTPException(status_code=404, detail="Profile not found")
+            if row.is_default and not body.is_default:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Cannot unset default profile; mark another profile as default instead",
+                )
             if body.is_default:
                 session.execute(update(ProfileORM).values(is_default=False))
-            row.name = body.name.strip()
-            row.rfid_uid = rfid_uid
+            row.name = body.name
+            row.rfid_uid = body.rfid_uid
             row.is_default = body.is_default
             _commit_or_conflict(session, "RFID UID already assigned")
             session.refresh(row)
@@ -156,8 +160,8 @@ def _register_app_routes(router: APIRouter, deps: ApiDeps) -> None:
     def create_app(body: AppIn) -> AppOut:
         with deps.database.session() as session:
             row = AppORM(
-                process_name=body.process_name.strip().lower(),
-                display_name=body.display_name.strip(),
+                process_name=body.process_name,
+                display_name=body.display_name,
             )
             session.add(row)
             _commit_or_conflict(session, "App process already exists")
@@ -199,7 +203,7 @@ def _register_mapping_routes(router: APIRouter, deps: ApiDeps) -> None:
                 app_id=body.app_id,
                 control=body.control.value,
                 gesture=body.gesture.value,
-                label=body.label.strip(),
+                label=body.label,
                 steps=[s.model_dump(mode="json") for s in body.steps],
             )
             session.add(row)
@@ -219,7 +223,7 @@ def _register_mapping_routes(router: APIRouter, deps: ApiDeps) -> None:
             row.app_id = body.app_id
             row.control = body.control.value
             row.gesture = body.gesture.value
-            row.label = body.label.strip()
+            row.label = body.label
             row.steps = [s.model_dump(mode="json") for s in body.steps]
             _commit_or_conflict(session, "Mapping slot conflict or invalid FK")
             session.refresh(row)

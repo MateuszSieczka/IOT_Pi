@@ -62,13 +62,15 @@ export function useGizmoViewModel() {
   }, [refreshAll]);
 
   const runCommand = useCallback(
-    async (action: () => Promise<unknown>) => {
+    async (action: () => Promise<unknown>): Promise<boolean> => {
       setError(null);
       try {
         await action();
         await refreshAll();
+        return true;
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
+        return false;
       }
     },
     [refreshAll],

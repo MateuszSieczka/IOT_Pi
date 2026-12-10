@@ -15,9 +15,9 @@ interface Props {
   profiles: Profile[];
   apps: AppConfig[];
   mappings: Mapping[];
-  onCreate: (input: MappingInput) => Promise<void>;
-  onUpdate: (id: number, input: MappingInput) => Promise<void>;
-  onDelete: (id: number) => Promise<void>;
+  onCreate: (input: MappingInput) => Promise<boolean>;
+  onUpdate: (id: number, input: MappingInput) => Promise<boolean>;
+  onDelete: (id: number) => Promise<boolean>;
 }
 
 const GESTURES_BY_CONTROL: Record<ControlType, GestureType[]> = {
@@ -80,12 +80,11 @@ export function MappingsPanel({ profiles, apps, mappings, onCreate, onUpdate, on
       label: label.trim(),
       steps,
     };
-    if (editingId === null) {
-      await onCreate(payload);
-    } else {
-      await onUpdate(editingId, payload);
+    const ok =
+      editingId === null ? await onCreate(payload) : await onUpdate(editingId, payload);
+    if (ok) {
+      resetForm();
     }
-    resetForm();
   };
 
   const filtered = mappings.filter((m) => m.profile_id === profileId && m.app_id === appId);

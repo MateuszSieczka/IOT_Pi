@@ -1,15 +1,17 @@
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from pc_daemon.api import WsHub, create_app
 from pc_daemon.api.routes import ApiDeps
+from pc_daemon.config import load_broker_config, save_broker_config
 from pc_daemon.dispatcher import ActionDispatcher
 from pc_daemon.engine import DaemonEngine
 from pc_daemon.plugins import PluginRegistry
 from pc_daemon.storage import Database
-from shared.mqtt_client import MqttPublisher
-from shared.mqtt_topics import PayloadT, PcToPiDir, TopicSpec
+from shared.mqtt_client import MqttPublisher, MqttRouter
+from shared.mqtt_topics import PayloadT, PcToPiDir, PiToPcDir, TopicSpec
 
 
 class NullPublisher(MqttPublisher[PcToPiDir]):
@@ -21,11 +23,13 @@ def test_api_crud_openapi_and_websocket(tmp_path: Path) -> None:
     db = Database(f"sqlite:///{(tmp_path / 'api.db').as_posix()}")
     snapshot = db.initialize()
     dispatcher = ActionDispatcher(registry=PluginRegistry())
+    router: MqttRouter[PiToPcDir] = MqttRouter()
     engine = DaemonEngine(
         snapshot=snapshot,
         reload_snapshot=db.reload_snapshot,
         dispatcher=dispatcher,
         publisher=NullPublisher(),
+        mqtt_router=router,
     )
     ws_hub = WsHub()
     broker_host = "127.0.0.1"
@@ -61,7 +65,39 @@ def test_api_crud_openapi_and_websocket(tmp_path: Path) -> None:
             assert upd.status_code == 200
             assert (broker_host, broker_port) == ("192.168.1.42", 1883)
 
-            # Profiles CRUD
+            # Reject whitespace-only or TOML-unsafe broker hosts
+            assert (
+                client.put("/api/settings/broker", json={"host": "   ", "port": 1883}).status_code
+                == 422
+            )
+            assert (
+                client.put(
+                    "/api/settings/broker", json={"host": 'bad"host', "port": 1883}
+                ).status_code
+                == 422
+            )
+
+            # Profiles CRUD + default protection
+            profiles = client.get("/api/profiles").json()
+            default_profile = next(p for p in profiles if p["is_default"])
+            unset_default = client.put(
+                f"/api/profiles/{default_profile['id']}",
+                json={
+                    "name": default_profile["name"],
+                    "rfid_uid": default_profile["rfid_uid"],
+                    "is_default": False,
+                },
+            )
+            assert unset_default.status_code == 400
+
+            assert (
+                client.post(
+                    "/api/profiles",
+                    json={"name": "   ", "rfid_uid": None, "is_default": False},
+                ).status_code
+                == 422
+            )
+
             res = client.post(
                 "/api/profiles",
                 json={"name": "Gaming", "rfid_uid": "AA-11-22-33", "is_default": False},
@@ -217,6 +253,33 @@ def test_api_crud_openapi_and_websocket(tmp_path: Path) -> None:
             )
             assert bad_ctrl_char.status_code == 422
 
+            # Reject invalid control/gesture combinations (e.g. reserved RED long or encoder short)
+            bad_red_long = client.post(
+                "/api/mappings",
+                json={
+                    "profile_id": profile_id,
+                    "app_id": app_id,
+                    "control": "red",
+                    "gesture": "long",
+                    "label": "Reserved",
+                    "steps": [{"plugin": "keyboard", "action": "tap", "params": {"key": "a"}}],
+                },
+            )
+            assert bad_red_long.status_code == 422
+
+            bad_enc_short = client.post(
+                "/api/mappings",
+                json={
+                    "profile_id": profile_id,
+                    "app_id": app_id,
+                    "control": "encoder",
+                    "gesture": "short",
+                    "label": "BadEnc",
+                    "steps": [{"plugin": "keyboard", "action": "tap", "params": {"key": "a"}}],
+                },
+            )
+            assert bad_enc_short.status_code == 422
+
             # Cleanup created app and profile
             assert client.delete(f"/api/apps/{app_id}").status_code == 204
             assert client.delete(f"/api/profiles/{profile_id}").status_code == 204
@@ -229,3 +292,12 @@ def test_api_crud_openapi_and_websocket(tmp_path: Path) -> None:
     finally:
         dispatcher.close()
         db.close()
+
+
+def test_broker_config_roundtrip_and_escaping(tmp_path: Path) -> None:
+    cfg_path = tmp_path / "gizmo.toml"
+    save_broker_config(cfg_path, "192.168.1.50", 1884)
+    assert load_broker_config(cfg_path) == ("192.168.1.50", 1884)
+
+    with pytest.raises(ValueError):
+        save_broker_config(cfg_path, "   ", 1883)

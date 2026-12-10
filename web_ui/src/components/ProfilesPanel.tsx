@@ -5,9 +5,9 @@ import type { Profile, ProfileInput } from "../types/api";
 interface Props {
   profiles: Profile[];
   lastRfidUid: string | null;
-  onCreate: (input: ProfileInput) => Promise<void>;
-  onUpdate: (id: number, input: ProfileInput) => Promise<void>;
-  onDelete: (id: number) => Promise<void>;
+  onCreate: (input: ProfileInput) => Promise<boolean>;
+  onUpdate: (id: number, input: ProfileInput) => Promise<boolean>;
+  onDelete: (id: number) => Promise<boolean>;
 }
 
 export function ProfilesPanel({ profiles, lastRfidUid, onCreate, onUpdate, onDelete }: Props) {
@@ -30,6 +30,8 @@ export function ProfilesPanel({ profiles, lastRfidUid, onCreate, onUpdate, onDel
     setIsDefault(p.is_default);
   };
 
+  const editingProfile = editingId === null ? null : (profiles.find((p) => p.id === editingId) ?? null);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const payload: ProfileInput = {
@@ -37,12 +39,11 @@ export function ProfilesPanel({ profiles, lastRfidUid, onCreate, onUpdate, onDel
       rfid_uid: rfidUid.trim() || null,
       is_default: isDefault,
     };
-    if (editingId === null) {
-      await onCreate(payload);
-    } else {
-      await onUpdate(editingId, payload);
+    const ok =
+      editingId === null ? await onCreate(payload) : await onUpdate(editingId, payload);
+    if (ok) {
+      reset();
     }
-    reset();
   };
 
   return (
@@ -67,10 +68,11 @@ export function ProfilesPanel({ profiles, lastRfidUid, onCreate, onUpdate, onDel
         >
           Use last RFID
         </button>
-        <label>
+        <label title={editingProfile?.is_default ? "Set another profile as default to change" : undefined}>
           <input
             type="checkbox"
             checked={isDefault}
+            disabled={editingProfile?.is_default === true}
             onChange={(e) => setIsDefault(e.target.checked)}
           />
           Default

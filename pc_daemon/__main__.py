@@ -22,8 +22,8 @@ from pc_daemon.plugins import AudioPlugin, KeyboardPlugin, PluginRegistry
 from pc_daemon.storage import Database
 from pc_daemon.tray import TrayController
 from pc_daemon.window_watcher import WindowWatcher
-from shared.mqtt_client import MqttBrokerConfig, MqttClient
-from shared.mqtt_topics import PcToPi, PcToPiDir, PiToPc, PiToPcDir
+from shared.mqtt_client import MqttBrokerConfig, MqttClient, MqttRouter
+from shared.mqtt_topics import PcToPi, PcToPiDir, PiToPcDir
 from shared.protocol import FeedbackPayload
 
 
@@ -63,6 +63,7 @@ class DaemonApplication:
             registry=self._plugins,
             on_feedback=self._publish_feedback,
         )
+        self._router: MqttRouter[PiToPcDir] = MqttRouter()
         self._mqtt: MqttClient[PcToPiDir, PiToPcDir] = MqttClient(
             config=MqttBrokerConfig(
                 host=cfg.broker_host,
@@ -70,7 +71,7 @@ class DaemonApplication:
                 client_id=f"gizmo-pc-daemon-{os.getpid()}",
                 status_topic=PcToPi.STATUS,
             ),
-            subscriptions=PiToPc.all(),
+            router=self._router,
             on_message=self._on_mqtt_message,
             on_connection_change=self._on_mqtt_connection,
         )
@@ -84,6 +85,7 @@ class DaemonApplication:
             reload_snapshot=self._database.reload_snapshot,
             dispatcher=self._dispatcher,
             publisher=self._mqtt,
+            mqtt_router=self._router,
             on_status_change=self._on_status_change,
             on_rfid_scan=self._on_rfid_scan,
         )

@@ -5,7 +5,7 @@ import type { DaemonStatus } from "../types/api";
 interface Props {
   status: DaemonStatus | null;
   lastRfidUid: string | null;
-  onSaveBroker: (host: string, port: number) => Promise<void>;
+  onSaveBroker: (host: string, port: number) => Promise<boolean>;
 }
 
 export function StatusBar({ status, lastRfidUid, onSaveBroker }: Props) {

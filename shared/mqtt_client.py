@@ -1,6 +1,6 @@
 import logging
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Generic, TypeAlias, TypeVar
 
@@ -73,12 +73,12 @@ class MqttClient(MqttPublisher[PubDirT], Generic[PubDirT, SubDirT]):
     def __init__(
         self,
         config: MqttBrokerConfig[PubDirT],
-        subscriptions: Sequence[TopicSpec[SubDirT, Any]],
+        router: MqttRouter[SubDirT],
         on_message: MessageHandler,
         on_connection_change: ConnectionHandler | None = None,
     ) -> None:
         self._config = config
-        self._subscriptions = tuple(subscriptions)
+        self._router = router
         self._on_message_cb = on_message
         self._on_connection_change = on_connection_change
         self._connected = False
@@ -167,7 +167,7 @@ class MqttClient(MqttPublisher[PubDirT], Generic[PubDirT, SubDirT]):
             return
 
         self._connected = True
-        for topic in self._subscriptions:
+        for topic in self._router.topics:
             client.subscribe(topic.name, qos=topic.qos)
 
         if self._config.status_topic is not None:

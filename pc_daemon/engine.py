@@ -3,7 +3,7 @@ import queue
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, TypeAlias
+from typing import TypeAlias
 
 from pydantic import ValidationError
 
@@ -11,7 +11,7 @@ from pc_daemon.dispatcher import ActionDispatcher
 from pc_daemon.models import GLOBAL_APP_PROCESS, AppConfig, ConfigSnapshot, Profile, TriggerType
 from pc_daemon.plugins.base import ExecutionContext
 from shared.mqtt_client import MqttPublisher, MqttRouter
-from shared.mqtt_topics import PayloadT, PcToPi, PcToPiDir, PiToPc, PiToPcDir, TopicSpec
+from shared.mqtt_topics import PcToPi, PcToPiDir, PiToPc, PiToPcDir
 from shared.protocol import (
     AppMode,
     AppStatePayload,
@@ -84,6 +84,7 @@ class DaemonEngine:
         reload_snapshot: Callable[[], ConfigSnapshot],
         dispatcher: ActionDispatcher,
         publisher: MqttPublisher[PcToPiDir],
+        mqtt_router: MqttRouter[PiToPcDir],
         on_status_change: StatusListener | None = None,
         on_rfid_scan: RfidListener | None = None,
     ) -> None:
@@ -91,6 +92,7 @@ class DaemonEngine:
         self._reload_snapshot = reload_snapshot
         self._dispatcher = dispatcher
         self._publisher = publisher
+        self._mqtt_router = mqtt_router
         self._on_status_change = on_status_change
         self._on_rfid_scan = on_rfid_scan
 
@@ -108,24 +110,11 @@ class DaemonEngine:
         self._queue: queue.Queue[EngineEvent] = queue.Queue()
         self._thread: threading.Thread | None = None
 
-        self._mqtt_router: MqttRouter[PiToPcDir] = MqttRouter()
         self._mqtt_router.register(PiToPc.RFID, self._handle_rfid)
         self._mqtt_router.register(PiToPc.BUTTON, self._handle_button)
         self._mqtt_router.register(PiToPc.ENCODER, self._handle_encoder)
         self._mqtt_router.register(PiToPc.MODE, self._handle_mode)
         self._mqtt_router.register(PiToPc.STATUS, self._handle_pi_status)
-
-    @property
-    def handled_topics(self) -> tuple[TopicSpec[PiToPcDir, Any], ...]:
-        return self._mqtt_router.topics
-
-    def register_mqtt_handler(
-        self,
-        topic: TopicSpec[PiToPcDir, PayloadT],
-        handler: Callable[[PayloadT], None],
-    ) -> None:
-        """Register an additional Pi->PC MQTT handler without modifying DaemonEngine."""
-        self._mqtt_router.register(topic, handler)
 
     @property
     def active_profile(self) -> Profile:

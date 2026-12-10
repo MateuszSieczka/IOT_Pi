@@ -9,8 +9,8 @@ from pi_device.hardware import DisplayBackend, InputBackend, NullLedBackend
 from pi_device.hardware.base import InputCallback
 from pi_device.input_events import ButtonEvent, EncoderEvent, RfidEvent
 from pi_device.ui import OLED_HEIGHT, OLED_WIDTH
-from shared.mqtt_client import MqttPublisher
-from shared.mqtt_topics import PayloadT, PcToPi, PiToPc, PiToPcDir, TopicSpec
+from shared.mqtt_client import MqttPublisher, MqttRouter
+from shared.mqtt_topics import PayloadT, PcToPi, PcToPiDir, PiToPc, PiToPcDir, TopicSpec
 from shared.protocol import (
     AppMode,
     AppStatePayload,
@@ -54,16 +54,18 @@ class FakePublisher(MqttPublisher[PiToPcDir]):
 def test_pi_device_app_control_switcher_and_rendering() -> None:
     display = FakeDisplay()
     pub = FakePublisher()
+    router: MqttRouter[PcToPiDir] = MqttRouter()
     device = GizmoDevice(
         registry=create_default_registry(),
         display=display,
         inputs=FakeInputs(),
         leds=NullLedBackend(),
         publisher=pub,
+        mqtt_router=router,
         min_frame_interval_s=0.0,
     )
 
-    assert set(device.handled_topics) == set(PcToPi.all())
+    assert set(router.topics) == set(PcToPi.all())
     device.handle_event(MqttLinkEvent(connected=True), now=1.0)
     device.handle_event(
         MqttInboundEvent(

@@ -5,8 +5,8 @@ import type { AppConfig, AppInput } from "../types/api";
 interface Props {
   apps: AppConfig[];
   activeProcess: string | null;
-  onCreate: (input: AppInput) => Promise<void>;
-  onDelete: (id: number) => Promise<void>;
+  onCreate: (input: AppInput) => Promise<boolean>;
+  onDelete: (id: number) => Promise<boolean>;
 }
 
 export function AppsPanel({ apps, activeProcess, onCreate, onDelete }: Props) {
@@ -15,12 +15,14 @@ export function AppsPanel({ apps, activeProcess, onCreate, onDelete }: Props) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    await onCreate({
+    const ok = await onCreate({
       process_name: processName.trim().toLowerCase(),
       display_name: displayName.trim(),
     });
-    setProcessName("");
-    setDisplayName("");
+    if (ok) {
+      setProcessName("");
+      setDisplayName("");
+    }
   };
 
   return (
