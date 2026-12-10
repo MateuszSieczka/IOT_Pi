@@ -50,7 +50,7 @@ class PiApplication:
                 client_id=f"{client_prefix}-{os.getpid()}",
                 status_topic=PiToPc.STATUS,
             ),
-            subscriptions=PcToPi.ALL,
+            subscriptions=PcToPi.all(),
             on_message=self._on_mqtt_message,
             on_connection_change=self._on_mqtt_connection,
         )

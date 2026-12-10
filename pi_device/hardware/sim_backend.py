@@ -13,7 +13,7 @@ from pi_device.gestures import ButtonStateMachine, EncoderAggregator
 from pi_device.hardware.base import DisplayBackend, InputBackend, InputCallback
 from pi_device.input_events import InputEvent, RfidEvent
 from pi_device.ui.renderer import OLED_HEIGHT, OLED_WIDTH
-from shared.protocol import ControlType
+from shared.protocol import ButtonControl
 
 SIM_SCALE = 4
 GWL_WNDPROC = -4
@@ -51,8 +51,8 @@ class SimulatorHost(DisplayBackend, InputBackend):
         self._wndproc_ref: object | None = None
 
         self._buttons = {
-            ControlType.GREEN: ButtonStateMachine(ControlType.GREEN),
-            ControlType.RED: ButtonStateMachine(ControlType.RED),
+            ButtonControl.GREEN: ButtonStateMachine(ButtonControl.GREEN),
+            ButtonControl.RED: ButtonStateMachine(ButtonControl.RED),
         }
         self._encoder_agg = EncoderAggregator(window_s=0.05)
 
@@ -163,8 +163,8 @@ class SimulatorHost(DisplayBackend, InputBackend):
             relief=tk.FLAT,
             takefocus=0,
         )
-        green_btn.bind("<ButtonPress-1>", lambda _e: self._on_btn(ControlType.GREEN, True))
-        green_btn.bind("<ButtonRelease-1>", lambda _e: self._on_btn(ControlType.GREEN, False))
+        green_btn.bind("<ButtonPress-1>", lambda _e: self._on_btn(ButtonControl.GREEN, True))
+        green_btn.bind("<ButtonRelease-1>", lambda _e: self._on_btn(ButtonControl.GREEN, False))
         green_btn.pack(side=tk.LEFT, padx=(0, 6))
 
         red_btn = tk.Button(
@@ -177,8 +177,8 @@ class SimulatorHost(DisplayBackend, InputBackend):
             relief=tk.FLAT,
             takefocus=0,
         )
-        red_btn.bind("<ButtonPress-1>", lambda _e: self._on_btn(ControlType.RED, True))
-        red_btn.bind("<ButtonRelease-1>", lambda _e: self._on_btn(ControlType.RED, False))
+        red_btn.bind("<ButtonPress-1>", lambda _e: self._on_btn(ButtonControl.RED, True))
+        red_btn.bind("<ButtonRelease-1>", lambda _e: self._on_btn(ButtonControl.RED, False))
         red_btn.pack(side=tk.LEFT, padx=(0, 12))
 
         tk.Button(
@@ -226,7 +226,7 @@ class SimulatorHost(DisplayBackend, InputBackend):
 
         return _trigger
 
-    def _on_btn(self, button: ControlType, pressed: bool) -> None:
+    def _on_btn(self, button: ButtonControl, pressed: bool) -> None:
         now = time.monotonic()
         for ev in self._buttons[button].on_edge(pressed, now):
             self._emit(ev)

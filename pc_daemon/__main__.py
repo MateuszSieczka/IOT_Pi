@@ -70,7 +70,7 @@ class DaemonApplication:
                 client_id=f"gizmo-pc-daemon-{os.getpid()}",
                 status_topic=PcToPi.STATUS,
             ),
-            subscriptions=PiToPc.ALL,
+            subscriptions=PiToPc.all(),
             on_message=self._on_mqtt_message,
             on_connection_change=self._on_mqtt_connection,
         )

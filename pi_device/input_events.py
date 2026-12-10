@@ -1,13 +1,13 @@
 from dataclasses import dataclass
 from typing import TypeAlias
 
-from shared.protocol import ControlType, GestureType
+from shared.protocol import ButtonControl, ButtonGesture
 
 
 @dataclass(frozen=True, slots=True)
 class ButtonEvent:
-    button: ControlType
-    gesture: GestureType
+    button: ButtonControl
+    gesture: ButtonGesture
 
 
 @dataclass(frozen=True, slots=True)

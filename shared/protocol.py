@@ -3,6 +3,17 @@ from enum import StrEnum
 from pydantic import BaseModel, ConfigDict
 
 
+class ButtonControl(StrEnum):
+    GREEN = "green"
+    RED = "red"
+
+
+class ButtonGesture(StrEnum):
+    SHORT = "short"
+    LONG = "long"
+    DOUBLE = "double"
+
+
 class ControlType(StrEnum):
     GREEN = "green"
     RED = "red"
@@ -38,10 +49,13 @@ class RfidPayload(_PayloadModel):
     uid: str
 
 
-class InputPayload(_PayloadModel):
-    control: ControlType
-    gesture: GestureType
-    delta: int = 0
+class ButtonInputPayload(_PayloadModel):
+    button: ButtonControl
+    gesture: ButtonGesture
+
+
+class EncoderInputPayload(_PayloadModel):
+    delta: int
 
 
 class ModePayload(_PayloadModel):

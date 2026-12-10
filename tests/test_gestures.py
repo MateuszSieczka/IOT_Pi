@@ -1,30 +1,30 @@
 from pi_device.gestures import ButtonStateMachine, EncoderAggregator, QuadratureDecoder
 from pi_device.input_events import ButtonEvent, EncoderEvent
-from shared.protocol import ControlType, GestureType
+from shared.protocol import ButtonControl, ButtonGesture
 
 
 def test_button_short_press() -> None:
-    sm = ButtonStateMachine(ControlType.GREEN, long_press_s=0.6, double_click_s=0.25)
+    sm = ButtonStateMachine(ButtonControl.GREEN, long_press_s=0.6, double_click_s=0.25)
     assert sm.on_edge(True, 1.0) == []
     assert sm.on_edge(False, 1.1) == []
     assert sm.tick(1.30) == []
-    assert sm.tick(1.36) == [ButtonEvent(ControlType.GREEN, GestureType.SHORT)]
+    assert sm.tick(1.36) == [ButtonEvent(ButtonControl.GREEN, ButtonGesture.SHORT)]
 
 
 def test_button_double_press() -> None:
-    sm = ButtonStateMachine(ControlType.GREEN, long_press_s=0.6, double_click_s=0.25)
+    sm = ButtonStateMachine(ButtonControl.GREEN, long_press_s=0.6, double_click_s=0.25)
     assert sm.on_edge(True, 1.0) == []
     assert sm.on_edge(False, 1.05) == []
     assert sm.on_edge(True, 1.15) == []
-    assert sm.on_edge(False, 1.20) == [ButtonEvent(ControlType.GREEN, GestureType.DOUBLE)]
+    assert sm.on_edge(False, 1.20) == [ButtonEvent(ButtonControl.GREEN, ButtonGesture.DOUBLE)]
     assert sm.tick(2.0) == []
 
 
 def test_button_long_press_fires_while_held() -> None:
-    sm = ButtonStateMachine(ControlType.RED, long_press_s=0.6, double_click_s=0.25)
+    sm = ButtonStateMachine(ButtonControl.RED, long_press_s=0.6, double_click_s=0.25)
     assert sm.on_edge(True, 1.0) == []
     assert sm.tick(1.5) == []
-    assert sm.tick(1.65) == [ButtonEvent(ControlType.RED, GestureType.LONG)]
+    assert sm.tick(1.65) == [ButtonEvent(ButtonControl.RED, ButtonGesture.LONG)]
     assert sm.on_edge(False, 1.8) == []
     assert sm.tick(2.5) == []
 

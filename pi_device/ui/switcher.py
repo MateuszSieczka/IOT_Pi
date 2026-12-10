@@ -2,7 +2,7 @@ from enum import StrEnum
 
 from pi_device.apps.base import GizmoApp
 from pi_device.input_events import ButtonEvent, EncoderEvent, InputEvent
-from shared.protocol import AppMode, ControlType, GestureType
+from shared.protocol import AppMode, ButtonControl, ButtonGesture
 
 
 class SwitcherAction(StrEnum):
@@ -51,10 +51,12 @@ class AppSwitcher:
                 step = 1 if delta > 0 else -1
                 self._selected_index = (self._selected_index + step) % len(self._apps)
                 return SwitcherAction.NONE
-            case ButtonEvent(button=ControlType.GREEN, gesture=GestureType.SHORT):
+            case ButtonEvent(button=ButtonControl.GREEN, gesture=ButtonGesture.SHORT):
                 self._open = False
                 return SwitcherAction.SELECT
-            case ButtonEvent(button=ControlType.RED, gesture=GestureType.SHORT | GestureType.LONG):
+            case ButtonEvent(
+                button=ButtonControl.RED, gesture=ButtonGesture.SHORT | ButtonGesture.LONG
+            ):
                 self._open = False
                 return SwitcherAction.CANCEL
             case _:

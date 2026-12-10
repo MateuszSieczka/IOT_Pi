@@ -9,13 +9,13 @@ from paho.mqtt.enums import CallbackAPIVersion
 from paho.mqtt.properties import Properties
 from paho.mqtt.reasoncodes import ReasonCode
 
-from shared.mqtt_topics import PayloadT, TopicSpec
+from shared.mqtt_topics import PayloadT, TopicDirection, TopicSpec
 from shared.protocol import DeviceStatus, StatusPayload
 
 logger = logging.getLogger(__name__)
 
-PubDirT = TypeVar("PubDirT")
-SubDirT = TypeVar("SubDirT")
+PubDirT = TypeVar("PubDirT", bound=TopicDirection)
+SubDirT = TypeVar("SubDirT", bound=TopicDirection)
 
 MessageHandler: TypeAlias = Callable[[str, str], None]
 ConnectionHandler: TypeAlias = Callable[[bool], None]

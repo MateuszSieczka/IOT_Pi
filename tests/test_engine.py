@@ -24,10 +24,11 @@ from shared.mqtt_topics import PayloadT, PcToPi, PcToPiDir, PiToPc, TopicSpec
 from shared.protocol import (
     AppMode,
     AppStatePayload,
-    ControlType,
+    ButtonControl,
+    ButtonGesture,
+    ButtonInputPayload,
+    EncoderInputPayload,
     FeedbackPayload,
-    GestureType,
-    InputPayload,
     ModePayload,
     RfidPayload,
 )
@@ -87,16 +88,24 @@ def test_engine_window_rfid_and_input_routing(tmp_path: Path) -> None:
         # Input in APP mode triggers Chrome mapping
         engine.handle_event(
             MqttMessageEvent(
-                PiToPc.INPUT.name,
-                InputPayload(
-                    control=ControlType.GREEN, gesture=GestureType.SHORT
+                PiToPc.BUTTON.name,
+                ButtonInputPayload(
+                    button=ButtonControl.GREEN, gesture=ButtonGesture.SHORT
                 ).model_dump_json(),
             )
         )
+        engine.handle_event(
+            MqttMessageEvent(
+                PiToPc.ENCODER.name,
+                EncoderInputPayload(delta=1).model_dump_json(),
+            )
+        )
         dispatcher.close(wait=True)
-        assert len(kb.calls) == 1
+        assert len(kb.calls) == 2
         assert isinstance(kb.calls[0][0], KeyboardComboStep)
         assert kb.calls[0][0].params.keys == ("ctrl", "t")
+        assert isinstance(kb.calls[1][0], KeyboardComboStep)
+        assert kb.calls[1][0].params.keys == ("ctrl", "tab")
 
         # Recreate dispatcher for further assertions
         dispatcher = ActionDispatcher(registry=registry)
@@ -108,14 +117,14 @@ def test_engine_window_rfid_and_input_routing(tmp_path: Path) -> None:
         )
         engine.handle_event(
             MqttMessageEvent(
-                PiToPc.INPUT.name,
-                InputPayload(
-                    control=ControlType.GREEN, gesture=GestureType.SHORT
+                PiToPc.BUTTON.name,
+                ButtonInputPayload(
+                    button=ButtonControl.GREEN, gesture=ButtonGesture.SHORT
                 ).model_dump_json(),
             )
         )
         dispatcher.close(wait=True)
-        assert len(kb.calls) == 1
+        assert len(kb.calls) == 2
 
         # RFID switches to Work profile and runs profile:enter automation
         dispatcher = ActionDispatcher(registry=registry)

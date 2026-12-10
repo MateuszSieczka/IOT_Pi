@@ -15,10 +15,11 @@ from shared.mqtt_client import MqttPublisher
 from shared.mqtt_topics import PcToPi, PiToPc, PiToPcDir
 from shared.protocol import (
     AppMode,
-    ControlType,
+    ButtonControl,
+    ButtonGesture,
+    ButtonInputPayload,
     DeviceStatus,
-    GestureType,
-    InputPayload,
+    EncoderInputPayload,
     ModePayload,
     RfidPayload,
 )
@@ -80,7 +81,8 @@ class GizmoDevice:
         self._thread: threading.Thread | None = None
 
         self._ctx = AppContext(
-            publish_input=self._publish_input,
+            publish_button=self._publish_button,
+            publish_encoder=self._publish_encoder,
             request_redraw=self.mark_dirty,
         )
 
@@ -175,8 +177,8 @@ class GizmoDevice:
         if (
             not self._switcher.is_open
             and isinstance(event, ButtonEvent)
-            and event.button == ControlType.RED
-            and event.gesture == GestureType.LONG
+            and event.button == ButtonControl.RED
+            and event.gesture == ButtonGesture.LONG
         ):
             self._switcher.open(self._active_app.mode)
             self._dirty = True
@@ -219,8 +221,11 @@ class GizmoDevice:
         self._dirty = True
         logger.info("Switched active app to %s", mode.value)
 
-    def _publish_input(self, payload: InputPayload) -> None:
-        self._publisher.publish(PiToPc.INPUT, payload)
+    def _publish_button(self, payload: ButtonInputPayload) -> None:
+        self._publisher.publish(PiToPc.BUTTON, payload)
+
+    def _publish_encoder(self, payload: EncoderInputPayload) -> None:
+        self._publisher.publish(PiToPc.ENCODER, payload)
 
     def _publish_mode(self, mode: AppMode) -> None:
         self._publisher.publish(PiToPc.MODE, ModePayload(mode=mode))

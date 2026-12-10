@@ -15,10 +15,12 @@ from shared.mqtt_topics import PcToPi, PcToPiDir, PiToPc
 from shared.protocol import (
     AppMode,
     AppStatePayload,
+    ButtonInputPayload,
     ControlType,
     DeviceStatus,
+    EncoderInputPayload,
     FeedbackPayload,
-    InputPayload,
+    GestureType,
 )
 
 logger = logging.getLogger(__name__)
@@ -166,8 +168,10 @@ class DaemonEngine:
             match topic:
                 case PiToPc.RFID.name:
                     self._handle_rfid(PiToPc.RFID.parse(payload).uid)
-                case PiToPc.INPUT.name:
-                    self._handle_input(PiToPc.INPUT.parse(payload))
+                case PiToPc.BUTTON.name:
+                    self._handle_button(PiToPc.BUTTON.parse(payload))
+                case PiToPc.ENCODER.name:
+                    self._handle_encoder(PiToPc.ENCODER.parse(payload))
                 case PiToPc.MODE.name:
                     self._pi_mode = PiToPc.MODE.parse(payload).mode
                     logger.info("Pi mode changed to %s", self._pi_mode.value)
@@ -207,29 +211,30 @@ class DaemonEngine:
         self._notify_status()
         self._run_automations(TriggerType.PROFILE_ENTER)
 
-    def _handle_input(self, inp: InputPayload) -> None:
+    def _handle_button(self, inp: ButtonInputPayload) -> None:
         if self._pi_mode != AppMode.APP:
             return
-
-        if inp.control == ControlType.ENCODER:
-            if inp.delta == 0:
-                return
-            mapping = self._snapshot.resolve_encoder_mapping(
-                self._active_profile.id,
-                self._active_app.id,
-                inp.delta,
-            )
-        else:
-            mapping = self._snapshot.resolve_mapping(
-                self._active_profile.id,
-                self._active_app.id,
-                inp.control,
-                inp.gesture,
-            )
-
+        mapping = self._snapshot.resolve_mapping(
+            self._active_profile.id,
+            self._active_app.id,
+            ControlType(inp.button.value),
+            GestureType(inp.gesture.value),
+        )
         if mapping is None:
             return
+        ctx = ExecutionContext(active_process=self._active_process)
+        self._dispatcher.dispatch(mapping.steps, ctx, default_label=mapping.label)
 
+    def _handle_encoder(self, inp: EncoderInputPayload) -> None:
+        if self._pi_mode != AppMode.APP or inp.delta == 0:
+            return
+        mapping = self._snapshot.resolve_encoder_mapping(
+            self._active_profile.id,
+            self._active_app.id,
+            inp.delta,
+        )
+        if mapping is None:
+            return
         ctx = ExecutionContext(active_process=self._active_process, delta=inp.delta)
         self._dispatcher.dispatch(mapping.steps, ctx, default_label=mapping.label)
 

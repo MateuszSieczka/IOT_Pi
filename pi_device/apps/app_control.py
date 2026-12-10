@@ -3,7 +3,7 @@ from PIL.ImageDraw import ImageDraw
 
 from pi_device.apps.base import AppContext, GizmoApp, Hints, Rect
 from pi_device.input_events import ButtonEvent, EncoderEvent, InputEvent
-from shared.protocol import AppMode, ControlType, GestureType, InputPayload
+from shared.protocol import AppMode, ButtonInputPayload, EncoderInputPayload
 
 FONT_SMALL = ImageFont.load_default(size=9)
 FONT_MAIN = ImageFont.load_default(size=12)
@@ -34,15 +34,9 @@ class AppControlApp(GizmoApp):
     def on_input(self, event: InputEvent, ctx: AppContext) -> None:
         match event:
             case ButtonEvent(button=button, gesture=gesture):
-                ctx.publish_input(InputPayload(control=button, gesture=gesture))
+                ctx.publish_button(ButtonInputPayload(button=button, gesture=gesture))
             case EncoderEvent(delta=delta):
-                ctx.publish_input(
-                    InputPayload(
-                        control=ControlType.ENCODER,
-                        gesture=GestureType.ROTATE,
-                        delta=delta,
-                    )
-                )
+                ctx.publish_encoder(EncoderInputPayload(delta=delta))
 
     def render_body(self, draw: ImageDraw, box: Rect, ctx: AppContext) -> None:
         x0, y0, x1, _y1 = box

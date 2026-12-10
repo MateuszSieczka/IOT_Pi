@@ -7,7 +7,13 @@ from PIL.ImageDraw import ImageDraw
 
 from pi_device.hardware.base import LedBackend
 from pi_device.input_events import InputEvent
-from shared.protocol import AppMode, AppStatePayload, FeedbackPayload, InputPayload
+from shared.protocol import (
+    AppMode,
+    AppStatePayload,
+    ButtonInputPayload,
+    EncoderInputPayload,
+    FeedbackPayload,
+)
 
 Rect: TypeAlias = tuple[int, int, int, int]
 
@@ -29,10 +35,12 @@ class AppContext:
 
     def __init__(
         self,
-        publish_input: Callable[[InputPayload], None],
+        publish_button: Callable[[ButtonInputPayload], None],
+        publish_encoder: Callable[[EncoderInputPayload], None],
         request_redraw: Callable[[], None],
     ) -> None:
-        self.publish_input = publish_input
+        self.publish_button = publish_button
+        self.publish_encoder = publish_encoder
         self.request_redraw = request_redraw
         self.mqtt_connected: bool = False
         self.pc_online: bool = False

@@ -5,23 +5,29 @@ from pydantic import BaseModel
 
 from shared.protocol import (
     AppStatePayload,
+    ButtonInputPayload,
+    EncoderInputPayload,
     FeedbackPayload,
-    InputPayload,
     ModePayload,
     RfidPayload,
     StatusPayload,
 )
 
-DirT = TypeVar("DirT")
-PayloadT = TypeVar("PayloadT", bound=BaseModel)
+
+class TopicDirection:
+    """Base phantom marker for MQTT topic direction."""
 
 
-class PiToPcDir:
+class PiToPcDir(TopicDirection):
     """Direction marker for topics published by Raspberry Pi to PC."""
 
 
-class PcToPiDir:
+class PcToPiDir(TopicDirection):
     """Direction marker for topics published by PC daemon to Raspberry Pi."""
+
+
+DirT = TypeVar("DirT", bound=TopicDirection)
+PayloadT = TypeVar("PayloadT", bound=BaseModel)
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,21 +43,31 @@ class TopicSpec(Generic[DirT, PayloadT]):
         return self.payload_type.model_validate_json(raw)
 
 
-class PiToPc:
+class _TopicGroup(Generic[DirT]):
+    @classmethod
+    def all(cls) -> tuple[TopicSpec[DirT, Any], ...]:
+        return tuple(v for v in vars(cls).values() if isinstance(v, TopicSpec))
+
+
+class PiToPc(_TopicGroup[PiToPcDir]):
     """MQTT topics published by Raspberry Pi and subscribed by PC daemon."""
 
     RFID: Final[TopicSpec[PiToPcDir, RfidPayload]] = TopicSpec("gizmo/in/rfid", RfidPayload)
-    INPUT: Final[TopicSpec[PiToPcDir, InputPayload]] = TopicSpec("gizmo/in/input", InputPayload)
+    BUTTON: Final[TopicSpec[PiToPcDir, ButtonInputPayload]] = TopicSpec(
+        "gizmo/in/button", ButtonInputPayload
+    )
+    ENCODER: Final[TopicSpec[PiToPcDir, EncoderInputPayload]] = TopicSpec(
+        "gizmo/in/encoder", EncoderInputPayload
+    )
     MODE: Final[TopicSpec[PiToPcDir, ModePayload]] = TopicSpec(
         "gizmo/in/mode", ModePayload, retain=True
     )
     STATUS: Final[TopicSpec[PiToPcDir, StatusPayload]] = TopicSpec(
         "gizmo/status/pi", StatusPayload, qos=1, retain=True
     )
-    ALL: Final[tuple[TopicSpec[PiToPcDir, Any], ...]] = (RFID, INPUT, MODE, STATUS)
 
 
-class PcToPi:
+class PcToPi(_TopicGroup[PcToPiDir]):
     """MQTT topics published by PC daemon and subscribed by Raspberry Pi."""
 
     APP_STATE: Final[TopicSpec[PcToPiDir, AppStatePayload]] = TopicSpec(
@@ -63,4 +79,3 @@ class PcToPi:
     STATUS: Final[TopicSpec[PcToPiDir, StatusPayload]] = TopicSpec(
         "gizmo/status/pc", StatusPayload, qos=1, retain=True
     )
-    ALL: Final[tuple[TopicSpec[PcToPiDir, Any], ...]] = (APP_STATE, FEEDBACK, STATUS)

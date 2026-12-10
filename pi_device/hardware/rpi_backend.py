@@ -9,7 +9,7 @@ from pi_device.config import PinMap
 from pi_device.gestures import ButtonStateMachine, EncoderAggregator, QuadratureDecoder
 from pi_device.hardware.base import InputBackend, InputCallback
 from pi_device.input_events import InputEvent, RfidEvent
-from shared.protocol import ControlType
+from shared.protocol import ButtonControl
 
 logger = logging.getLogger(__name__)
 
@@ -28,8 +28,8 @@ class RpiInputBackend(InputBackend):
         self._on_event: InputCallback | None = None
 
         self._buttons = {
-            pins.button_green: ButtonStateMachine(ControlType.GREEN),
-            pins.button_red: ButtonStateMachine(ControlType.RED),
+            pins.button_green: ButtonStateMachine(ButtonControl.GREEN),
+            pins.button_red: ButtonStateMachine(ButtonControl.RED),
         }
         self._encoder_steps = encoder_steps_per_detent
         self._encoder_decoder: QuadratureDecoder | None = None

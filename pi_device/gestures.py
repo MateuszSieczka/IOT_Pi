@@ -1,5 +1,5 @@
 from pi_device.input_events import ButtonEvent, EncoderEvent
-from shared.protocol import ControlType, GestureType
+from shared.protocol import ButtonControl, ButtonGesture
 
 # Gray-code quadrature transition table indexed by (prev_ab << 2) | curr_ab.
 _QUAD_TABLE: tuple[int, ...] = (
@@ -27,7 +27,7 @@ class ButtonStateMachine:
 
     def __init__(
         self,
-        button: ControlType,
+        button: ButtonControl,
         long_press_s: float = 0.65,
         double_click_s: float = 0.25,
     ) -> None:
@@ -57,7 +57,7 @@ class ButtonStateMachine:
 
         if self._pending_short_at is not None and now <= self._pending_short_at:
             self._pending_short_at = None
-            return [ButtonEvent(self._button, GestureType.DOUBLE)]
+            return [ButtonEvent(self._button, ButtonGesture.DOUBLE)]
 
         self._pending_short_at = now + self._double_click_s
         return []
@@ -72,14 +72,14 @@ class ButtonStateMachine:
         ):
             self._long_fired = True
             self._pending_short_at = None
-            events.append(ButtonEvent(self._button, GestureType.LONG))
+            events.append(ButtonEvent(self._button, ButtonGesture.LONG))
         elif (
             not self._pressed
             and self._pending_short_at is not None
             and now >= self._pending_short_at
         ):
             self._pending_short_at = None
-            events.append(ButtonEvent(self._button, GestureType.SHORT))
+            events.append(ButtonEvent(self._button, ButtonGesture.SHORT))
         return events
 
 

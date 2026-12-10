@@ -1,13 +1,16 @@
 from shared.mqtt_client import MqttBrokerConfig, MqttClient, MqttPublisher
-from shared.mqtt_topics import PcToPi, PcToPiDir, PiToPc, PiToPcDir, TopicSpec
+from shared.mqtt_topics import PcToPi, PcToPiDir, PiToPc, PiToPcDir, TopicDirection, TopicSpec
 from shared.protocol import (
     AppMode,
     AppStatePayload,
+    ButtonControl,
+    ButtonGesture,
+    ButtonInputPayload,
     ControlType,
     DeviceStatus,
+    EncoderInputPayload,
     FeedbackPayload,
     GestureType,
-    InputPayload,
     ModePayload,
     RfidPayload,
     StatusPayload,
@@ -16,11 +19,14 @@ from shared.protocol import (
 __all__ = [
     "AppMode",
     "AppStatePayload",
+    "ButtonControl",
+    "ButtonGesture",
+    "ButtonInputPayload",
     "ControlType",
     "DeviceStatus",
+    "EncoderInputPayload",
     "FeedbackPayload",
     "GestureType",
-    "InputPayload",
     "ModePayload",
     "MqttBrokerConfig",
     "MqttClient",
@@ -31,5 +37,6 @@ __all__ = [
     "PiToPcDir",
     "RfidPayload",
     "StatusPayload",
+    "TopicDirection",
     "TopicSpec",
 ]

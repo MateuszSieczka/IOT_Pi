@@ -14,10 +14,11 @@ from shared.mqtt_topics import PayloadT, PcToPi, PiToPc, PiToPcDir, TopicSpec
 from shared.protocol import (
     AppMode,
     AppStatePayload,
-    ControlType,
+    ButtonControl,
+    ButtonGesture,
+    ButtonInputPayload,
+    EncoderInputPayload,
     FeedbackPayload,
-    GestureType,
-    InputPayload,
     ModePayload,
     RfidPayload,
 )
@@ -85,14 +86,17 @@ def test_pi_device_app_control_switcher_and_rendering() -> None:
     device.handle_event(HardwareInputEvent(RfidEvent(uid="SIM-WORK")), now=1.3)
     assert (PiToPc.RFID, RfidPayload(uid="SIM-WORK")) in pub.messages
 
-    # Green short in APP mode publishes input
+    # Green short and encoder rotate in APP mode publish to separate typed topics
     device.handle_event(
-        HardwareInputEvent(ButtonEvent(ControlType.GREEN, GestureType.SHORT)), now=1.4
+        HardwareInputEvent(ButtonEvent(ButtonControl.GREEN, ButtonGesture.SHORT)), now=1.4
     )
     assert (
-        PiToPc.INPUT,
-        InputPayload(control=ControlType.GREEN, gesture=GestureType.SHORT),
+        PiToPc.BUTTON,
+        ButtonInputPayload(button=ButtonControl.GREEN, gesture=ButtonGesture.SHORT),
     ) in pub.messages
+
+    device.handle_event(HardwareInputEvent(EncoderEvent(delta=-2)), now=1.5)
+    assert (PiToPc.ENCODER, EncoderInputPayload(delta=-2)) in pub.messages
 
     # Feedback toast displays and expires cleanly
     device.handle_event(
@@ -108,13 +112,15 @@ def test_pi_device_app_control_switcher_and_rendering() -> None:
     assert device.context.feedback is None
 
     # RED long-press opens App Switcher -> rotate CW -> GREEN confirms HOME
-    device.handle_event(HardwareInputEvent(ButtonEvent(ControlType.RED, GestureType.LONG)), now=3.0)
+    device.handle_event(
+        HardwareInputEvent(ButtonEvent(ButtonControl.RED, ButtonGesture.LONG)), now=3.0
+    )
     assert device.switcher.is_open is True
     device.tick(now=3.1)
 
     device.handle_event(HardwareInputEvent(EncoderEvent(delta=1)), now=3.2)
     device.handle_event(
-        HardwareInputEvent(ButtonEvent(ControlType.GREEN, GestureType.SHORT)), now=3.3
+        HardwareInputEvent(ButtonEvent(ButtonControl.GREEN, ButtonGesture.SHORT)), now=3.3
     )
     assert device.switcher.is_open is False
     assert device.active_app.mode == AppMode.HOME
