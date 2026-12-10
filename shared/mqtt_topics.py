@@ -1,18 +1,66 @@
-from enum import StrEnum
+from dataclasses import dataclass
+from typing import Any, Final, Generic, TypeVar
+
+from pydantic import BaseModel
+
+from shared.protocol import (
+    AppStatePayload,
+    FeedbackPayload,
+    InputPayload,
+    ModePayload,
+    RfidPayload,
+    StatusPayload,
+)
+
+DirT = TypeVar("DirT")
+PayloadT = TypeVar("PayloadT", bound=BaseModel)
 
 
-class PiToPcTopic(StrEnum):
+class PiToPcDir:
+    """Direction marker for topics published by Raspberry Pi to PC."""
+
+
+class PcToPiDir:
+    """Direction marker for topics published by PC daemon to Raspberry Pi."""
+
+
+@dataclass(frozen=True, slots=True)
+class TopicSpec(Generic[DirT, PayloadT]):
+    """Direction- and payload-typed MQTT topic descriptor."""
+
+    name: str
+    payload_type: type[PayloadT]
+    qos: int = 0
+    retain: bool = False
+
+    def parse(self, raw: str) -> PayloadT:
+        return self.payload_type.model_validate_json(raw)
+
+
+class PiToPc:
     """MQTT topics published by Raspberry Pi and subscribed by PC daemon."""
 
-    RFID = "gizmo/in/rfid"
-    INPUT = "gizmo/in/input"
-    MODE = "gizmo/in/mode"
-    STATUS_PI = "gizmo/status/pi"
+    RFID: Final[TopicSpec[PiToPcDir, RfidPayload]] = TopicSpec("gizmo/in/rfid", RfidPayload)
+    INPUT: Final[TopicSpec[PiToPcDir, InputPayload]] = TopicSpec("gizmo/in/input", InputPayload)
+    MODE: Final[TopicSpec[PiToPcDir, ModePayload]] = TopicSpec(
+        "gizmo/in/mode", ModePayload, retain=True
+    )
+    STATUS: Final[TopicSpec[PiToPcDir, StatusPayload]] = TopicSpec(
+        "gizmo/status/pi", StatusPayload, qos=1, retain=True
+    )
+    ALL: Final[tuple[TopicSpec[PiToPcDir, Any], ...]] = (RFID, INPUT, MODE, STATUS)
 
 
-class PcToPiTopic(StrEnum):
+class PcToPi:
     """MQTT topics published by PC daemon and subscribed by Raspberry Pi."""
 
-    APP_STATE = "gizmo/out/app_state"
-    FEEDBACK = "gizmo/out/feedback"
-    STATUS_PC = "gizmo/status/pc"
+    APP_STATE: Final[TopicSpec[PcToPiDir, AppStatePayload]] = TopicSpec(
+        "gizmo/out/app_state", AppStatePayload, retain=True
+    )
+    FEEDBACK: Final[TopicSpec[PcToPiDir, FeedbackPayload]] = TopicSpec(
+        "gizmo/out/feedback", FeedbackPayload
+    )
+    STATUS: Final[TopicSpec[PcToPiDir, StatusPayload]] = TopicSpec(
+        "gizmo/status/pc", StatusPayload, qos=1, retain=True
+    )
+    ALL: Final[tuple[TopicSpec[PcToPiDir, Any], ...]] = (APP_STATE, FEEDBACK, STATUS)

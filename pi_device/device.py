@@ -12,13 +12,11 @@ from pi_device.hardware.base import DisplayBackend, InputBackend, LedBackend
 from pi_device.input_events import ButtonEvent, InputEvent, RfidEvent
 from pi_device.ui import AppSwitcher, OledRenderer, SwitcherAction
 from shared.mqtt_client import MqttPublisher
-from shared.mqtt_topics import PcToPiTopic, PiToPcTopic
+from shared.mqtt_topics import PcToPi, PiToPc, PiToPcDir
 from shared.protocol import (
     AppMode,
-    AppStatePayload,
     ControlType,
     DeviceStatus,
-    FeedbackPayload,
     GestureType,
     InputPayload,
     ModePayload,
@@ -61,7 +59,7 @@ class GizmoDevice:
         display: DisplayBackend,
         inputs: InputBackend,
         leds: LedBackend,
-        publisher: MqttPublisher[PiToPcTopic],
+        publisher: MqttPublisher[PiToPcDir],
         initial_mode: AppMode = AppMode.APP,
         min_frame_interval_s: float = 0.05,
     ) -> None:
@@ -170,7 +168,7 @@ class GizmoDevice:
 
     def _handle_input(self, event: InputEvent) -> None:
         if isinstance(event, RfidEvent):
-            self._publisher.publish(PiToPcTopic.RFID, RfidPayload(uid=event.uid).model_dump_json())
+            self._publisher.publish(PiToPc.RFID, RfidPayload(uid=event.uid))
             return
 
         # RED long-press is system-reserved to toggle the App Switcher.
@@ -196,17 +194,17 @@ class GizmoDevice:
     def _handle_mqtt(self, topic: str, payload: str, now: float) -> None:
         try:
             match topic:
-                case PcToPiTopic.APP_STATE:
-                    self._ctx.app_state = AppStatePayload.model_validate_json(payload)
+                case PcToPi.APP_STATE.name:
+                    self._ctx.app_state = PcToPi.APP_STATE.parse(payload)
                     self._ctx.pc_online = True
                     self._dirty = True
-                case PcToPiTopic.FEEDBACK:
-                    fb = FeedbackPayload.model_validate_json(payload)
+                case PcToPi.FEEDBACK.name:
+                    fb = PcToPi.FEEDBACK.parse(payload)
                     self._ctx.feedback = fb
                     self._ctx.feedback_expires_at = now + (fb.duration_ms / 1000.0)
                     self._dirty = True
-                case PcToPiTopic.STATUS_PC:
-                    self._ctx.pc_online = payload == DeviceStatus.ONLINE
+                case PcToPi.STATUS.name:
+                    self._ctx.pc_online = PcToPi.STATUS.parse(payload).status == DeviceStatus.ONLINE
                     self._dirty = True
         except ValidationError as exc:
             logger.warning("Ignoring malformed MQTT payload on %s: %s", topic, exc)
@@ -222,9 +220,7 @@ class GizmoDevice:
         logger.info("Switched active app to %s", mode.value)
 
     def _publish_input(self, payload: InputPayload) -> None:
-        self._publisher.publish(PiToPcTopic.INPUT, payload.model_dump_json())
+        self._publisher.publish(PiToPc.INPUT, payload)
 
     def _publish_mode(self, mode: AppMode) -> None:
-        self._publisher.publish(
-            PiToPcTopic.MODE, ModePayload(mode=mode).model_dump_json(), retain=True
-        )
+        self._publisher.publish(PiToPc.MODE, ModePayload(mode=mode))

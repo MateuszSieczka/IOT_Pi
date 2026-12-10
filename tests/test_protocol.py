@@ -1,28 +1,31 @@
+from shared.mqtt_topics import PcToPi, PiToPc
 from shared.protocol import (
     AppMode,
     AppStatePayload,
     ControlType,
+    DeviceStatus,
     FeedbackPayload,
     GestureType,
     InputPayload,
     ModePayload,
     RfidPayload,
+    StatusPayload,
 )
 
 
 def test_rfid_payload_roundtrip() -> None:
     payload = RfidPayload(uid="AA-BB-CC-DD")
-    assert RfidPayload.model_validate_json(payload.model_dump_json()) == payload
+    assert PiToPc.RFID.parse(payload.model_dump_json()) == payload
 
 
 def test_input_payload_roundtrip() -> None:
     payload = InputPayload(control=ControlType.ENCODER, gesture=GestureType.ROTATE, delta=-3)
-    assert InputPayload.model_validate_json(payload.model_dump_json()) == payload
+    assert PiToPc.INPUT.parse(payload.model_dump_json()) == payload
 
 
 def test_mode_payload_roundtrip() -> None:
     payload = ModePayload(mode=AppMode.POMODORO)
-    assert ModePayload.model_validate_json(payload.model_dump_json()) == payload
+    assert PiToPc.MODE.parse(payload.model_dump_json()) == payload
 
 
 def test_app_state_payload_roundtrip() -> None:
@@ -34,9 +37,15 @@ def test_app_state_payload_roundtrip() -> None:
         red_hint="Term",
         encoder_hint="Vol",
     )
-    assert AppStatePayload.model_validate_json(payload.model_dump_json()) == payload
+    assert PcToPi.APP_STATE.parse(payload.model_dump_json()) == payload
 
 
 def test_feedback_payload_roundtrip() -> None:
     payload = FeedbackPayload(text="Vol 70%", ok=True, duration_ms=900)
-    assert FeedbackPayload.model_validate_json(payload.model_dump_json()) == payload
+    assert PcToPi.FEEDBACK.parse(payload.model_dump_json()) == payload
+
+
+def test_status_payload_roundtrip() -> None:
+    payload = StatusPayload(status=DeviceStatus.ONLINE)
+    assert PcToPi.STATUS.parse(payload.model_dump_json()) == payload
+    assert PiToPc.STATUS.parse(payload.model_dump_json()) == payload

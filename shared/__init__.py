@@ -1,5 +1,5 @@
 from shared.mqtt_client import MqttBrokerConfig, MqttClient, MqttPublisher
-from shared.mqtt_topics import PcToPiTopic, PiToPcTopic
+from shared.mqtt_topics import PcToPi, PcToPiDir, PiToPc, PiToPcDir, TopicSpec
 from shared.protocol import (
     AppMode,
     AppStatePayload,
@@ -10,6 +10,7 @@ from shared.protocol import (
     InputPayload,
     ModePayload,
     RfidPayload,
+    StatusPayload,
 )
 
 __all__ = [
@@ -24,7 +25,11 @@ __all__ = [
     "MqttBrokerConfig",
     "MqttClient",
     "MqttPublisher",
-    "PcToPiTopic",
-    "PiToPcTopic",
+    "PcToPi",
+    "PcToPiDir",
+    "PiToPc",
+    "PiToPcDir",
     "RfidPayload",
+    "StatusPayload",
+    "TopicSpec",
 ]

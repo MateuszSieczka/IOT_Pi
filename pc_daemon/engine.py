@@ -11,7 +11,7 @@ from pc_daemon.dispatcher import ActionDispatcher
 from pc_daemon.models import GLOBAL_APP_PROCESS, AppConfig, ConfigSnapshot, Profile, TriggerType
 from pc_daemon.plugins.base import ExecutionContext
 from shared.mqtt_client import MqttPublisher
-from shared.mqtt_topics import PcToPiTopic, PiToPcTopic
+from shared.mqtt_topics import PcToPi, PcToPiDir, PiToPc
 from shared.protocol import (
     AppMode,
     AppStatePayload,
@@ -19,8 +19,6 @@ from shared.protocol import (
     DeviceStatus,
     FeedbackPayload,
     InputPayload,
-    ModePayload,
-    RfidPayload,
 )
 
 logger = logging.getLogger(__name__)
@@ -80,7 +78,7 @@ class DaemonEngine:
         snapshot: ConfigSnapshot,
         reload_snapshot: Callable[[], ConfigSnapshot],
         dispatcher: ActionDispatcher,
-        publisher: MqttPublisher[PcToPiTopic],
+        publisher: MqttPublisher[PcToPiDir],
         on_status_change: StatusListener | None = None,
         on_rfid_scan: RfidListener | None = None,
     ) -> None:
@@ -166,16 +164,16 @@ class DaemonEngine:
     def _handle_mqtt(self, topic: str, payload: str) -> None:
         try:
             match topic:
-                case PiToPcTopic.RFID:
-                    self._handle_rfid(RfidPayload.model_validate_json(payload).uid)
-                case PiToPcTopic.INPUT:
-                    self._handle_input(InputPayload.model_validate_json(payload))
-                case PiToPcTopic.MODE:
-                    self._pi_mode = ModePayload.model_validate_json(payload).mode
+                case PiToPc.RFID.name:
+                    self._handle_rfid(PiToPc.RFID.parse(payload).uid)
+                case PiToPc.INPUT.name:
+                    self._handle_input(PiToPc.INPUT.parse(payload))
+                case PiToPc.MODE.name:
+                    self._pi_mode = PiToPc.MODE.parse(payload).mode
                     logger.info("Pi mode changed to %s", self._pi_mode.value)
                     self._notify_status()
-                case PiToPcTopic.STATUS_PI:
-                    self._pi_online = payload == DeviceStatus.ONLINE
+                case PiToPc.STATUS.name:
+                    self._pi_online = PiToPc.STATUS.parse(payload).status == DeviceStatus.ONLINE
                     if self._pi_online:
                         self._publish_app_state()
                     self._notify_status()
@@ -272,13 +270,10 @@ class DaemonEngine:
             red_hint=red,
             encoder_hint=encoder,
         )
-        # Retain app_state so a rebooted RPi receives the current screen immediately.
-        self._publisher.publish(PcToPiTopic.APP_STATE, state.model_dump_json(), qos=0, retain=True)
+        self._publisher.publish(PcToPi.APP_STATE, state)
 
     def _publish_feedback(self, feedback: FeedbackPayload) -> None:
-        self._publisher.publish(
-            PcToPiTopic.FEEDBACK, feedback.model_dump_json(), qos=0, retain=False
-        )
+        self._publisher.publish(PcToPi.FEEDBACK, feedback)
 
     def _build_status(self) -> RuntimeStatus:
         return RuntimeStatus(

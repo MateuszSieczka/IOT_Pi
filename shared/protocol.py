@@ -61,3 +61,7 @@ class FeedbackPayload(_PayloadModel):
     text: str
     ok: bool = True
     duration_ms: int = 1200
+
+
+class StatusPayload(_PayloadModel):
+    status: DeviceStatus

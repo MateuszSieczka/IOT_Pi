@@ -2,7 +2,6 @@ import logging
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from enum import StrEnum
 from typing import Any, Generic, TypeAlias, TypeVar
 
 import paho.mqtt.client as mqtt
@@ -10,42 +9,41 @@ from paho.mqtt.enums import CallbackAPIVersion
 from paho.mqtt.properties import Properties
 from paho.mqtt.reasoncodes import ReasonCode
 
-from shared.protocol import DeviceStatus
+from shared.mqtt_topics import PayloadT, TopicSpec
+from shared.protocol import DeviceStatus, StatusPayload
 
 logger = logging.getLogger(__name__)
 
-PubTopicT = TypeVar("PubTopicT", bound=StrEnum)
-SubTopicT = TypeVar("SubTopicT", bound=StrEnum)
+PubDirT = TypeVar("PubDirT")
+SubDirT = TypeVar("SubDirT")
 
 MessageHandler: TypeAlias = Callable[[str, str], None]
 ConnectionHandler: TypeAlias = Callable[[bool], None]
 
 
-class MqttPublisher(ABC, Generic[PubTopicT]):
-    """Direction-typed publish contract decoupled from paho-mqtt for testability."""
+class MqttPublisher(ABC, Generic[PubDirT]):
+    """Direction- and payload-typed publish contract decoupled from paho-mqtt."""
 
     @abstractmethod
-    def publish(
-        self, topic: PubTopicT, payload: str, qos: int = 0, retain: bool = False
-    ) -> None: ...
+    def publish(self, topic: TopicSpec[PubDirT, PayloadT], payload: PayloadT) -> None: ...
 
 
 @dataclass(frozen=True, slots=True)
-class MqttBrokerConfig(Generic[PubTopicT]):
+class MqttBrokerConfig(Generic[PubDirT]):
     host: str = "127.0.0.1"
     port: int = 1883
     keepalive: int = 30
     client_id: str = "gizmo-client"
-    status_topic: PubTopicT | None = None
+    status_topic: TopicSpec[PubDirT, StatusPayload] | None = None
 
 
-class MqttClient(MqttPublisher[PubTopicT], Generic[PubTopicT, SubTopicT]):
-    """Thin paho-mqtt 2.x wrapper with LWT, auto-resubscribe, and direction-typed topics."""
+class MqttClient(MqttPublisher[PubDirT], Generic[PubDirT, SubDirT]):
+    """Thin paho-mqtt 2.x wrapper with LWT, auto-resubscribe, and typed topics."""
 
     def __init__(
         self,
-        config: MqttBrokerConfig[PubTopicT],
-        subscriptions: Sequence[SubTopicT],
+        config: MqttBrokerConfig[PubDirT],
+        subscriptions: Sequence[TopicSpec[SubDirT, Any]],
         on_message: MessageHandler,
         on_connection_change: ConnectionHandler | None = None,
     ) -> None:
@@ -64,10 +62,10 @@ class MqttClient(MqttPublisher[PubTopicT], Generic[PubTopicT, SubTopicT]):
         # LWT notifies peers automatically if this process drops off the network.
         if config.status_topic is not None:
             self._client.will_set(
-                config.status_topic.value,
-                payload=DeviceStatus.OFFLINE.value,
-                qos=1,
-                retain=True,
+                config.status_topic.name,
+                payload=StatusPayload(status=DeviceStatus.OFFLINE).model_dump_json(),
+                qos=config.status_topic.qos,
+                retain=config.status_topic.retain,
             )
 
         self._client.on_connect = self._handle_connect
@@ -114,12 +112,17 @@ class MqttClient(MqttPublisher[PubTopicT], Generic[PubTopicT, SubTopicT]):
     def stop(self) -> None:
         """Publish clean offline status and stop the MQTT network loop."""
         if self._connected and self._config.status_topic is not None:
-            self.publish(self._config.status_topic, DeviceStatus.OFFLINE.value, qos=1, retain=True)
+            self.publish(self._config.status_topic, StatusPayload(status=DeviceStatus.OFFLINE))
         self._client.disconnect()
         self._client.loop_stop()
 
-    def publish(self, topic: PubTopicT, payload: str, qos: int = 0, retain: bool = False) -> None:
-        self._client.publish(topic.value, payload=payload, qos=qos, retain=retain)
+    def publish(self, topic: TopicSpec[PubDirT, PayloadT], payload: PayloadT) -> None:
+        self._client.publish(
+            topic.name,
+            payload=payload.model_dump_json(),
+            qos=topic.qos,
+            retain=topic.retain,
+        )
 
     def _handle_connect(
         self,
@@ -135,15 +138,10 @@ class MqttClient(MqttPublisher[PubTopicT], Generic[PubTopicT, SubTopicT]):
 
         self._connected = True
         for topic in self._subscriptions:
-            client.subscribe(topic.value, qos=0)
+            client.subscribe(topic.name, qos=topic.qos)
 
         if self._config.status_topic is not None:
-            client.publish(
-                self._config.status_topic.value,
-                payload=DeviceStatus.ONLINE.value,
-                qos=1,
-                retain=True,
-            )
+            self.publish(self._config.status_topic, StatusPayload(status=DeviceStatus.ONLINE))
 
         logger.info("MQTT connected to %s:%d", self._config.host, self._config.port)
         if self._on_connection_change is not None:

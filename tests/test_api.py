@@ -9,11 +9,11 @@ from pc_daemon.engine import DaemonEngine
 from pc_daemon.plugins import PluginRegistry
 from pc_daemon.storage import Database
 from shared.mqtt_client import MqttPublisher
-from shared.mqtt_topics import PcToPiTopic
+from shared.mqtt_topics import PayloadT, PcToPiDir, TopicSpec
 
 
-class NullPublisher(MqttPublisher[PcToPiTopic]):
-    def publish(self, topic: PcToPiTopic, payload: str, qos: int = 0, retain: bool = False) -> None:
+class NullPublisher(MqttPublisher[PcToPiDir]):
+    def publish(self, topic: TopicSpec[PcToPiDir, PayloadT], payload: PayloadT) -> None:
         pass
 
 

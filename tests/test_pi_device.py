@@ -1,4 +1,7 @@
+from typing import Any
+
 from PIL import Image
+from pydantic import BaseModel
 
 from pi_device.apps import create_default_registry
 from pi_device.device import GizmoDevice, HardwareInputEvent, MqttInboundEvent, MqttLinkEvent
@@ -7,7 +10,7 @@ from pi_device.hardware.base import InputCallback
 from pi_device.input_events import ButtonEvent, EncoderEvent, RfidEvent
 from pi_device.ui import OLED_HEIGHT, OLED_WIDTH
 from shared.mqtt_client import MqttPublisher
-from shared.mqtt_topics import PcToPiTopic, PiToPcTopic
+from shared.mqtt_topics import PayloadT, PcToPi, PiToPc, PiToPcDir, TopicSpec
 from shared.protocol import (
     AppMode,
     AppStatePayload,
@@ -39,12 +42,12 @@ class FakeInputs(InputBackend):
         pass
 
 
-class FakePublisher(MqttPublisher[PiToPcTopic]):
+class FakePublisher(MqttPublisher[PiToPcDir]):
     def __init__(self) -> None:
-        self.messages: list[tuple[PiToPcTopic, str, bool]] = []
+        self.messages: list[tuple[TopicSpec[PiToPcDir, Any], BaseModel]] = []
 
-    def publish(self, topic: PiToPcTopic, payload: str, qos: int = 0, retain: bool = False) -> None:
-        self.messages.append((topic, payload, retain))
+    def publish(self, topic: TopicSpec[PiToPcDir, PayloadT], payload: PayloadT) -> None:
+        self.messages.append((topic, payload))
 
 
 def test_pi_device_app_control_switcher_and_rendering() -> None:
@@ -62,7 +65,7 @@ def test_pi_device_app_control_switcher_and_rendering() -> None:
     device.handle_event(MqttLinkEvent(connected=True), now=1.0)
     device.handle_event(
         MqttInboundEvent(
-            PcToPiTopic.APP_STATE,
+            PcToPi.APP_STATE.name,
             AppStatePayload(
                 profile="Default",
                 app_name="Chrome",
@@ -80,21 +83,21 @@ def test_pi_device_app_control_switcher_and_rendering() -> None:
 
     # RFID event publishes to gizmo/in/rfid
     device.handle_event(HardwareInputEvent(RfidEvent(uid="SIM-WORK")), now=1.3)
-    assert (PiToPcTopic.RFID, RfidPayload(uid="SIM-WORK").model_dump_json(), False) in pub.messages
+    assert (PiToPc.RFID, RfidPayload(uid="SIM-WORK")) in pub.messages
 
     # Green short in APP mode publishes input
     device.handle_event(
         HardwareInputEvent(ButtonEvent(ControlType.GREEN, GestureType.SHORT)), now=1.4
     )
-    expected_in = InputPayload(
-        control=ControlType.GREEN, gesture=GestureType.SHORT
-    ).model_dump_json()
-    assert (PiToPcTopic.INPUT, expected_in, False) in pub.messages
+    assert (
+        PiToPc.INPUT,
+        InputPayload(control=ControlType.GREEN, gesture=GestureType.SHORT),
+    ) in pub.messages
 
     # Feedback toast displays and expires cleanly
     device.handle_event(
         MqttInboundEvent(
-            PcToPiTopic.FEEDBACK,
+            PcToPi.FEEDBACK.name,
             FeedbackPayload(text="Vol 50%", duration_ms=500).model_dump_json(),
         ),
         now=2.0,
@@ -115,11 +118,7 @@ def test_pi_device_app_control_switcher_and_rendering() -> None:
     )
     assert device.switcher.is_open is False
     assert device.active_app.mode == AppMode.HOME
-    assert (
-        PiToPcTopic.MODE,
-        ModePayload(mode=AppMode.HOME).model_dump_json(),
-        True,
-    ) in pub.messages
+    assert (PiToPc.MODE, ModePayload(mode=AppMode.HOME)) in pub.messages
 
     # Render placeholder app frame
     device.tick(now=3.4)
