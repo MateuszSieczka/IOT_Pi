@@ -14,7 +14,7 @@ class _StubAudioPlugin(AudioPlugin):
     def _find_process_sessions(self, process_name: str) -> list[AudioSession]:
         return []
 
-    def _apply_master(self, step: AudioVolumeStep, delta: int) -> FeedbackPayload:
+    def _apply_master(self, step: AudioVolumeStep, delta: int | None) -> FeedbackPayload:
         self.master_called = True
         return FeedbackPayload(text="Sys Mute")
 

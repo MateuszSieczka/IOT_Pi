@@ -57,7 +57,7 @@ def matches_media_session(process_name: str, app_user_model_id: str) -> bool:
 
 def _apply_volume_step(
     step: AudioVolumeStep,
-    delta: int,
+    delta: int | None,
     *,
     get_volume: Callable[[], float],
     set_volume: Callable[[float], None],
@@ -68,7 +68,7 @@ def _apply_volume_step(
 ) -> FeedbackPayload:
     match step:
         case AudioChangeVolumeStep(params=p):
-            ticks = delta if delta != 0 else p.delta
+            ticks = delta if delta is not None else p.delta
             updated = max(0.0, min(1.0, get_volume() + p.step * ticks))
             set_volume(updated)
             return FeedbackPayload(text=f"{vol_prefix} {round(updated * 100)}%")
@@ -196,7 +196,7 @@ class AudioPlugin(ActionPlugin[AudioStep]):
         ]
 
     def _apply_process(
-        self, sessions: list[AudioSession], step: AudioVolumeStep, delta: int
+        self, sessions: list[AudioSession], step: AudioVolumeStep, delta: int | None
     ) -> FeedbackPayload:
         volumes = [s.SimpleAudioVolume for s in sessions]
 
@@ -219,7 +219,7 @@ class AudioPlugin(ActionPlugin[AudioStep]):
             muted_labels=("Muted", "Unmuted"),
         )
 
-    def _apply_master(self, step: AudioVolumeStep, delta: int) -> FeedbackPayload:
+    def _apply_master(self, step: AudioVolumeStep, delta: int | None) -> FeedbackPayload:
         speakers = AudioUtilities.GetSpeakers()
         if speakers is None:
             return FeedbackPayload(text="No audio", ok=False)

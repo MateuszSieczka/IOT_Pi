@@ -6,43 +6,53 @@ from pc_daemon.steps import (
     KeyboardStep,
     KeyboardTapStep,
     KeyboardTextStep,
+    KeySpec,
     PluginName,
+    SpecialKey,
 )
 from shared.protocol import FeedbackPayload
 
-SPECIAL_KEYS: dict[str, Key] = {
-    "ctrl": Key.ctrl_l,
-    "shift": Key.shift_l,
-    "alt": Key.alt_l,
-    "win": Key.cmd,
-    "tab": Key.tab,
-    "enter": Key.enter,
-    "esc": Key.esc,
-    "space": Key.space,
-    "backspace": Key.backspace,
-    "delete": Key.delete,
-    "up": Key.up,
-    "down": Key.down,
-    "left": Key.left,
-    "right": Key.right,
-    "media_play_pause": Key.media_play_pause,
-    "media_next": Key.media_next,
-    "media_previous": Key.media_previous,
-    "media_volume_up": Key.media_volume_up,
-    "media_volume_down": Key.media_volume_down,
-    "media_volume_mute": Key.media_volume_mute,
-    **{f"f{i}": getattr(Key, f"f{i}") for i in range(1, 13)},
+SPECIAL_KEYS: dict[SpecialKey, Key] = {
+    SpecialKey.CTRL: Key.ctrl_l,
+    SpecialKey.SHIFT: Key.shift_l,
+    SpecialKey.ALT: Key.alt_l,
+    SpecialKey.WIN: Key.cmd,
+    SpecialKey.TAB: Key.tab,
+    SpecialKey.ENTER: Key.enter,
+    SpecialKey.ESC: Key.esc,
+    SpecialKey.SPACE: Key.space,
+    SpecialKey.BACKSPACE: Key.backspace,
+    SpecialKey.DELETE: Key.delete,
+    SpecialKey.UP: Key.up,
+    SpecialKey.DOWN: Key.down,
+    SpecialKey.LEFT: Key.left,
+    SpecialKey.RIGHT: Key.right,
+    SpecialKey.MEDIA_PLAY_PAUSE: Key.media_play_pause,
+    SpecialKey.MEDIA_NEXT: Key.media_next,
+    SpecialKey.MEDIA_PREVIOUS: Key.media_previous,
+    SpecialKey.MEDIA_VOLUME_UP: Key.media_volume_up,
+    SpecialKey.MEDIA_VOLUME_DOWN: Key.media_volume_down,
+    SpecialKey.MEDIA_VOLUME_MUTE: Key.media_volume_mute,
+    SpecialKey.F1: Key.f1,
+    SpecialKey.F2: Key.f2,
+    SpecialKey.F3: Key.f3,
+    SpecialKey.F4: Key.f4,
+    SpecialKey.F5: Key.f5,
+    SpecialKey.F6: Key.f6,
+    SpecialKey.F7: Key.f7,
+    SpecialKey.F8: Key.f8,
+    SpecialKey.F9: Key.f9,
+    SpecialKey.F10: Key.f10,
+    SpecialKey.F11: Key.f11,
+    SpecialKey.F12: Key.f12,
 }
 
 
-def resolve_key(name: str) -> Key | KeyCode:
-    """Map a normalized key name or single character to a pynput key object."""
-    normalized = name.lower()
-    if normalized in SPECIAL_KEYS:
-        return SPECIAL_KEYS[normalized]
-    if len(name) == 1:
-        return KeyCode.from_char(name)
-    raise ValueError(f"Unsupported key: {name!r}")
+def resolve_key(key: KeySpec) -> Key | KeyCode:
+    """Map a validated SpecialKey or single printable character to a pynput key object."""
+    if isinstance(key, SpecialKey):
+        return SPECIAL_KEYS[key]
+    return KeyCode.from_char(key)
 
 
 class KeyboardPlugin(ActionPlugin[KeyboardStep]):

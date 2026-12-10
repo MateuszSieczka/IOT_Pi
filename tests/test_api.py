@@ -191,6 +191,32 @@ def test_api_crud_openapi_and_websocket(tmp_path: Path) -> None:
             )
             assert bad_params.status_code == 422
 
+            bad_key = client.post(
+                "/api/mappings",
+                json={
+                    "profile_id": profile_id,
+                    "app_id": app_id,
+                    "control": "green",
+                    "gesture": "short",
+                    "label": "BadKey",
+                    "steps": [{"plugin": "keyboard", "action": "tap", "params": {"key": "ctrll"}}],
+                },
+            )
+            assert bad_key.status_code == 422
+
+            bad_ctrl_char = client.post(
+                "/api/mappings",
+                json={
+                    "profile_id": profile_id,
+                    "app_id": app_id,
+                    "control": "green",
+                    "gesture": "short",
+                    "label": "BadChar",
+                    "steps": [{"plugin": "keyboard", "action": "tap", "params": {"key": "\n"}}],
+                },
+            )
+            assert bad_ctrl_char.status_code == 422
+
             # Cleanup created app and profile
             assert client.delete(f"/api/apps/{app_id}").status_code == 204
             assert client.delete(f"/api/profiles/{profile_id}").status_code == 204

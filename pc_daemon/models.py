@@ -13,6 +13,7 @@ from pc_daemon.steps import (
     MasterAudioTarget,
     PluginName,
     ProcessAudioTarget,
+    SpecialKey,
 )
 from shared.protocol import ControlType, GestureType
 
@@ -198,6 +199,7 @@ __all__ = [
     "PluginName",
     "ProcessAudioTarget",
     "Profile",
+    "SpecialKey",
     "TriggerType",
     "WsEventType",
 ]

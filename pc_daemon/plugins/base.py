@@ -11,7 +11,7 @@ StepT_contra = TypeVar("StepT_contra", bound=ActionStep, contravariant=True)
 @dataclass(frozen=True, slots=True)
 class ExecutionContext:
     active_process: str
-    delta: int = 0
+    delta: int | None = None
 
 
 class ActionPlugin(ABC, Generic[StepT_contra]):

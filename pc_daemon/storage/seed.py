@@ -18,6 +18,7 @@ from pc_daemon.steps import (
     ProcessAudioTarget,
     SetMuteParams,
     SleepParams,
+    SpecialKey,
     TapParams,
 )
 from pc_daemon.storage.orm import AppORM, AutomationORM, MappingORM, ProfileORM
@@ -54,7 +55,7 @@ def seed_if_empty(session: Session) -> None:
                 control=ControlType.GREEN.value,
                 gesture=GestureType.SHORT.value,
                 label="Play",
-                steps=_dump(KeyboardTapStep(params=TapParams(key="media_play_pause"))),
+                steps=_dump(KeyboardTapStep(params=TapParams(key=SpecialKey.MEDIA_PLAY_PAUSE))),
             ),
             MappingORM(
                 profile_id=default_profile.id,
@@ -62,7 +63,7 @@ def seed_if_empty(session: Session) -> None:
                 control=ControlType.GREEN.value,
                 gesture=GestureType.DOUBLE.value,
                 label="Next",
-                steps=_dump(KeyboardTapStep(params=TapParams(key="media_next"))),
+                steps=_dump(KeyboardTapStep(params=TapParams(key=SpecialKey.MEDIA_NEXT))),
             ),
             MappingORM(
                 profile_id=default_profile.id,
@@ -87,7 +88,7 @@ def seed_if_empty(session: Session) -> None:
                 control=ControlType.GREEN.value,
                 gesture=GestureType.SHORT.value,
                 label="NewTab",
-                steps=_dump(KeyboardComboStep(params=ComboParams(keys=("ctrl", "t")))),
+                steps=_dump(KeyboardComboStep(params=ComboParams(keys=(SpecialKey.CTRL, "t")))),
             ),
             MappingORM(
                 profile_id=default_profile.id,
@@ -95,7 +96,7 @@ def seed_if_empty(session: Session) -> None:
                 control=ControlType.RED.value,
                 gesture=GestureType.SHORT.value,
                 label="Close",
-                steps=_dump(KeyboardComboStep(params=ComboParams(keys=("ctrl", "w")))),
+                steps=_dump(KeyboardComboStep(params=ComboParams(keys=(SpecialKey.CTRL, "w")))),
             ),
             MappingORM(
                 profile_id=default_profile.id,
@@ -103,7 +104,9 @@ def seed_if_empty(session: Session) -> None:
                 control=ControlType.ENCODER.value,
                 gesture=GestureType.ROTATE_CW.value,
                 label="Tabs",
-                steps=_dump(KeyboardComboStep(params=ComboParams(keys=("ctrl", "tab")))),
+                steps=_dump(
+                    KeyboardComboStep(params=ComboParams(keys=(SpecialKey.CTRL, SpecialKey.TAB)))
+                ),
             ),
             MappingORM(
                 profile_id=default_profile.id,
@@ -111,7 +114,11 @@ def seed_if_empty(session: Session) -> None:
                 control=ControlType.ENCODER.value,
                 gesture=GestureType.ROTATE_CCW.value,
                 label="Tabs",
-                steps=_dump(KeyboardComboStep(params=ComboParams(keys=("ctrl", "shift", "tab")))),
+                steps=_dump(
+                    KeyboardComboStep(
+                        params=ComboParams(keys=(SpecialKey.CTRL, SpecialKey.SHIFT, SpecialKey.TAB))
+                    )
+                ),
             ),
             # Default profile - Spotify
             MappingORM(
@@ -120,7 +127,7 @@ def seed_if_empty(session: Session) -> None:
                 control=ControlType.GREEN.value,
                 gesture=GestureType.SHORT.value,
                 label="Play",
-                steps=_dump(KeyboardTapStep(params=TapParams(key="media_play_pause"))),
+                steps=_dump(KeyboardTapStep(params=TapParams(key=SpecialKey.MEDIA_PLAY_PAUSE))),
             ),
             MappingORM(
                 profile_id=default_profile.id,
@@ -155,7 +162,7 @@ def seed_if_empty(session: Session) -> None:
                 control=ControlType.GREEN.value,
                 gesture=GestureType.SHORT.value,
                 label="Save",
-                steps=_dump(KeyboardComboStep(params=ComboParams(keys=("ctrl", "s")))),
+                steps=_dump(KeyboardComboStep(params=ComboParams(keys=(SpecialKey.CTRL, "s")))),
             ),
             MappingORM(
                 profile_id=default_profile.id,
@@ -164,9 +171,11 @@ def seed_if_empty(session: Session) -> None:
                 gesture=GestureType.LONG.value,
                 label="Fmt+Sv",
                 steps=_dump(
-                    KeyboardComboStep(params=ComboParams(keys=("shift", "alt", "f"))),
+                    KeyboardComboStep(
+                        params=ComboParams(keys=(SpecialKey.SHIFT, SpecialKey.ALT, "f"))
+                    ),
                     DelaySleepStep(params=SleepParams(ms=150)),
-                    KeyboardComboStep(params=ComboParams(keys=("ctrl", "s"))),
+                    KeyboardComboStep(params=ComboParams(keys=(SpecialKey.CTRL, "s"))),
                 ),
             ),
             MappingORM(
@@ -175,7 +184,7 @@ def seed_if_empty(session: Session) -> None:
                 control=ControlType.RED.value,
                 gesture=GestureType.SHORT.value,
                 label="Term",
-                steps=_dump(KeyboardComboStep(params=ComboParams(keys=("ctrl", "`")))),
+                steps=_dump(KeyboardComboStep(params=ComboParams(keys=(SpecialKey.CTRL, "`")))),
             ),
             # Work profile
             MappingORM(
@@ -184,7 +193,11 @@ def seed_if_empty(session: Session) -> None:
                 control=ControlType.GREEN.value,
                 gesture=GestureType.SHORT.value,
                 label="MuteMic",
-                steps=_dump(KeyboardComboStep(params=ComboParams(keys=("ctrl", "shift", "m")))),
+                steps=_dump(
+                    KeyboardComboStep(
+                        params=ComboParams(keys=(SpecialKey.CTRL, SpecialKey.SHIFT, "m"))
+                    )
+                ),
             ),
             MappingORM(
                 profile_id=work_profile.id,
