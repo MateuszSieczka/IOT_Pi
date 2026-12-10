@@ -33,7 +33,7 @@ pc = [
 ]
 pi = [
     "Pillow>=10.4.0",
-    "numpy>=1.26.0",
+    "luma.oled>=3.13.0",
 ]
 dev = [
     "pytest>=8.2.0",

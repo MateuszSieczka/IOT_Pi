@@ -7,7 +7,7 @@ Physical desk controller built on **Raspberry Pi 4** communicating over **MQTT**
 - `shared/` — MQTT topic contract (`gizmo/...`), JSON payload dataclasses, and `paho-mqtt` 2.x client wrapper.
 - `pc_daemon/` — Windows background daemon: SQLAlchemy 2.0 + Alembic SQLite database, Win32 `SetWinEventHook` active-window watcher, single-queue state engine, non-blocking `ActionDispatcher` (`keyboard`, `audio`, `delay`), FastAPI REST/OpenAPI + WebSocket server (`http://127.0.0.1:8765`), and `pystray` system tray icon.
 - `web_ui/` — Minimal React + TypeScript MVVM control panel (broker IP connection, live status & RFID, profiles, apps, mappings/macros, automations).
-- `pi_device/` — Raspberry Pi 4 Mini-OS (`GizmoApp` registry, 3-zone 96×64 Pillow OLED renderer, `AppSwitcher` overlay, interrupt-driven GPIO buttons & quadrature encoder, MFRC522 RFID, fast local SSD1331 driver without GPIO 18 conflict, and Tkinter `--sim` simulator).
+- `pi_device/` — Raspberry Pi 4 Mini-OS (`GizmoApp` registry, 3-zone 96×64 Pillow OLED renderer, `AppSwitcher` overlay, interrupt-driven GPIO buttons & quadrature encoder, MFRC522 RFID, `luma.oled` SSD1331 driver without GPIO 18 conflict, and Tkinter `--sim` simulator).
 - `mosquitto_local.conf` — Mosquitto 2.x broker config (`0.0.0.0:1883`, anonymous).
 - `scripts/run_pi.sh` — Lab RPi 4 launcher (starts local Mosquitto, prints RPi IP, stops/restores `ip-oled.service`, runs `pi_device`).
 

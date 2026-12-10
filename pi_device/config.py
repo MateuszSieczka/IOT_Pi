@@ -10,7 +10,6 @@ class PinMap:
     encoder_right: int = 27
     oled_rst: int = 24
     oled_dc: int = 7
-    oled_cs: int = 16
     oled_spi_bus: int = 1
     oled_spi_device: int = 2
 
