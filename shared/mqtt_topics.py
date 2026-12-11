@@ -43,33 +43,37 @@ class TopicSpec(Generic[OwnerT, PayloadT]):
         return self.payload_type.model_validate_json(raw)
 
 
+class _TopicFactory(Generic[OwnerT]):
+    """Creates TopicSpec descriptors bound to a single TopicOwner."""
+
+    def __call__(
+        self,
+        name: str,
+        payload_type: type[PayloadT],
+        *,
+        qos: int = 0,
+        retain: bool = False,
+    ) -> TopicSpec[OwnerT, PayloadT]:
+        return TopicSpec(name, payload_type, qos=qos, retain=retain)
+
+
+_pi = _TopicFactory[PiOwner]()
+_pc = _TopicFactory[PcOwner]()
+
+
 class PiTopics:
     """MQTT topics published by Raspberry Pi (any peer may subscribe to a subset)."""
 
-    RFID: Final[TopicSpec[PiOwner, RfidPayload]] = TopicSpec("gizmo/in/rfid", RfidPayload)
-    APP_BUTTON: Final[TopicSpec[PiOwner, ButtonInputPayload]] = TopicSpec(
-        "gizmo/in/app/button", ButtonInputPayload
-    )
-    APP_ENCODER: Final[TopicSpec[PiOwner, EncoderInputPayload]] = TopicSpec(
-        "gizmo/in/app/encoder", EncoderInputPayload
-    )
-    MODE: Final[TopicSpec[PiOwner, ModePayload]] = TopicSpec(
-        "gizmo/in/mode", ModePayload, retain=True
-    )
-    STATUS: Final[TopicSpec[PiOwner, StatusPayload]] = TopicSpec(
-        "gizmo/status/pi", StatusPayload, qos=1, retain=True
-    )
+    RFID: Final = _pi("gizmo/in/rfid", RfidPayload)
+    APP_BUTTON: Final = _pi("gizmo/in/app/button", ButtonInputPayload)
+    APP_ENCODER: Final = _pi("gizmo/in/app/encoder", EncoderInputPayload)
+    MODE: Final = _pi("gizmo/in/mode", ModePayload, retain=True)
+    STATUS: Final = _pi("gizmo/status/pi", StatusPayload, qos=1, retain=True)
 
 
 class PcTopics:
     """MQTT topics published by PC daemon (any peer may subscribe to a subset)."""
 
-    APP_STATE: Final[TopicSpec[PcOwner, AppStatePayload]] = TopicSpec(
-        "gizmo/out/app/state", AppStatePayload, retain=True
-    )
-    FEEDBACK: Final[TopicSpec[PcOwner, FeedbackPayload]] = TopicSpec(
-        "gizmo/out/feedback", FeedbackPayload
-    )
-    STATUS: Final[TopicSpec[PcOwner, StatusPayload]] = TopicSpec(
-        "gizmo/status/pc", StatusPayload, qos=1, retain=True
-    )
+    APP_STATE: Final = _pc("gizmo/out/app/state", AppStatePayload, retain=True)
+    FEEDBACK: Final = _pc("gizmo/out/feedback", FeedbackPayload)
+    STATUS: Final = _pc("gizmo/status/pc", StatusPayload, qos=1, retain=True)
