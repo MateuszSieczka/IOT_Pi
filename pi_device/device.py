@@ -8,20 +8,28 @@ from typing import Any, TypeAlias
 
 from pi_device.apps import AppContext, AppRegistry, GizmoApp
 from pi_device.hardware.base import DisplayBackend, InputBackend, LedBackend
+# SPOTIFY: odczyt temperatury z fizycznego czujnika DS18B20.
+from pi_device.hardware.temperature import read_temperature
 from pi_device.input_events import ButtonEvent, InputEvent, RfidEvent
 from pi_device.ui import AppSwitcher, OledRenderer, SwitcherAction
 from shared.mqtt_client import MqttPublisher, MqttRoute
 from shared.mqtt_topics import PcTopics, PiOwner, PiTopics
 from shared.protocol import (
     AppMode,
+    AppStatePayload,
     ButtonControl,
     ButtonGesture,
+    ButtonInputPayload,
     DeviceStatus,
+    EncoderInputPayload,
     FeedbackPayload,
     ModePayload,
     RfidPayload,
     StatusPayload,
 )
+
+# SPOTIFY: wspólny temat MQTT i format danych pomiarowych.
+from shared.spotify_sensor import SENSORS, CardTemperature
 
 logger = logging.getLogger(__name__)
 
@@ -80,18 +88,18 @@ class GizmoDevice:
         self._thread: threading.Thread | None = None
 
         self._ctx = AppContext(
-            publisher=self._publisher,
+            publish_button=self._publish_button,
+            publish_encoder=self._publish_encoder,
             request_redraw=self.mark_dirty,
         )
 
     def routes(self) -> tuple[MqttRoute[Any], ...]:
-        """Return system and app-owned inbound MQTT routes."""
-        system_routes: tuple[MqttRoute[Any], ...] = (
+        """Return inbound MQTT routes handled by this device."""
+        return (
+            MqttRoute(PcTopics.APP_STATE, self._handle_app_state),
             MqttRoute(PcTopics.FEEDBACK, self._handle_feedback),
             MqttRoute(PcTopics.STATUS, self._handle_pc_status),
         )
-        app_routes = tuple(route for app in self._registry.all() for route in app.routes(self._ctx))
-        return (*system_routes, *app_routes)
 
     @property
     def active_app(self) -> GizmoApp:
@@ -178,6 +186,23 @@ class GizmoDevice:
     def _handle_input(self, event: InputEvent) -> None:
         if isinstance(event, RfidEvent):
             self._publisher.publish(PiTopics.RFID, RfidPayload(uid=event.uid))
+
+            # SPOTIFY: w tym trybie karta dodatkowo uruchamia pomiar temperatury.
+            if self._active_app.mode == AppMode.SPOTIFY:
+                try:
+                    temperature = read_temperature()
+                    self._publisher.publish(
+                        SENSORS,
+                        CardTemperature(
+                            uid=event.uid,
+                            temperature_c=temperature,
+                        ),
+                    )
+                    logger.info("Temperature: %.2f C", temperature)
+                except (OSError, ValueError):
+                    logger.exception("Temperature reading failed")
+            # SPOTIFY: koniec obsługi pomiaru.
+
             return
 
         # RED long-press is system-reserved to toggle the App Switcher.
@@ -200,6 +225,11 @@ class GizmoDevice:
 
         self._active_app.on_input(event, self._ctx)
 
+    def _handle_app_state(self, state: AppStatePayload) -> None:
+        self._ctx.app_state = state
+        self._ctx.pc_online = True
+        self._dirty = True
+
     def _handle_feedback(self, fb: FeedbackPayload) -> None:
         self._ctx.feedback = fb
         self._ctx.feedback_expires_at = self._current_ts + (fb.duration_ms / 1000.0)
@@ -218,6 +248,12 @@ class GizmoDevice:
         self._publish_mode(mode)
         self._dirty = True
         logger.info("Switched active app to %s", mode.value)
+
+    def _publish_button(self, payload: ButtonInputPayload) -> None:
+        self._publisher.publish(PiTopics.APP_BUTTON, payload)
+
+    def _publish_encoder(self, payload: EncoderInputPayload) -> None:
+        self._publisher.publish(PiTopics.APP_ENCODER, payload)
 
     def _publish_mode(self, mode: AppMode) -> None:
         self._publisher.publish(PiTopics.MODE, ModePayload(mode=mode))
