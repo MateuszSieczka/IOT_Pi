@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from typing import TypeAlias
 
 from PIL import Image
@@ -48,3 +49,24 @@ class NullLedBackend(LedBackend):
 
     def clear(self) -> None:
         pass
+
+
+@dataclass(frozen=True, slots=True)
+class EnvironmentReading:
+    """Snapshot of ambient sensor values read on the Raspberry Pi."""
+
+    temperature_c: float | None = None
+    pressure_hpa: float | None = None
+    humidity_pct: float | None = None
+
+
+class EnvironmentSensorBackend(ABC):
+    @abstractmethod
+    def read(self) -> EnvironmentReading: ...
+
+
+class NullEnvironmentSensor(EnvironmentSensorBackend):
+    """No-op environment sensor stub when hardware sensors are not attached."""
+
+    def read(self) -> EnvironmentReading:
+        return EnvironmentReading()

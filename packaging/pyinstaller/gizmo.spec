@@ -50,8 +50,8 @@ hiddenimports: list[str] = [
     "pynput.mouse._win32",
     "pycaw.pycaw",
     "comtypes.stream",
-    # Spotify client
-    "spotipy",
+    # HTTP client (Spotify Web API)
+    "httpx",
 ]
 
 # Collect native WebView2 / pythonnet / clr_loader runtime DLLs and helpers.

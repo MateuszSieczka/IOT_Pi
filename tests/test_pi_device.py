@@ -1,5 +1,7 @@
+from pathlib import Path
 from typing import Any
 
+import pytest
 from PIL import Image
 from pydantic import BaseModel
 
@@ -151,3 +153,37 @@ def test_switcher_accepts_any_green_or_red_gesture() -> None:
             SwitcherAction.CANCEL
         )
         assert switcher.is_open is False
+
+
+def test_ds18b20_sensor_reads_valid_sysfs_file(tmp_path: Path) -> None:
+    from pi_device.hardware.temperature import Ds18b20Sensor, read_ds18b20_temperature
+
+    device_dir = tmp_path / "28-00000abcdef1"
+    device_dir.mkdir()
+    (device_dir / "w1_slave").write_text(
+        "5c 01 4b 46 7f ff 0c 10 1c : crc=1c YES\n5c 01 4b 46 7f ff 0c 10 1c t=21750\n",
+        encoding="utf-8",
+    )
+
+    assert read_ds18b20_temperature(tmp_path) == pytest.approx(21.75)
+    reading = Ds18b20Sensor(tmp_path).read()
+    assert reading.temperature_c == pytest.approx(21.75)
+    assert reading.pressure_hpa is None
+
+
+def test_ds18b20_sensor_handles_missing_or_invalid_crc(tmp_path: Path) -> None:
+    from pi_device.hardware.temperature import Ds18b20Sensor, read_ds18b20_temperature
+
+    assert Ds18b20Sensor(tmp_path).read().temperature_c is None
+    with pytest.raises(OSError):
+        read_ds18b20_temperature(tmp_path)
+
+    device_dir = tmp_path / "28-00000abcdef2"
+    device_dir.mkdir()
+    (device_dir / "w1_slave").write_text(
+        "00 00 00 00 00 00 00 00 00 : crc=00 NO\n00 00 00 00 00 00 00 00 00 t=21750\n",
+        encoding="utf-8",
+    )
+    assert Ds18b20Sensor(tmp_path).read().temperature_c is None
+    with pytest.raises(ValueError):
+        read_ds18b20_temperature(tmp_path)

@@ -70,10 +70,3 @@ OpenAPI interactive docs are available at `http://127.0.0.1:8765/docs`.
 .venv\Scripts\pytest
 ```
 
-$env:SPOTIPY_CLIENT_ID = "e986b6c3400d4736b18946cd3140a9a4"
-$env:SPOTIFY_CARD_UID = "26-FA-26-22-D8"
-$env:PLAYLIST_COOL = "spotify:playlist:37i9dQZF1DX0Yxoavh5qJV"
-$env:PLAYLIST_WARM = "spotify:playlist:37i9dQZF1DX1gRalH1mWrP"
-
-.\.venv\Scripts\python.exe -m pc_daemon --broker 10.108.33.126
-

@@ -1,0 +1,39 @@
+# Architektura systemu Gizmo (`IOT_Pi`)
+
+Gizmo to biurkowy kontroler złożony z cienkiego terminala na **Raspberry Pi 4** oraz aplikacji-daemona na **Windows**, komunikujących się asynchronicznie przez **MQTT**.
+
+```mermaid
+flowchart LR
+    RPi["pi_device (RPi 4 / --sim)\nOLED 96x64, GPIO, RFID, Czujniki"]
+    Broker["Mosquitto MQTT Broker"]
+    Daemon["pc_daemon (Windows)\nEngine, Dispatcher, Storage, FastAPI"]
+    WebUI["web_ui (React + TS)\nWebView2 / Przeglądarka"]
+    OS["Windows API & Serwisy\nWin32, pycaw, SMTC, Spotify API"]
+
+    RPi <-->|shared: typowane tematy MQTT| Broker
+    Broker <-->|shared: typowane tematy MQTT| Daemon
+    Daemon <-->|HTTP REST + WebSocket :8765| WebUI
+    Daemon <--> OS
+```
+
+---
+
+## Odpowiedzialności warstw
+
+| Warstwa | Za co odpowiada | Czego NIE robi |
+|---|---|---|
+| **`shared/`** | Wspólny kontrakt komunikacji: modele payloadów (`protocol.py`), typowane deskryptory tematów z właścicielem `PiOwner`/`PcOwner` (`mqtt_topics.py`), wrapper `MqttClient` i `MqttRouter` (`mqtt_client.py`). | Nie zawiera logiki biznesowej ani zależności specyficznych dla RPi/Windows. |
+| **`pi_device/`** | Mini-OS terminala: jednowątkowa pętla zdarzeń i rendering OLED 96×64 (`device.py`, `ui/`), rejestr aplikacji `GizmoApp` (`apps/`), obsługa przycisków/enkodera/RFID/czujników (`hardware/`, `gestures.py`) oraz symulator desktopowy `--sim`. | Nie trzyma bazy danych, tokenów/sekretów ani połączeń do zewnętrznych API HTTP. |
+| **`pc_daemon/`** | Centrum logiki i stanu na Windows: `DaemonEngine` (profil RFID, aktywne okno, tryb RPi), `ActionDispatcher` + `plugins/` (makra: `keyboard`, `audio`, `delay`), `storage/` (SQLite + Alembic + niemutowalny `ConfigSnapshot`), `api/` (FastAPI `:8765` + WebSocket `WsHub`), powłoka desktopowa (`window.py`, `tray.py`, `window_watcher.py`) oraz przyszłe integracje zewnętrzne (np. `spotify/`). | Nie renderuje UI terminala RPi (wysyła tylko zwięzły stan po MQTT). |
+| **`web_ui/`** | Panel konfiguracyjny React + TypeScript (MVVM): profile RFID, aplikacje, mapowania/makra, automatyzacje, ustawienia brokera i integracji. Typy TS generowane są z OpenAPI (`scripts/export_openapi.py`, `web_ui/scripts/gen-types.mjs`). | Nie komunikuje się bezpośrednio z MQTT ani z RPi — rozmawia wyłącznie z lokalnym API/WS `pc_daemon`. |
+| **`packaging/` i `scripts/`** | Pakowanie aplikacji Windows (PyInstaller `--onedir`, Inno Setup, CI/Release w `.github/workflows/`) oraz skrypt uruchomieniowy dla RPi 4 (`scripts/run_pi.sh` z `uv` + Mosquitto). | Nie zawiera logiki uruchomieniowej aplikacji. |
+
+---
+
+## Kluczowe zasady architektoniczne
+
+1. **Jednoznaczna własność tematów MQTT:** każdy temat ma jednego producenta (`PiTopics` publikowane przez RPi, `PcTopics` przez PC) i walidowany schemat Pydantic.
+2. **Jednowątkowe maszyny stanu:** `GizmoDevice` (RPi) i `DaemonEngine` (PC) przetwarzają zdarzenia sekwencyjnie z własnej kolejki — brak wyścigów na stanie.
+3. **Brak blokującego I/O w głównych pętlach:** makra z opóźnieniami lecą w `ActionDispatcher` (asyncio + pula wątków), COM/audio w dedykowanym wątku `AudioPlugin`, a wolne czujniki (np. 1-Wire DS18B20) w osobnych wątkach tła.
+4. **Jedno źródło prawdy i danych na PC:** konfiguracja (`gizmo.toml`), baza (`gizmo.db`), logi i tokeny OAuth żyją w `default_data_dir()` (`%LOCALAPPDATA%/Gizmo/` w buildzie spakowanym, bieżący katalog w devie).
+5. **Enkapsulacja aplikacji na RPi:** każdy tryb (`APP`, `HOME`, `SPOTIFY`, `POMODORO`) to osobna klasa `GizmoApp` rejestrowana w `pi_device/apps/registry.py`, posiadająca własne `routes()`, `on_input()` i `render_body()` — bez rozlewania `if mode == ...` po `GizmoDevice`.

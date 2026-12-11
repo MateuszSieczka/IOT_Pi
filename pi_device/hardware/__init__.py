@@ -1,3 +1,19 @@
-from pi_device.hardware.base import DisplayBackend, InputBackend, LedBackend, NullLedBackend
+from pi_device.hardware.base import (
+    DisplayBackend,
+    EnvironmentReading,
+    EnvironmentSensorBackend,
+    InputBackend,
+    LedBackend,
+    NullEnvironmentSensor,
+    NullLedBackend,
+)
 
-__all__ = ["DisplayBackend", "InputBackend", "LedBackend", "NullLedBackend"]
+__all__ = [
+    "DisplayBackend",
+    "EnvironmentReading",
+    "EnvironmentSensorBackend",
+    "InputBackend",
+    "LedBackend",
+    "NullEnvironmentSensor",
+    "NullLedBackend",
+]

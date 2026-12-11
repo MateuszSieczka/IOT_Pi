@@ -8,9 +8,6 @@ from typing import Any, TypeAlias
 
 from pi_device.apps import AppContext, AppRegistry, GizmoApp
 from pi_device.hardware.base import DisplayBackend, InputBackend, LedBackend
-
-# SPOTIFY: odczyt temperatury z fizycznego czujnika DS18B20.
-from pi_device.hardware.temperature import read_temperature
 from pi_device.input_events import ButtonEvent, InputEvent, RfidEvent
 from pi_device.ui import AppSwitcher, OledRenderer, SwitcherAction
 from shared.mqtt_client import MqttPublisher, MqttRoute
@@ -25,9 +22,6 @@ from shared.protocol import (
     RfidPayload,
     StatusPayload,
 )
-
-# SPOTIFY: wspólny temat MQTT i format danych pomiarowych.
-from shared.spotify_sensor import SENSORS, CardTemperature
 
 logger = logging.getLogger(__name__)
 
@@ -184,23 +178,6 @@ class GizmoDevice:
     def _handle_input(self, event: InputEvent) -> None:
         if isinstance(event, RfidEvent):
             self._publisher.publish(PiTopics.RFID, RfidPayload(uid=event.uid))
-
-            # SPOTIFY: w tym trybie karta dodatkowo uruchamia pomiar temperatury.
-            if self._active_app.mode == AppMode.SPOTIFY:
-                try:
-                    temperature = read_temperature()
-                    self._publisher.publish(
-                        SENSORS,
-                        CardTemperature(
-                            uid=event.uid,
-                            temperature_c=temperature,
-                        ),
-                    )
-                    logger.info("Temperature: %.2f C", temperature)
-                except (OSError, ValueError):
-                    logger.exception("Temperature reading failed")
-            # SPOTIFY: koniec obsługi pomiaru.
-
             return
 
         # RED long-press is system-reserved to toggle the App Switcher.
