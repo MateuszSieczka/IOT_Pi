@@ -1,6 +1,31 @@
-from pi_device.gestures import ButtonStateMachine, EncoderAggregator, QuadratureDecoder
+from pi_device.gestures import (
+    ButtonDebouncer,
+    ButtonStateMachine,
+    EncoderAggregator,
+    QuadratureDecoder,
+)
 from pi_device.input_events import ButtonEvent, EncoderEvent
 from shared.protocol import ButtonControl, ButtonGesture
+
+
+def test_button_debouncer_filters_bounce_and_emits_stable_edges() -> None:
+    deb = ButtonDebouncer(debounce_s=0.03)
+    # Short contact bounce spike is ignored
+    assert deb.sample(True, 1.00) is None
+    assert deb.sample(False, 1.01) is None
+    assert deb.sample(True, 1.02) is None
+    assert deb.sample(True, 1.04) is None
+    # Stable pressed for >= 30ms emits True once
+    assert deb.sample(True, 1.055) is True
+    assert deb.sample(True, 1.07) is None
+
+    # Release bounce is filtered until stable False for >= 30ms
+    assert deb.sample(False, 1.10) is None
+    assert deb.sample(True, 1.11) is None
+    assert deb.sample(False, 1.12) is None
+    assert deb.sample(False, 1.14) is None
+    assert deb.sample(False, 1.155) is False
+    assert deb.sample(False, 1.18) is None
 
 
 def test_button_short_press() -> None:

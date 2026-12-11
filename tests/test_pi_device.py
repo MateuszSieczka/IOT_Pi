@@ -133,3 +133,21 @@ def test_pi_device_app_control_switcher_and_rendering() -> None:
     # Render placeholder app frame
     device.tick(now=3.4)
     assert display.frames[-1].size == (OLED_WIDTH, OLED_HEIGHT)
+
+
+def test_switcher_accepts_any_green_or_red_gesture() -> None:
+    from pi_device.ui import AppSwitcher, SwitcherAction
+
+    switcher = AppSwitcher(create_default_registry().all())
+    for gesture in (ButtonGesture.SHORT, ButtonGesture.DOUBLE, ButtonGesture.LONG):
+        switcher.open(AppMode.APP)
+        assert switcher.handle_input(ButtonEvent(ButtonControl.GREEN, gesture)) == (
+            SwitcherAction.SELECT
+        )
+        assert switcher.is_open is False
+
+        switcher.open(AppMode.APP)
+        assert switcher.handle_input(ButtonEvent(ButtonControl.RED, gesture)) == (
+            SwitcherAction.CANCEL
+        )
+        assert switcher.is_open is False

@@ -6,7 +6,12 @@ from mfrc522 import MFRC522
 from RPi import GPIO
 
 from pi_device.config import PinMap
-from pi_device.gestures import ButtonStateMachine, EncoderAggregator, QuadratureDecoder
+from pi_device.gestures import (
+    ButtonDebouncer,
+    ButtonStateMachine,
+    EncoderAggregator,
+    QuadratureDecoder,
+)
 from pi_device.hardware.base import InputBackend, InputCallback
 from pi_device.input_events import InputEvent, RfidEvent
 from shared.protocol import ButtonControl
@@ -15,11 +20,11 @@ logger = logging.getLogger(__name__)
 
 RFID_POLL_INTERVAL_S = 0.1
 RFID_COOLDOWN_S = 1.5
-GESTURE_TICK_S = 0.02
+GESTURE_TICK_S = 0.01
 
 
 class RpiInputBackend(InputBackend):
-    """Interrupt-driven GPIO buttons/encoder and SPI0 MFRC522 RFID reader for RPi 4."""
+    """Debounced GPIO buttons, interrupt-driven encoder, and SPI0 MFRC522 RFID reader for RPi 4."""
 
     def __init__(self, pins: PinMap) -> None:
         self._pins = pins
@@ -27,9 +32,9 @@ class RpiInputBackend(InputBackend):
         self._stop_event = threading.Event()
         self._on_event: InputCallback | None = None
 
-        self._buttons = {
-            pins.button_green: ButtonStateMachine(ButtonControl.GREEN),
-            pins.button_red: ButtonStateMachine(ButtonControl.RED),
+        self._buttons: dict[int, tuple[ButtonDebouncer, ButtonStateMachine]] = {
+            pins.button_green: (ButtonDebouncer(), ButtonStateMachine(ButtonControl.GREEN)),
+            pins.button_red: (ButtonDebouncer(), ButtonStateMachine(ButtonControl.RED)),
         }
         self._encoder_decoder: QuadratureDecoder | None = None
         self._encoder_agg = EncoderAggregator(window_s=0.05)
@@ -52,24 +57,14 @@ class RpiInputBackend(InputBackend):
         ):
             GPIO.setup(pin, GPIO.IN, pull_up_down=GPIO.PUD_UP)
 
+        # On the RPi hardware, encoder_right leads encoder_left on CW rotation.
         self._encoder_decoder = QuadratureDecoder(
-            initial_a=GPIO.input(self._pins.encoder_left),
-            initial_b=GPIO.input(self._pins.encoder_right),
+            initial_a=GPIO.input(self._pins.encoder_right),
+            initial_b=GPIO.input(self._pins.encoder_left),
         )
 
-        GPIO.add_event_detect(
-            self._pins.button_green,
-            GPIO.BOTH,
-            callback=self._on_button_edge,
-            bouncetime=20,
-        )
-        GPIO.add_event_detect(
-            self._pins.button_red,
-            GPIO.BOTH,
-            callback=self._on_button_edge,
-            bouncetime=20,
-        )
-        # Encoder omits bouncetime so rapid Gray-code edges are never dropped.
+        # Encoder uses edge interrupts without bouncetime so rapid Gray-code edges are never dropped.
+        # Buttons are polled and debounced in _timer_loop to avoid RPi.GPIO edge/bouncetime desync.
         GPIO.add_event_detect(
             self._pins.encoder_left,
             GPIO.BOTH,
@@ -98,8 +93,6 @@ class RpiInputBackend(InputBackend):
     def stop(self) -> None:
         self._stop_event.set()
         for pin in (
-            self._pins.button_green,
-            self._pins.button_red,
             self._pins.encoder_left,
             self._pins.encoder_right,
         ):
@@ -110,18 +103,10 @@ class RpiInputBackend(InputBackend):
         if self._rfid_thread is not None:
             self._rfid_thread.join(timeout=2.0)
 
-    def _on_button_edge(self, pin: int) -> None:
-        now = time.monotonic()
-        pressed = GPIO.input(pin) == GPIO.LOW
-        with self._lock:
-            events = self._buttons[pin].on_edge(pressed, now)
-        for ev in events:
-            self._emit(ev)
-
     def _on_encoder_edge(self, _pin: int) -> None:
         now = time.monotonic()
-        a = GPIO.input(self._pins.encoder_left)
-        b = GPIO.input(self._pins.encoder_right)
+        a = GPIO.input(self._pins.encoder_right)
+        b = GPIO.input(self._pins.encoder_left)
         with self._lock:
             assert self._encoder_decoder is not None
             detent = self._encoder_decoder.update(a, b)
@@ -133,7 +118,10 @@ class RpiInputBackend(InputBackend):
             now = time.monotonic()
             emitted: list[InputEvent] = []
             with self._lock:
-                for sm in self._buttons.values():
+                for pin, (debouncer, sm) in self._buttons.items():
+                    raw_pressed = GPIO.input(pin) == GPIO.LOW
+                    if (stable := debouncer.sample(raw_pressed, now)) is not None:
+                        emitted.extend(sm.on_edge(stable, now))
                     emitted.extend(sm.tick(now))
                 if (enc_ev := self._encoder_agg.poll(now)) is not None:
                     emitted.append(enc_ev)

@@ -22,6 +22,27 @@ _QUAD_TABLE: tuple[int, ...] = (
 )
 
 
+class ButtonDebouncer:
+    """Filters mechanical contact bounce by requiring a stable level for debounce_s."""
+
+    def __init__(self, debounce_s: float = 0.03, initial_pressed: bool = False) -> None:
+        self._debounce_s = debounce_s
+        self._stable = initial_pressed
+        self._raw = initial_pressed
+        self._changed_at = 0.0
+
+    def sample(self, raw_pressed: bool, now: float) -> bool | None:
+        """Return the new stable state on a debounced transition, or None if unchanged."""
+        if raw_pressed != self._raw:
+            self._raw = raw_pressed
+            self._changed_at = now
+            return None
+        if raw_pressed != self._stable and (now - self._changed_at) >= self._debounce_s:
+            self._stable = raw_pressed
+            return self._stable
+        return None
+
+
 class ButtonStateMachine:
     """Detects short, double, and long press gestures from press/release edges."""
 
