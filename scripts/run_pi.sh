@@ -12,16 +12,19 @@ export PATH="${HOME}/.local/bin:${HOME}/.cargo/bin:${PATH}"
 
 cd "${REPO_DIR}"
 
-ensure_apt_pkg() {
-    local bin_name="$1"
-    local pkg_name="$2"
-    if command -v "${bin_name}" >/dev/null 2>&1; then
-        return 0
-    fi
-    if command -v apt-get >/dev/null 2>&1; then
-        echo "[Gizmo] Installing missing system package '${pkg_name}'..."
+ensure_apt_pkgs() {
+    command -v apt-get >/dev/null 2>&1 || return 0
+    local missing=()
+    local pkg
+    for pkg in "$@"; do
+        if ! dpkg -s "${pkg}" >/dev/null 2>&1; then
+            missing+=("${pkg}")
+        fi
+    done
+    if [ "${#missing[@]}" -gt 0 ]; then
+        echo "[Gizmo] Installing missing system packages: ${missing[*]}..."
         sudo apt-get update -qq
-        sudo apt-get install -y "${pkg_name}"
+        sudo apt-get install -y "${missing[@]}"
     fi
 }
 
@@ -29,7 +32,7 @@ ensure_uv() {
     if command -v uv >/dev/null 2>&1; then
         return 0
     fi
-    ensure_apt_pkg curl curl
+    ensure_apt_pkgs curl
     echo "[Gizmo] Installing uv to provision Python ${PYTHON_VERSION}..."
     curl -LsSf https://astral.sh/uv/install.sh | sh
     export PATH="${HOME}/.local/bin:${HOME}/.cargo/bin:${PATH}"
@@ -67,7 +70,7 @@ fi
 
 if ! venv_has_deps; then
     ensure_uv
-    ensure_apt_pkg gcc build-essential
+    ensure_apt_pkgs build-essential libjpeg-dev zlib1g-dev libfreetype6-dev
     echo "[Gizmo] Installing Raspberry Pi dependencies into .venv..."
     uv pip install --python "${VENV_DIR}/bin/python" -e "${REPO_DIR}[pi]"
 fi
@@ -99,7 +102,7 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 if [ "${USE_LOCAL_BROKER}" -eq 1 ]; then
-    ensure_apt_pkg mosquitto mosquitto
+    ensure_apt_pkgs mosquitto
     if systemctl is-active --quiet mosquitto.service 2>/dev/null; then
         SYS_MOSQ_WAS_ACTIVE=1
         echo "[Gizmo] Stopping system mosquitto.service..."
