@@ -13,9 +13,9 @@ from pc_daemon.config import DaemonConfig, parse_args, save_broker_config
 from pc_daemon.dispatcher import ActionDispatcher
 from pc_daemon.engine import (
     ActiveWindowEvent,
+    CallbackEvent,
     DaemonEngine,
     MqttConnectionEvent,
-    MqttMessageEvent,
     RuntimeStatus,
 )
 from pc_daemon.plugins import AudioPlugin, KeyboardPlugin, PluginRegistry
@@ -63,7 +63,6 @@ class DaemonApplication:
             registry=self._plugins,
             on_feedback=self._publish_feedback,
         )
-        self._router = MqttRouter()
         self._mqtt: MqttClient[PcOwner] = MqttClient(
             config=MqttBrokerConfig(
                 host=cfg.broker_host,
@@ -71,7 +70,6 @@ class DaemonApplication:
                 client_id=f"gizmo-pc-daemon-{os.getpid()}",
                 status_topic=PcTopics.STATUS,
             ),
-            router=self._router,
             on_message=self._on_mqtt_message,
             on_connection_change=self._on_mqtt_connection,
         )
@@ -85,10 +83,10 @@ class DaemonApplication:
             reload_snapshot=self._database.reload_snapshot,
             dispatcher=self._dispatcher,
             publisher=self._mqtt,
-            mqtt_router=self._router,
             on_status_change=self._on_status_change,
             on_rfid_scan=self._on_rfid_scan,
         )
+        self._router = MqttRouter(self._engine.routes())
         self._api_deps = ApiDeps(
             database=self._database,
             engine=self._engine,
@@ -102,7 +100,7 @@ class DaemonApplication:
     def run(self) -> None:
         self._engine.start()
         self._api_server.start()
-        self._mqtt.start()
+        self._mqtt.start(self._router.topics)
         self._watcher.start()
         logging.getLogger(__name__).info("Dashboard & OpenAPI at %s", self._cfg.dashboard_url)
 
@@ -131,7 +129,7 @@ class DaemonApplication:
         self._mqtt.publish(PcTopics.FEEDBACK, feedback)
 
     def _on_mqtt_message(self, topic: str, payload: str) -> None:
-        self._engine.post(MqttMessageEvent(topic, payload))
+        self._engine.post(CallbackEvent(lambda: self._router.dispatch(topic, payload)))
 
     def _on_mqtt_connection(self, connected: bool) -> None:
         self._engine.post(MqttConnectionEvent(connected))

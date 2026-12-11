@@ -1,4 +1,6 @@
-from shared.mqtt_client import MqttRouter
+import pytest
+
+from shared.mqtt_client import MqttRoute, MqttRouter
 from shared.mqtt_topics import PcTopics, PiTopics
 from shared.protocol import (
     AppMode,
@@ -59,11 +61,14 @@ def test_status_payload_roundtrip() -> None:
 
 
 def test_mqtt_router_dispatches_topics_from_multiple_producers() -> None:
-    router = MqttRouter()
     rfids: list[RfidPayload] = []
     feedbacks: list[FeedbackPayload] = []
-    router.register(PiTopics.RFID, rfids.append)
-    router.register(PcTopics.FEEDBACK, feedbacks.append)
+    router = MqttRouter(
+        (
+            MqttRoute(PiTopics.RFID, rfids.append),
+            MqttRoute(PcTopics.FEEDBACK, feedbacks.append),
+        )
+    )
 
     assert router.topics == (PiTopics.RFID, PcTopics.FEEDBACK)
     assert router.dispatch(PiTopics.RFID.name, RfidPayload(uid="AA-BB").model_dump_json()) is True
@@ -74,3 +79,14 @@ def test_mqtt_router_dispatches_topics_from_multiple_producers() -> None:
     assert rfids == [RfidPayload(uid="AA-BB")]
     assert feedbacks == [FeedbackPayload(text="OK")]
     assert router.dispatch("gizmo/unknown", "{}") is False
+    assert router.dispatch(PiTopics.RFID.name, "not-json") is False
+
+
+def test_mqtt_router_rejects_duplicate_topics() -> None:
+    with pytest.raises(ValueError, match="Duplicate MQTT route"):
+        MqttRouter(
+            (
+                MqttRoute(PiTopics.RFID, lambda _: None),
+                MqttRoute(PiTopics.RFID, lambda _: None),
+            )
+        )

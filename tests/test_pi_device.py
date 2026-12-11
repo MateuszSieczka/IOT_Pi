@@ -4,7 +4,7 @@ from PIL import Image
 from pydantic import BaseModel
 
 from pi_device.apps import create_default_registry
-from pi_device.device import GizmoDevice, HardwareInputEvent, MqttInboundEvent, MqttLinkEvent
+from pi_device.device import CallbackEvent, GizmoDevice, HardwareInputEvent, MqttLinkEvent
 from pi_device.hardware import DisplayBackend, InputBackend, NullLedBackend
 from pi_device.hardware.base import InputCallback
 from pi_device.input_events import ButtonEvent, EncoderEvent, RfidEvent
@@ -54,31 +54,34 @@ class FakePublisher(MqttPublisher[PiOwner]):
 def test_pi_device_app_control_switcher_and_rendering() -> None:
     display = FakeDisplay()
     pub = FakePublisher()
-    router = MqttRouter()
     device = GizmoDevice(
         registry=create_default_registry(),
         display=display,
         inputs=FakeInputs(),
         leds=NullLedBackend(),
         publisher=pub,
-        mqtt_router=router,
         min_frame_interval_s=0.0,
     )
+    router = MqttRouter(device.routes())
+
+    def deliver(topic: str, payload: str, now: float) -> None:
+        device.handle_event(
+            CallbackEvent(lambda: router.dispatch(topic, payload)),
+            now=now,
+        )
 
     assert set(router.topics) == {PcTopics.APP_STATE, PcTopics.FEEDBACK, PcTopics.STATUS}
     device.handle_event(MqttLinkEvent(connected=True), now=1.0)
-    device.handle_event(
-        MqttInboundEvent(
-            PcTopics.APP_STATE.name,
-            AppStatePayload(
-                profile="Default",
-                app_name="Chrome",
-                process_name="chrome.exe",
-                green_hint="NewTab",
-                red_hint="Close",
-                encoder_hint="Tabs",
-            ).model_dump_json(),
-        ),
+    deliver(
+        PcTopics.APP_STATE.name,
+        AppStatePayload(
+            profile="Default",
+            app_name="Chrome",
+            process_name="chrome.exe",
+            green_hint="NewTab",
+            red_hint="Close",
+            encoder_hint="Tabs",
+        ).model_dump_json(),
         now=1.1,
     )
     device.tick(now=1.2)
@@ -102,11 +105,9 @@ def test_pi_device_app_control_switcher_and_rendering() -> None:
     assert (PiTopics.APP_ENCODER, EncoderInputPayload(delta=-2)) in pub.messages
 
     # Feedback toast displays and expires cleanly
-    device.handle_event(
-        MqttInboundEvent(
-            PcTopics.FEEDBACK.name,
-            FeedbackPayload(text="Vol 50%", duration_ms=500).model_dump_json(),
-        ),
+    deliver(
+        PcTopics.FEEDBACK.name,
+        FeedbackPayload(text="Vol 50%", duration_ms=500).model_dump_json(),
         now=2.0,
     )
     device.tick(now=2.1)

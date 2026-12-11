@@ -12,7 +12,7 @@ from pc_daemon.dispatcher import ActionDispatcher
 from pc_daemon.engine import DaemonEngine
 from pc_daemon.plugins import PluginRegistry
 from pc_daemon.storage import Database
-from shared.mqtt_client import MqttPublisher, MqttRouter
+from shared.mqtt_client import MqttPublisher
 from shared.mqtt_topics import PayloadT, PcOwner, TopicSpec
 
 
@@ -25,13 +25,11 @@ def test_api_crud_openapi_and_websocket(tmp_path: Path) -> None:
     db = Database(f"sqlite:///{(tmp_path / 'api.db').as_posix()}")
     snapshot = db.initialize()
     dispatcher = ActionDispatcher(registry=PluginRegistry())
-    router = MqttRouter()
     engine = DaemonEngine(
         snapshot=snapshot,
         reload_snapshot=db.reload_snapshot,
         dispatcher=dispatcher,
         publisher=NullPublisher(),
-        mqtt_router=router,
     )
     ws_hub = WsHub()
     broker_host = "127.0.0.1"
