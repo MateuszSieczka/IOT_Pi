@@ -14,6 +14,8 @@ dependencies = [
 
 [project.optional-dependencies]
 pc = [
+    # SPOTIFY: biblioteka do autoryzacji i obsługi Spotify Web API na PC.
+    "spotipy>=2.25.1",
     "SQLAlchemy>=2.0.30",
     "alembic>=1.13.0",
     "fastapi>=0.115.0",
