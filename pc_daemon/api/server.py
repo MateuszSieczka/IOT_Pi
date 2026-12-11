@@ -11,8 +11,10 @@ from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from pc_daemon.api.routes import ApiDeps, create_router
+from pc_daemon.paths import web_ui_dist_dir
+from pc_daemon.version import get_app_version
 
-DEFAULT_STATIC_DIR = Path(__file__).resolve().parent.parent.parent / "web_ui" / "dist"
+DEFAULT_STATIC_DIR = web_ui_dist_dir()
 
 
 def create_app(deps: ApiDeps, static_dir: Path | None = DEFAULT_STATIC_DIR) -> FastAPI:
@@ -23,7 +25,7 @@ def create_app(deps: ApiDeps, static_dir: Path | None = DEFAULT_STATIC_DIR) -> F
         deps.ws_hub.bind_loop(asyncio.get_running_loop())
         yield
 
-    app = FastAPI(title="Gizmo PC Daemon API", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="Gizmo PC Daemon API", version=get_app_version(), lifespan=lifespan)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],

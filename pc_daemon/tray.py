@@ -46,6 +46,10 @@ class TrayController:
     def run(self) -> None:
         self._icon.run()
 
+    def run_detached(self) -> None:
+        """Start the tray icon on its own thread so another GUI loop can own the main thread."""
+        self._icon.run_detached()
+
     def stop(self) -> None:
         self._icon.stop()
 

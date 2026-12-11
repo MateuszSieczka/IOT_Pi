@@ -1,10 +1,13 @@
 import argparse
 import json
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from pc_daemon.paths import default_config_path, default_db_path, default_log_path
+from pc_daemon.version import APP_NAME, get_app_version
 
 
 class _BrokerSection(BaseModel):
@@ -24,9 +27,12 @@ class DaemonConfig:
     broker_port: int = 1883
     api_host: str = "127.0.0.1"
     api_port: int = 8765
-    db_path: Path = Path("gizmo.db")
-    config_path: Path = Path("gizmo.toml")
+    db_path: Path = field(default_factory=default_db_path)
+    config_path: Path = field(default_factory=default_config_path)
+    log_path: Path = field(default_factory=default_log_path)
     headless: bool = False
+    browser: bool = False
+    start_minimized: bool = False
     log_level: str = "INFO"
 
     @property
@@ -57,6 +63,7 @@ def save_broker_config(path: Path, host: str, port: int) -> None:
     clean_host = host.strip()
     if not clean_host:
         raise ValueError("Broker host cannot be empty")
+    path.parent.mkdir(parents=True, exist_ok=True)
     content = f"[broker]\nhost = {json.dumps(clean_host)}\nport = {port}\n"
     path.write_text(content, encoding="utf-8")
 
@@ -64,14 +71,47 @@ def save_broker_config(path: Path, host: str, port: int) -> None:
 def parse_args(argv: list[str] | None = None) -> DaemonConfig:
     """Parse CLI flags, overriding saved gizmo.toml broker settings when provided."""
     parser = argparse.ArgumentParser(description="Gizmo PC daemon")
-    parser.add_argument("--config", type=Path, default=Path("gizmo.toml"), help="Config TOML path")
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"{APP_NAME} {get_app_version()}",
+    )
+    parser.add_argument(
+        "--config",
+        type=Path,
+        default=default_config_path(),
+        help="Config TOML path",
+    )
     parser.add_argument(
         "--broker", default=None, help="MQTT broker IP/host (overrides config file)"
     )
     parser.add_argument("--port", type=int, default=None, help="MQTT broker port")
     parser.add_argument("--api-port", type=int, default=8765, help="Local Web UI / OpenAPI port")
-    parser.add_argument("--db", type=Path, default=Path("gizmo.db"), help="SQLite database path")
-    parser.add_argument("--headless", action="store_true", help="Run without system tray icon")
+    parser.add_argument(
+        "--db",
+        type=Path,
+        default=default_db_path(),
+        help="SQLite database path",
+    )
+    parser.add_argument(
+        "--log-file",
+        type=Path,
+        default=default_log_path(),
+        help="Log file path",
+    )
+    parser.add_argument(
+        "--headless", action="store_true", help="Run without desktop window or system tray icon"
+    )
+    parser.add_argument(
+        "--browser",
+        action="store_true",
+        help="Open dashboard in default web browser instead of native desktop window",
+    )
+    parser.add_argument(
+        "--start-minimized",
+        action="store_true",
+        help="Start hidden in the system tray (for Windows startup)",
+    )
     parser.add_argument("--log-level", default="INFO", help="Logging level")
     args = parser.parse_args(argv)
 
@@ -85,6 +125,9 @@ def parse_args(argv: list[str] | None = None) -> DaemonConfig:
         api_port=args.api_port,
         db_path=args.db,
         config_path=args.config,
+        log_path=args.log_file,
         headless=args.headless,
+        browser=args.browser,
+        start_minimized=args.start_minimized,
         log_level=args.log_level.upper(),
     )

@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python lint & tests
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          uv venv --python 3.11
+          uv pip install --python .venv\Scripts\python.exe -e ".[pc,pi,dev]"
+
+      - name: Lint (ruff)
+        run: .venv\Scripts\ruff check pc_daemon pi_device shared tests packaging
+
+      - name: Run tests (pytest)
+        run: .venv\Scripts\pytest
+
+  web-ui:
+    name: Web UI typecheck & build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web_ui
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web_ui/package-lock.json
+
+      - name: Install & build
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build
+
+  rpi-launcher:
+    name: RPi launcher script check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check bash syntax and executable bit
+        run: |
+          test -x scripts/run_pi.sh
+          bash -n scripts/run_pi.sh

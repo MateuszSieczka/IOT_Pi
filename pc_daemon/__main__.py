@@ -1,10 +1,17 @@
+from __future__ import annotations
+
+import json
 import logging
 import os
 import signal
 import socket
 import sys
 import threading
+import time
+import urllib.error
+import urllib.request
 import webbrowser
+from pathlib import Path
 
 from pc_daemon.api import ApiServer, WsHub, create_app
 from pc_daemon.api.routes import ApiDeps, build_status_dto
@@ -19,21 +26,29 @@ from pc_daemon.engine import (
     RuntimeStatus,
 )
 from pc_daemon.plugins import AudioPlugin, KeyboardPlugin, PluginRegistry
+
 # SPOTIFY: moduł odpowiedzialny za kontakt ze Spotify Web API.
 from pc_daemon.spotify_player import SpotifyPlayer
 from pc_daemon.storage import Database
 from pc_daemon.tray import TrayController
+from pc_daemon.version import APP_NAME, get_app_version
+from pc_daemon.window import DesktopWindow, is_pywebview_available
 from pc_daemon.window_watcher import WindowWatcher
+
 # SPOTIFY: MqttRoute pozwala podłączyć nowy temat do istniejącego routera.
 from shared.mqtt_client import MqttBrokerConfig, MqttClient, MqttRoute, MqttRouter
 from shared.mqtt_topics import PcOwner, PcTopics
 from shared.protocol import FeedbackPayload
+
 # SPOTIFY: temat z pomiarem temperatury i UID karty.
 from shared.spotify_sensor import SENSORS
 
+logger = logging.getLogger(__name__)
 
-def _configure_logging(level_name: str) -> None:
-    handlers: list[logging.Handler] = [logging.FileHandler("gizmo_pc.log", encoding="utf-8")]
+
+def _configure_logging(level_name: str, log_path: Path) -> None:
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    handlers: list[logging.Handler] = [logging.FileHandler(log_path, encoding="utf-8")]
     if sys.stderr is not None:
         handlers.append(logging.StreamHandler(sys.stderr))
     logging.basicConfig(
@@ -43,11 +58,38 @@ def _configure_logging(level_name: str) -> None:
     )
 
 
-def _is_daemon_running(host: str, port: int) -> bool:
-    """Probe the local API port to enforce a single running daemon instance."""
+def _is_port_open(host: str, port: int, timeout_s: float = 0.25) -> bool:
+    """Probe a local TCP port to check whether the daemon API is listening."""
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        sock.settimeout(0.25)
+        sock.settimeout(timeout_s)
         return sock.connect_ex((host, port)) == 0
+
+
+def _wait_for_port(host: str, port: int, timeout_s: float = 5.0) -> bool:
+    """Wait briefly until the local API server accepts connections."""
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        if _is_port_open(host, port, timeout_s=0.1):
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def _activate_running_instance(dashboard_url: str) -> None:
+    """Bring the existing desktop window to front, falling back to the system browser."""
+    req = urllib.request.Request(
+        f"{dashboard_url}/api/window/show",
+        data=b"",
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=1.5) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+            if isinstance(payload, dict) and payload.get("shown") is True:
+                return
+    except (OSError, ValueError, urllib.error.URLError):
+        pass
+    webbrowser.open(dashboard_url)
 
 
 class DaemonApplication:
@@ -56,6 +98,7 @@ class DaemonApplication:
     def __init__(self, cfg: DaemonConfig) -> None:
         self._cfg = cfg
         self._shutdown = threading.Event()
+        cfg.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._database = Database(cfg.database_url)
         snapshot = self._database.initialize()
 
@@ -78,11 +121,26 @@ class DaemonApplication:
             on_message=self._on_mqtt_message,
             on_connection_change=self._on_mqtt_connection,
         )
-        self._tray = (
+
+        use_desktop_window = not cfg.headless and not cfg.browser and is_pywebview_available()
+        self._window: DesktopWindow | None = (
+            DesktopWindow(
+                url=cfg.dashboard_url,
+                title=f"{APP_NAME} {get_app_version()}",
+                start_hidden=cfg.start_minimized,
+            )
+            if use_desktop_window
+            else None
+        )
+        self._tray: TrayController | None = (
             None
             if cfg.headless
-            else TrayController(on_open_ui=self._open_dashboard, on_quit=self._shutdown.set)
+            else TrayController(
+                on_open_ui=self._open_dashboard,
+                on_quit=self._request_shutdown,
+            )
         )
+
         self._engine = DaemonEngine(
             snapshot=snapshot,
             reload_snapshot=self._database.reload_snapshot,
@@ -95,10 +153,12 @@ class DaemonApplication:
         self._spotify = SpotifyPlayer(on_feedback=self._publish_feedback)
 
         # SPOTIFY: rozszerzenie istniejącego routera MQTT o pomiary temperatury.
-        self._router = MqttRouter((
-            *self._engine.routes(),
-            MqttRoute(SENSORS, self._spotify.on_sample),
-        ))
+        self._router = MqttRouter(
+            (
+                *self._engine.routes(),
+                MqttRoute(SENSORS, self._spotify.on_sample),
+            )
+        )
         # SPOTIFY: koniec integracji z routerem.
         self._api_deps = ApiDeps(
             database=self._database,
@@ -106,6 +166,7 @@ class DaemonApplication:
             ws_hub=self._ws_hub,
             get_broker=lambda: (self._mqtt.host, self._mqtt.port),
             set_broker=self._set_broker,
+            on_show_window=self._open_dashboard if not cfg.headless else None,
         )
         self._api_server = ApiServer(create_app(self._api_deps), cfg.api_host, cfg.api_port)
         self._watcher = WindowWatcher(on_change=lambda p: self._engine.post(ActiveWindowEvent(p)))
@@ -115,17 +176,25 @@ class DaemonApplication:
         self._api_server.start()
         self._mqtt.start(self._router.topics)
         self._watcher.start()
-        logging.getLogger(__name__).info("Dashboard & OpenAPI at %s", self._cfg.dashboard_url)
+        logger.info("%s %s started — dashboard at %s", APP_NAME, get_app_version(), self._cfg.dashboard_url)
+
+        signal.signal(signal.SIGINT, lambda *_: self._request_shutdown())
+        signal.signal(signal.SIGTERM, lambda *_: self._request_shutdown())
 
         try:
-            if self._tray is not None:
+            if self._window is not None:
+                _wait_for_port(self._cfg.api_host, self._cfg.api_port)
+                if self._tray is not None:
+                    self._tray.run_detached()
+                self._window.run()
+            elif self._tray is not None:
                 self._tray.run()
             else:
-                signal.signal(signal.SIGINT, lambda *_: self._shutdown.set())
-                signal.signal(signal.SIGTERM, lambda *_: self._shutdown.set())
                 while not self._shutdown.wait(timeout=0.5):
                     pass
         finally:
+            if self._tray is not None:
+                self._tray.stop()
             # Stop producers first, then drain engine/workers before closing SQLite.
             self._watcher.stop()
             self._api_server.stop()
@@ -135,8 +204,18 @@ class DaemonApplication:
             self._plugins.close_all()
             self._database.close()
 
+    def _request_shutdown(self) -> None:
+        self._shutdown.set()
+        if self._window is not None:
+            self._window.close()
+        elif self._tray is not None:
+            self._tray.stop()
+
     def _open_dashboard(self) -> None:
-        webbrowser.open(self._cfg.dashboard_url)
+        if self._window is not None:
+            self._window.show()
+        else:
+            webbrowser.open(self._cfg.dashboard_url)
 
     def _publish_feedback(self, feedback: FeedbackPayload) -> None:
         self._mqtt.publish(PcTopics.FEEDBACK, feedback)
@@ -162,11 +241,11 @@ class DaemonApplication:
 
 def main() -> None:
     cfg = parse_args()
-    if _is_daemon_running(cfg.api_host, cfg.api_port):
-        if not cfg.headless:
-            webbrowser.open(cfg.dashboard_url)
+    if _is_port_open(cfg.api_host, cfg.api_port):
+        if not cfg.headless and not cfg.start_minimized:
+            _activate_running_instance(cfg.dashboard_url)
         return
-    _configure_logging(cfg.log_level)
+    _configure_logging(cfg.log_level, cfg.log_path)
     DaemonApplication(cfg).run()
 
 

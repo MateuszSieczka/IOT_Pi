@@ -33,6 +33,7 @@ class ApiDeps:
     ws_hub: WsHub
     get_broker: Callable[[], tuple[str, int]]
     set_broker: Callable[[str, int], None]
+    on_show_window: Callable[[], None] | None = None
 
 
 def _commit_or_conflict(session: Session, detail: str) -> None:
@@ -72,6 +73,13 @@ def _register_status_routes(router: APIRouter, deps: ApiDeps) -> None:
         deps.set_broker(body.host, body.port)
         deps.ws_hub.publish_threadsafe(StatusWsMessage(data=build_status_dto(deps)))
         return BrokerSettingsDTO(host=body.host, port=body.port)
+
+    @router.post("/window/show", include_in_schema=False)
+    def show_window() -> dict[str, bool]:
+        if deps.on_show_window is None:
+            return {"shown": False}
+        deps.on_show_window()
+        return {"shown": True}
 
     @router.websocket("/ws")
     async def websocket_endpoint(ws: WebSocket) -> None:

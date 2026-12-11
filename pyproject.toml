@@ -32,6 +32,7 @@ pc = [
     "winrt-Windows.Media.Control>=3.0; sys_platform == 'win32'",
     "winrt-Windows.Foundation>=3.0; sys_platform == 'win32'",
     "winrt-Windows.Foundation.Collections>=3.0; sys_platform == 'win32'",
+    "pywebview>=5.3; sys_platform == 'win32'",
 ]
 pi = [
     "Pillow>=10.4.0",
@@ -41,6 +42,9 @@ pi = [
     "RPi.GPIO>=0.7.1; sys_platform == 'linux'",
     "spidev>=3.6; sys_platform == 'linux'",
     "mfrc522>=0.0.7; sys_platform == 'linux'",
+]
+build = [
+    "pyinstaller>=6.10.0",
 ]
 dev = [
     "pytest>=8.2.0",

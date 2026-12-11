@@ -1,0 +1,78 @@
+name: Release Windows App
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows:
+    name: Build & Publish Windows Release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve release version
+        id: version
+        shell: pwsh
+        run: |
+          $isTag = "${{ github.ref }}".StartsWith("refs/tags/v")
+          if ($isTag) {
+            $ver = "${{ github.ref_name }}".TrimStart("v")
+            "tag_version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            "is_tag=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          } else {
+            "tag_version=" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            "is_tag=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          }
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.11"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web_ui/package-lock.json
+
+      - name: Install Python dependencies
+        run: |
+          uv venv --python 3.11
+          uv pip install --python .venv\Scripts\python.exe -e ".[pc,dev,build]"
+
+      - name: Verify lint & tests before packaging
+        run: |
+          .venv\Scripts\ruff check pc_daemon pi_device shared tests packaging
+          .venv\Scripts\pytest
+
+      - name: Build Windows app, portable ZIP & Inno Setup installer
+        shell: pwsh
+        run: |
+          $argsList = @("packaging/build_windows.py", "--require-installer")
+          if ("${{ steps.version.outputs.tag_version }}" -ne "") {
+            $argsList += @("--expected-version", "${{ steps.version.outputs.tag_version }}")
+          }
+          & .venv\Scripts\python.exe @argsList
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: gizmo-windows-release
+          path: dist/release/*
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: steps.version.outputs.is_tag == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/release/Gizmo-Setup-*-win64.exe
+            dist/release/Gizmo-*-win64-portable.zip
+            dist/release/SHA256SUMS.txt

@@ -1,5 +1,3 @@
-from pathlib import Path
-
 from alembic import command
 from alembic.config import Config as AlembicConfig
 from sqlalchemy import create_engine, event
@@ -8,10 +6,11 @@ from sqlalchemy.engine.interfaces import DBAPIConnection
 from sqlalchemy.orm import Session, sessionmaker
 
 from pc_daemon.models import ConfigSnapshot
+from pc_daemon.paths import alembic_ini_path, migrations_dir
 from pc_daemon.storage.repository import load_snapshot
 from pc_daemon.storage.seed import seed_if_empty
 
-ALEMBIC_INI_PATH = Path(__file__).resolve().parent.parent / "alembic.ini"
+ALEMBIC_INI_PATH = alembic_ini_path()
 
 
 def _enable_sqlite_foreign_keys(
@@ -41,7 +40,8 @@ class Database:
 
     def migrate(self) -> None:
         """Apply all Alembic migrations up to head."""
-        alembic_cfg = AlembicConfig(str(ALEMBIC_INI_PATH))
+        alembic_cfg = AlembicConfig(str(alembic_ini_path()))
+        alembic_cfg.set_main_option("script_location", str(migrations_dir()))
         alembic_cfg.set_main_option("sqlalchemy.url", self._database_url)
         command.upgrade(alembic_cfg, "head")
 

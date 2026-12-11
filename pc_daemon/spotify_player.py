@@ -5,12 +5,11 @@ import time
 from pathlib import Path
 
 import spotipy
-from spotipy.oauth2 import SpotifyPKCE
 from spotipy.cache_handler import CacheFileHandler
+from spotipy.oauth2 import SpotifyPKCE
 
 from shared.protocol import FeedbackPayload
 from shared.spotify_sensor import CardTemperature
-
 
 logger = logging.getLogger(__name__)
 
