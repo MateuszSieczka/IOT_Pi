@@ -11,7 +11,7 @@ from pc_daemon.dispatcher import ActionDispatcher
 from pc_daemon.models import GLOBAL_APP_PROCESS, AppConfig, ConfigSnapshot, Profile, TriggerType
 from pc_daemon.plugins.base import ExecutionContext
 from shared.mqtt_client import MqttPublisher, MqttRouter
-from shared.mqtt_topics import PcToPi, PcToPiDir, PiToPc, PiToPcDir
+from shared.mqtt_topics import PcOwner, PcTopics, PiTopics
 from shared.protocol import (
     AppMode,
     AppStatePayload,
@@ -83,8 +83,8 @@ class DaemonEngine:
         snapshot: ConfigSnapshot,
         reload_snapshot: Callable[[], ConfigSnapshot],
         dispatcher: ActionDispatcher,
-        publisher: MqttPublisher[PcToPiDir],
-        mqtt_router: MqttRouter[PiToPcDir],
+        publisher: MqttPublisher[PcOwner],
+        mqtt_router: MqttRouter,
         on_status_change: StatusListener | None = None,
         on_rfid_scan: RfidListener | None = None,
     ) -> None:
@@ -110,11 +110,11 @@ class DaemonEngine:
         self._queue: queue.Queue[EngineEvent] = queue.Queue()
         self._thread: threading.Thread | None = None
 
-        self._mqtt_router.register(PiToPc.RFID, self._handle_rfid)
-        self._mqtt_router.register(PiToPc.APP_BUTTON, self._handle_button)
-        self._mqtt_router.register(PiToPc.APP_ENCODER, self._handle_encoder)
-        self._mqtt_router.register(PiToPc.MODE, self._handle_mode)
-        self._mqtt_router.register(PiToPc.STATUS, self._handle_pi_status)
+        self._mqtt_router.register(PiTopics.RFID, self._handle_rfid)
+        self._mqtt_router.register(PiTopics.APP_BUTTON, self._handle_button)
+        self._mqtt_router.register(PiTopics.APP_ENCODER, self._handle_encoder)
+        self._mqtt_router.register(PiTopics.MODE, self._handle_mode)
+        self._mqtt_router.register(PiTopics.STATUS, self._handle_pi_status)
 
     @property
     def active_profile(self) -> Profile:
@@ -284,10 +284,10 @@ class DaemonEngine:
             red_hint=red,
             encoder_hint=encoder,
         )
-        self._publisher.publish(PcToPi.APP_STATE, state)
+        self._publisher.publish(PcTopics.APP_STATE, state)
 
     def _publish_feedback(self, feedback: FeedbackPayload) -> None:
-        self._publisher.publish(PcToPi.FEEDBACK, feedback)
+        self._publisher.publish(PcTopics.FEEDBACK, feedback)
 
     def _build_status(self) -> RuntimeStatus:
         return RuntimeStatus(

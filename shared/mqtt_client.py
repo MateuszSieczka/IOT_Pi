@@ -2,46 +2,43 @@ import logging
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Generic, TypeAlias, TypeVar
+from typing import Any, Generic, TypeAlias
 
 import paho.mqtt.client as mqtt
 from paho.mqtt.enums import CallbackAPIVersion
 from paho.mqtt.properties import Properties
 from paho.mqtt.reasoncodes import ReasonCode
 
-from shared.mqtt_topics import PayloadT, TopicDirection, TopicSpec
+from shared.mqtt_topics import OwnerT, PayloadT, TopicSpec
 from shared.protocol import DeviceStatus, StatusPayload
 
 logger = logging.getLogger(__name__)
-
-PubDirT = TypeVar("PubDirT", bound=TopicDirection)
-SubDirT = TypeVar("SubDirT", bound=TopicDirection)
 
 MessageHandler: TypeAlias = Callable[[str, str], None]
 ConnectionHandler: TypeAlias = Callable[[bool], None]
 
 
-class MqttPublisher(ABC, Generic[PubDirT]):
-    """Direction- and payload-typed publish contract decoupled from paho-mqtt."""
+class MqttPublisher(ABC, Generic[OwnerT]):
+    """Owner- and payload-typed publish contract decoupled from paho-mqtt."""
 
     @abstractmethod
-    def publish(self, topic: TopicSpec[PubDirT, PayloadT], payload: PayloadT) -> None: ...
+    def publish(self, topic: TopicSpec[OwnerT, PayloadT], payload: PayloadT) -> None: ...
 
 
-class MqttRouter(Generic[SubDirT]):
-    """Direction- and payload-typed inbound MQTT message router."""
+class MqttRouter:
+    """Payload-typed inbound MQTT message router supporting subscriptions from any producer."""
 
     def __init__(self) -> None:
-        self._topics: dict[str, TopicSpec[SubDirT, Any]] = {}
+        self._topics: dict[str, TopicSpec[Any, Any]] = {}
         self._handlers: dict[str, Callable[[str], None]] = {}
 
     @property
-    def topics(self) -> tuple[TopicSpec[SubDirT, Any], ...]:
+    def topics(self) -> tuple[TopicSpec[Any, Any], ...]:
         return tuple(self._topics.values())
 
     def register(
         self,
-        topic: TopicSpec[SubDirT, PayloadT],
+        topic: TopicSpec[Any, PayloadT],
         handler: Callable[[PayloadT], None],
     ) -> None:
         def _invoke(raw: str) -> None:
@@ -59,21 +56,21 @@ class MqttRouter(Generic[SubDirT]):
 
 
 @dataclass(frozen=True, slots=True)
-class MqttBrokerConfig(Generic[PubDirT]):
+class MqttBrokerConfig(Generic[OwnerT]):
     host: str = "127.0.0.1"
     port: int = 1883
     keepalive: int = 30
     client_id: str = "gizmo-client"
-    status_topic: TopicSpec[PubDirT, StatusPayload] | None = None
+    status_topic: TopicSpec[OwnerT, StatusPayload] | None = None
 
 
-class MqttClient(MqttPublisher[PubDirT], Generic[PubDirT, SubDirT]):
+class MqttClient(MqttPublisher[OwnerT]):
     """Thin paho-mqtt 2.x wrapper with LWT, auto-resubscribe, and typed topics."""
 
     def __init__(
         self,
-        config: MqttBrokerConfig[PubDirT],
-        router: MqttRouter[SubDirT],
+        config: MqttBrokerConfig[OwnerT],
+        router: MqttRouter,
         on_message: MessageHandler,
         on_connection_change: ConnectionHandler | None = None,
     ) -> None:
@@ -146,7 +143,7 @@ class MqttClient(MqttPublisher[PubDirT], Generic[PubDirT, SubDirT]):
         self._client.disconnect()
         self._client.loop_stop()
 
-    def publish(self, topic: TopicSpec[PubDirT, PayloadT], payload: PayloadT) -> None:
+    def publish(self, topic: TopicSpec[OwnerT, PayloadT], payload: PayloadT) -> None:
         self._client.publish(
             topic.name,
             payload=payload.model_dump_json(),

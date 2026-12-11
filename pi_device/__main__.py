@@ -12,7 +12,7 @@ from pi_device.config import PiConfig, parse_args
 from pi_device.device import GizmoDevice, MqttInboundEvent, MqttLinkEvent
 from pi_device.hardware import DisplayBackend, InputBackend, NullLedBackend
 from shared.mqtt_client import MqttBrokerConfig, MqttClient, MqttRouter
-from shared.mqtt_topics import PcToPiDir, PiToPc, PiToPcDir
+from shared.mqtt_topics import PiOwner, PiTopics
 
 if TYPE_CHECKING:
     from pi_device.hardware.sim_backend import SimulatorHost
@@ -43,13 +43,13 @@ class PiApplication:
 
         self._display = display
         client_prefix = "gizmo-pi-sim" if cfg.sim else "gizmo-pi-device"
-        self._router: MqttRouter[PcToPiDir] = MqttRouter()
-        self._mqtt: MqttClient[PiToPcDir, PcToPiDir] = MqttClient(
+        self._router = MqttRouter()
+        self._mqtt: MqttClient[PiOwner] = MqttClient(
             config=MqttBrokerConfig(
                 host=cfg.broker_host,
                 port=cfg.broker_port,
                 client_id=f"{client_prefix}-{os.getpid()}",
-                status_topic=PiToPc.STATUS,
+                status_topic=PiTopics.STATUS,
             ),
             router=self._router,
             on_message=self._on_mqtt_message,

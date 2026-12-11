@@ -12,7 +12,7 @@ from pi_device.hardware.base import DisplayBackend, InputBackend, LedBackend
 from pi_device.input_events import ButtonEvent, InputEvent, RfidEvent
 from pi_device.ui import AppSwitcher, OledRenderer, SwitcherAction
 from shared.mqtt_client import MqttPublisher, MqttRouter
-from shared.mqtt_topics import PcToPi, PcToPiDir, PiToPc, PiToPcDir
+from shared.mqtt_topics import PcTopics, PiOwner, PiTopics
 from shared.protocol import (
     AppMode,
     AppStatePayload,
@@ -63,8 +63,8 @@ class GizmoDevice:
         display: DisplayBackend,
         inputs: InputBackend,
         leds: LedBackend,
-        publisher: MqttPublisher[PiToPcDir],
-        mqtt_router: MqttRouter[PcToPiDir],
+        publisher: MqttPublisher[PiOwner],
+        mqtt_router: MqttRouter,
         initial_mode: AppMode = AppMode.APP,
         min_frame_interval_s: float = 0.05,
     ) -> None:
@@ -91,9 +91,9 @@ class GizmoDevice:
             publish_encoder=self._publish_encoder,
             request_redraw=self.mark_dirty,
         )
-        self._mqtt_router.register(PcToPi.APP_STATE, self._handle_app_state)
-        self._mqtt_router.register(PcToPi.FEEDBACK, self._handle_feedback)
-        self._mqtt_router.register(PcToPi.STATUS, self._handle_pc_status)
+        self._mqtt_router.register(PcTopics.APP_STATE, self._handle_app_state)
+        self._mqtt_router.register(PcTopics.FEEDBACK, self._handle_feedback)
+        self._mqtt_router.register(PcTopics.STATUS, self._handle_pc_status)
 
     @property
     def active_app(self) -> GizmoApp:
@@ -179,7 +179,7 @@ class GizmoDevice:
 
     def _handle_input(self, event: InputEvent) -> None:
         if isinstance(event, RfidEvent):
-            self._publisher.publish(PiToPc.RFID, RfidPayload(uid=event.uid))
+            self._publisher.publish(PiTopics.RFID, RfidPayload(uid=event.uid))
             return
 
         # RED long-press is system-reserved to toggle the App Switcher.
@@ -234,10 +234,10 @@ class GizmoDevice:
         logger.info("Switched active app to %s", mode.value)
 
     def _publish_button(self, payload: ButtonInputPayload) -> None:
-        self._publisher.publish(PiToPc.APP_BUTTON, payload)
+        self._publisher.publish(PiTopics.APP_BUTTON, payload)
 
     def _publish_encoder(self, payload: EncoderInputPayload) -> None:
-        self._publisher.publish(PiToPc.APP_ENCODER, payload)
+        self._publisher.publish(PiTopics.APP_ENCODER, payload)
 
     def _publish_mode(self, mode: AppMode) -> None:
-        self._publisher.publish(PiToPc.MODE, ModePayload(mode=mode))
+        self._publisher.publish(PiTopics.MODE, ModePayload(mode=mode))

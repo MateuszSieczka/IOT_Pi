@@ -21,7 +21,7 @@ from pc_daemon.steps import (
 )
 from pc_daemon.storage import Database
 from shared.mqtt_client import MqttPublisher, MqttRouter
-from shared.mqtt_topics import PayloadT, PcToPi, PcToPiDir, PiToPc, PiToPcDir, TopicSpec
+from shared.mqtt_topics import PayloadT, PcOwner, PcTopics, PiTopics, TopicSpec
 from shared.protocol import (
     AppMode,
     AppStatePayload,
@@ -35,11 +35,11 @@ from shared.protocol import (
 )
 
 
-class FakePublisher(MqttPublisher[PcToPiDir]):
+class FakePublisher(MqttPublisher[PcOwner]):
     def __init__(self) -> None:
-        self.messages: list[tuple[TopicSpec[PcToPiDir, Any], BaseModel]] = []
+        self.messages: list[tuple[TopicSpec[PcOwner, Any], BaseModel]] = []
 
-    def publish(self, topic: TopicSpec[PcToPiDir, PayloadT], payload: PayloadT) -> None:
+    def publish(self, topic: TopicSpec[PcOwner, PayloadT], payload: PayloadT) -> None:
         self.messages.append((topic, payload))
 
 
@@ -64,10 +64,10 @@ def test_engine_window_rfid_and_input_routing(tmp_path: Path) -> None:
     registry.register(audio)
 
     pub = FakePublisher()
-    router: MqttRouter[PiToPcDir] = MqttRouter()
+    router = MqttRouter()
     dispatcher = ActionDispatcher(
         registry=registry,
-        on_feedback=lambda fb: pub.publish(PcToPi.FEEDBACK, fb),
+        on_feedback=lambda fb: pub.publish(PcTopics.FEEDBACK, fb),
     )
     engine = DaemonEngine(
         snapshot=snapshot,
@@ -78,12 +78,18 @@ def test_engine_window_rfid_and_input_routing(tmp_path: Path) -> None:
     )
 
     try:
-        assert set(router.topics) == set(PiToPc.all())
+        assert set(router.topics) == {
+            PiTopics.RFID,
+            PiTopics.APP_BUTTON,
+            PiTopics.APP_ENCODER,
+            PiTopics.MODE,
+            PiTopics.STATUS,
+        }
         engine.handle_event(MqttConnectionEvent(connected=True))
         engine.handle_event(ActiveWindowEvent(process_name="chrome.exe"))
 
         state_msgs = [
-            p for t, p in pub.messages if t == PcToPi.APP_STATE and isinstance(p, AppStatePayload)
+            p for t, p in pub.messages if t == PcTopics.APP_STATE and isinstance(p, AppStatePayload)
         ]
         latest_state = state_msgs[-1]
         assert latest_state.app_name == "Chrome"
@@ -93,7 +99,7 @@ def test_engine_window_rfid_and_input_routing(tmp_path: Path) -> None:
         # Input in APP mode triggers Chrome mapping
         engine.handle_event(
             MqttMessageEvent(
-                PiToPc.APP_BUTTON.name,
+                PiTopics.APP_BUTTON.name,
                 ButtonInputPayload(
                     button=ButtonControl.GREEN, gesture=ButtonGesture.SHORT
                 ).model_dump_json(),
@@ -101,7 +107,7 @@ def test_engine_window_rfid_and_input_routing(tmp_path: Path) -> None:
         )
         engine.handle_event(
             MqttMessageEvent(
-                PiToPc.APP_ENCODER.name,
+                PiTopics.APP_ENCODER.name,
                 EncoderInputPayload(delta=1).model_dump_json(),
             )
         )
@@ -114,11 +120,13 @@ def test_engine_window_rfid_and_input_routing(tmp_path: Path) -> None:
 
         # Non-APP mode ignores PC input
         engine.handle_event(
-            MqttMessageEvent(PiToPc.MODE.name, ModePayload(mode=AppMode.POMODORO).model_dump_json())
+            MqttMessageEvent(
+                PiTopics.MODE.name, ModePayload(mode=AppMode.POMODORO).model_dump_json()
+            )
         )
         engine.handle_event(
             MqttMessageEvent(
-                PiToPc.APP_BUTTON.name,
+                PiTopics.APP_BUTTON.name,
                 ButtonInputPayload(
                     button=ButtonControl.GREEN, gesture=ButtonGesture.SHORT
                 ).model_dump_json(),
@@ -129,7 +137,7 @@ def test_engine_window_rfid_and_input_routing(tmp_path: Path) -> None:
 
         # RFID switches to Work profile and runs profile:enter automation
         engine.handle_event(
-            MqttMessageEvent(PiToPc.RFID.name, RfidPayload(uid="SIM-WORK").model_dump_json())
+            MqttMessageEvent(PiTopics.RFID.name, RfidPayload(uid="SIM-WORK").model_dump_json())
         )
         dispatcher.wait_idle()
         assert engine.active_profile.name == "Work"
@@ -141,10 +149,10 @@ def test_engine_window_rfid_and_input_routing(tmp_path: Path) -> None:
 
         # Unknown RFID publishes error feedback
         engine.handle_event(
-            MqttMessageEvent(PiToPc.RFID.name, RfidPayload(uid="UNKNOWN").model_dump_json())
+            MqttMessageEvent(PiTopics.RFID.name, RfidPayload(uid="UNKNOWN").model_dump_json())
         )
         fb_msgs = [
-            p for t, p in pub.messages if t == PcToPi.FEEDBACK and isinstance(p, FeedbackPayload)
+            p for t, p in pub.messages if t == PcTopics.FEEDBACK and isinstance(p, FeedbackPayload)
         ]
         assert fb_msgs[-1].ok is False
 

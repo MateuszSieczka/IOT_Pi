@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Any, Final, Generic, TypeVar
+from typing import Final, Generic, TypeVar
 
 from pydantic import BaseModel
 
@@ -14,25 +14,25 @@ from shared.protocol import (
 )
 
 
-class TopicDirection:
-    """Base phantom marker for MQTT topic direction."""
+class TopicOwner:
+    """Base phantom marker identifying which producer owns (publishes) an MQTT topic."""
 
 
-class PiToPcDir(TopicDirection):
-    """Direction marker for topics published by Raspberry Pi to PC."""
+class PiOwner(TopicOwner):
+    """Owner marker for topics published by Raspberry Pi."""
 
 
-class PcToPiDir(TopicDirection):
-    """Direction marker for topics published by PC daemon to Raspberry Pi."""
+class PcOwner(TopicOwner):
+    """Owner marker for topics published by PC daemon."""
 
 
-DirT = TypeVar("DirT", bound=TopicDirection)
+OwnerT = TypeVar("OwnerT", bound=TopicOwner)
 PayloadT = TypeVar("PayloadT", bound=BaseModel)
 
 
 @dataclass(frozen=True, slots=True)
-class TopicSpec(Generic[DirT, PayloadT]):
-    """Direction- and payload-typed MQTT topic descriptor."""
+class TopicSpec(Generic[OwnerT, PayloadT]):
+    """Owner- and payload-typed MQTT topic descriptor."""
 
     name: str
     payload_type: type[PayloadT]
@@ -43,39 +43,33 @@ class TopicSpec(Generic[DirT, PayloadT]):
         return self.payload_type.model_validate_json(raw)
 
 
-class _TopicGroup(Generic[DirT]):
-    @classmethod
-    def all(cls) -> tuple[TopicSpec[DirT, Any], ...]:
-        return tuple(v for v in vars(cls).values() if isinstance(v, TopicSpec))
+class PiTopics:
+    """MQTT topics published by Raspberry Pi (any peer may subscribe to a subset)."""
 
-
-class PiToPc(_TopicGroup[PiToPcDir]):
-    """MQTT topics published by Raspberry Pi and subscribed by PC daemon."""
-
-    RFID: Final[TopicSpec[PiToPcDir, RfidPayload]] = TopicSpec("gizmo/in/rfid", RfidPayload)
-    APP_BUTTON: Final[TopicSpec[PiToPcDir, ButtonInputPayload]] = TopicSpec(
+    RFID: Final[TopicSpec[PiOwner, RfidPayload]] = TopicSpec("gizmo/in/rfid", RfidPayload)
+    APP_BUTTON: Final[TopicSpec[PiOwner, ButtonInputPayload]] = TopicSpec(
         "gizmo/in/app/button", ButtonInputPayload
     )
-    APP_ENCODER: Final[TopicSpec[PiToPcDir, EncoderInputPayload]] = TopicSpec(
+    APP_ENCODER: Final[TopicSpec[PiOwner, EncoderInputPayload]] = TopicSpec(
         "gizmo/in/app/encoder", EncoderInputPayload
     )
-    MODE: Final[TopicSpec[PiToPcDir, ModePayload]] = TopicSpec(
+    MODE: Final[TopicSpec[PiOwner, ModePayload]] = TopicSpec(
         "gizmo/in/mode", ModePayload, retain=True
     )
-    STATUS: Final[TopicSpec[PiToPcDir, StatusPayload]] = TopicSpec(
+    STATUS: Final[TopicSpec[PiOwner, StatusPayload]] = TopicSpec(
         "gizmo/status/pi", StatusPayload, qos=1, retain=True
     )
 
 
-class PcToPi(_TopicGroup[PcToPiDir]):
-    """MQTT topics published by PC daemon and subscribed by Raspberry Pi."""
+class PcTopics:
+    """MQTT topics published by PC daemon (any peer may subscribe to a subset)."""
 
-    APP_STATE: Final[TopicSpec[PcToPiDir, AppStatePayload]] = TopicSpec(
+    APP_STATE: Final[TopicSpec[PcOwner, AppStatePayload]] = TopicSpec(
         "gizmo/out/app/state", AppStatePayload, retain=True
     )
-    FEEDBACK: Final[TopicSpec[PcToPiDir, FeedbackPayload]] = TopicSpec(
+    FEEDBACK: Final[TopicSpec[PcOwner, FeedbackPayload]] = TopicSpec(
         "gizmo/out/feedback", FeedbackPayload
     )
-    STATUS: Final[TopicSpec[PcToPiDir, StatusPayload]] = TopicSpec(
+    STATUS: Final[TopicSpec[PcOwner, StatusPayload]] = TopicSpec(
         "gizmo/status/pc", StatusPayload, qos=1, retain=True
     )

@@ -23,7 +23,7 @@ from pc_daemon.storage import Database
 from pc_daemon.tray import TrayController
 from pc_daemon.window_watcher import WindowWatcher
 from shared.mqtt_client import MqttBrokerConfig, MqttClient, MqttRouter
-from shared.mqtt_topics import PcToPi, PcToPiDir, PiToPcDir
+from shared.mqtt_topics import PcOwner, PcTopics
 from shared.protocol import FeedbackPayload
 
 
@@ -63,13 +63,13 @@ class DaemonApplication:
             registry=self._plugins,
             on_feedback=self._publish_feedback,
         )
-        self._router: MqttRouter[PiToPcDir] = MqttRouter()
-        self._mqtt: MqttClient[PcToPiDir, PiToPcDir] = MqttClient(
+        self._router = MqttRouter()
+        self._mqtt: MqttClient[PcOwner] = MqttClient(
             config=MqttBrokerConfig(
                 host=cfg.broker_host,
                 port=cfg.broker_port,
                 client_id=f"gizmo-pc-daemon-{os.getpid()}",
-                status_topic=PcToPi.STATUS,
+                status_topic=PcTopics.STATUS,
             ),
             router=self._router,
             on_message=self._on_mqtt_message,
@@ -128,7 +128,7 @@ class DaemonApplication:
         webbrowser.open(self._cfg.dashboard_url)
 
     def _publish_feedback(self, feedback: FeedbackPayload) -> None:
-        self._mqtt.publish(PcToPi.FEEDBACK, feedback)
+        self._mqtt.publish(PcTopics.FEEDBACK, feedback)
 
     def _on_mqtt_message(self, topic: str, payload: str) -> None:
         self._engine.post(MqttMessageEvent(topic, payload))

@@ -11,11 +11,11 @@ from pc_daemon.engine import DaemonEngine
 from pc_daemon.plugins import PluginRegistry
 from pc_daemon.storage import Database
 from shared.mqtt_client import MqttPublisher, MqttRouter
-from shared.mqtt_topics import PayloadT, PcToPiDir, PiToPcDir, TopicSpec
+from shared.mqtt_topics import PayloadT, PcOwner, TopicSpec
 
 
-class NullPublisher(MqttPublisher[PcToPiDir]):
-    def publish(self, topic: TopicSpec[PcToPiDir, PayloadT], payload: PayloadT) -> None:
+class NullPublisher(MqttPublisher[PcOwner]):
+    def publish(self, topic: TopicSpec[PcOwner, PayloadT], payload: PayloadT) -> None:
         pass
 
 
@@ -23,7 +23,7 @@ def test_api_crud_openapi_and_websocket(tmp_path: Path) -> None:
     db = Database(f"sqlite:///{(tmp_path / 'api.db').as_posix()}")
     snapshot = db.initialize()
     dispatcher = ActionDispatcher(registry=PluginRegistry())
-    router: MqttRouter[PiToPcDir] = MqttRouter()
+    router = MqttRouter()
     engine = DaemonEngine(
         snapshot=snapshot,
         reload_snapshot=db.reload_snapshot,
