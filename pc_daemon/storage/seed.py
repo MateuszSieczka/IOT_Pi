@@ -3,7 +3,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from pc_daemon.models import GLOBAL_APP_PROCESS, TriggerType
+from pc_daemon.models import GLOBAL_APP_PROCESS, MappingSlot, TriggerType
 from pc_daemon.steps import (
     ActionStep,
     AudioChangeVolumeStep,
@@ -22,7 +22,6 @@ from pc_daemon.steps import (
     TapParams,
 )
 from pc_daemon.storage.orm import AppORM, AutomationORM, MappingORM, ProfileORM
-from shared.protocol import ControlType, GestureType
 
 
 def _dump(*steps: ActionStep) -> list[dict[str, Any]]:
@@ -52,32 +51,28 @@ def seed_if_empty(session: Session) -> None:
             MappingORM(
                 profile_id=default_profile.id,
                 app_id=app_global.id,
-                control=ControlType.GREEN.value,
-                gesture=GestureType.SHORT.value,
+                slot=MappingSlot.GREEN_SHORT.value,
                 label="Play",
                 steps=_dump(KeyboardTapStep(params=TapParams(key=SpecialKey.MEDIA_PLAY_PAUSE))),
             ),
             MappingORM(
                 profile_id=default_profile.id,
                 app_id=app_global.id,
-                control=ControlType.GREEN.value,
-                gesture=GestureType.DOUBLE.value,
+                slot=MappingSlot.GREEN_DOUBLE.value,
                 label="Next",
                 steps=_dump(KeyboardTapStep(params=TapParams(key=SpecialKey.MEDIA_NEXT))),
             ),
             MappingORM(
                 profile_id=default_profile.id,
                 app_id=app_global.id,
-                control=ControlType.RED.value,
-                gesture=GestureType.SHORT.value,
+                slot=MappingSlot.RED_SHORT.value,
                 label="Mute",
                 steps=_dump(AudioToggleMuteStep()),
             ),
             MappingORM(
                 profile_id=default_profile.id,
                 app_id=app_global.id,
-                control=ControlType.ENCODER.value,
-                gesture=GestureType.ROTATE.value,
+                slot=MappingSlot.ENCODER_ROTATE.value,
                 label="Vol",
                 steps=_dump(AudioChangeVolumeStep(params=ChangeVolumeParams(step=0.05))),
             ),
@@ -85,24 +80,21 @@ def seed_if_empty(session: Session) -> None:
             MappingORM(
                 profile_id=default_profile.id,
                 app_id=app_chrome.id,
-                control=ControlType.GREEN.value,
-                gesture=GestureType.SHORT.value,
+                slot=MappingSlot.GREEN_SHORT.value,
                 label="NewTab",
                 steps=_dump(KeyboardComboStep(params=ComboParams(keys=(SpecialKey.CTRL, "t")))),
             ),
             MappingORM(
                 profile_id=default_profile.id,
                 app_id=app_chrome.id,
-                control=ControlType.RED.value,
-                gesture=GestureType.SHORT.value,
+                slot=MappingSlot.RED_SHORT.value,
                 label="Close",
                 steps=_dump(KeyboardComboStep(params=ComboParams(keys=(SpecialKey.CTRL, "w")))),
             ),
             MappingORM(
                 profile_id=default_profile.id,
                 app_id=app_chrome.id,
-                control=ControlType.ENCODER.value,
-                gesture=GestureType.ROTATE_CW.value,
+                slot=MappingSlot.ENCODER_ROTATE_CW.value,
                 label="Tabs",
                 steps=_dump(
                     KeyboardComboStep(params=ComboParams(keys=(SpecialKey.CTRL, SpecialKey.TAB)))
@@ -111,8 +103,7 @@ def seed_if_empty(session: Session) -> None:
             MappingORM(
                 profile_id=default_profile.id,
                 app_id=app_chrome.id,
-                control=ControlType.ENCODER.value,
-                gesture=GestureType.ROTATE_CCW.value,
+                slot=MappingSlot.ENCODER_ROTATE_CCW.value,
                 label="Tabs",
                 steps=_dump(
                     KeyboardComboStep(
@@ -124,16 +115,14 @@ def seed_if_empty(session: Session) -> None:
             MappingORM(
                 profile_id=default_profile.id,
                 app_id=app_spotify.id,
-                control=ControlType.GREEN.value,
-                gesture=GestureType.SHORT.value,
+                slot=MappingSlot.GREEN_SHORT.value,
                 label="Play",
                 steps=_dump(KeyboardTapStep(params=TapParams(key=SpecialKey.MEDIA_PLAY_PAUSE))),
             ),
             MappingORM(
                 profile_id=default_profile.id,
                 app_id=app_spotify.id,
-                control=ControlType.RED.value,
-                gesture=GestureType.SHORT.value,
+                slot=MappingSlot.RED_SHORT.value,
                 label="Mute",
                 steps=_dump(
                     AudioToggleMuteStep(
@@ -144,8 +133,7 @@ def seed_if_empty(session: Session) -> None:
             MappingORM(
                 profile_id=default_profile.id,
                 app_id=app_spotify.id,
-                control=ControlType.ENCODER.value,
-                gesture=GestureType.ROTATE.value,
+                slot=MappingSlot.ENCODER_ROTATE.value,
                 label="Vol",
                 steps=_dump(
                     AudioChangeVolumeStep(
@@ -159,16 +147,14 @@ def seed_if_empty(session: Session) -> None:
             MappingORM(
                 profile_id=default_profile.id,
                 app_id=app_code.id,
-                control=ControlType.GREEN.value,
-                gesture=GestureType.SHORT.value,
+                slot=MappingSlot.GREEN_SHORT.value,
                 label="Save",
                 steps=_dump(KeyboardComboStep(params=ComboParams(keys=(SpecialKey.CTRL, "s")))),
             ),
             MappingORM(
                 profile_id=default_profile.id,
                 app_id=app_code.id,
-                control=ControlType.GREEN.value,
-                gesture=GestureType.LONG.value,
+                slot=MappingSlot.GREEN_LONG.value,
                 label="Fmt+Sv",
                 steps=_dump(
                     KeyboardComboStep(
@@ -181,8 +167,7 @@ def seed_if_empty(session: Session) -> None:
             MappingORM(
                 profile_id=default_profile.id,
                 app_id=app_code.id,
-                control=ControlType.RED.value,
-                gesture=GestureType.SHORT.value,
+                slot=MappingSlot.RED_SHORT.value,
                 label="Term",
                 steps=_dump(KeyboardComboStep(params=ComboParams(keys=(SpecialKey.CTRL, "`")))),
             ),
@@ -190,8 +175,7 @@ def seed_if_empty(session: Session) -> None:
             MappingORM(
                 profile_id=work_profile.id,
                 app_id=app_global.id,
-                control=ControlType.GREEN.value,
-                gesture=GestureType.SHORT.value,
+                slot=MappingSlot.GREEN_SHORT.value,
                 label="MuteMic",
                 steps=_dump(
                     KeyboardComboStep(
@@ -202,16 +186,14 @@ def seed_if_empty(session: Session) -> None:
             MappingORM(
                 profile_id=work_profile.id,
                 app_id=app_global.id,
-                control=ControlType.RED.value,
-                gesture=GestureType.SHORT.value,
+                slot=MappingSlot.RED_SHORT.value,
                 label="MuteApp",
                 steps=_dump(AudioToggleMuteStep()),
             ),
             MappingORM(
                 profile_id=work_profile.id,
                 app_id=app_global.id,
-                control=ControlType.ENCODER.value,
-                gesture=GestureType.ROTATE.value,
+                slot=MappingSlot.ENCODER_ROTATE.value,
                 label="Vol",
                 steps=_dump(AudioChangeVolumeStep(params=ChangeVolumeParams(step=0.04))),
             ),

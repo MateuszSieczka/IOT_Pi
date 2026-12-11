@@ -56,7 +56,7 @@ function createDefaultStepForAction(action: ActionName): ActionStep {
       return {
         plugin: "audio",
         action: "change_volume",
-        params: { target: DEFAULT_AUDIO_TARGET, step: 0.05 },
+        params: { target: DEFAULT_AUDIO_TARGET, step: 0.05, delta: 1 },
       };
     case "set_volume":
       return {
@@ -153,7 +153,7 @@ function StepParamsInput({
           type="number"
           size={6}
           min={0}
-          value={step.params.ms}
+          value={step.params?.ms ?? 0}
           onChange={(e) =>
             onChange({ ...step, params: { ms: Math.max(0, Number(e.target.value) || 0) } })
           }
@@ -191,7 +191,8 @@ function StepParamsInput({
     }
   }
 
-  const targetVal = targetToSelectValue(step.params.target);
+  const currentTarget = step.params?.target ?? DEFAULT_AUDIO_TARGET;
+  const targetVal = targetToSelectValue(currentTarget);
   const appTargets = apps.filter((a) => a.process_name !== "*");
   const knownValues = new Set<string>([
     ...AUDIO_SPECIAL_TARGETS.map((t) => t.value),
@@ -201,7 +202,14 @@ function StepParamsInput({
   const updateTarget = (nextTarget: AudioTarget) => {
     switch (step.action) {
       case "change_volume":
-        onChange({ ...step, params: { ...step.params, target: nextTarget } });
+        onChange({
+          ...step,
+          params: {
+            step: step.params?.step ?? 0.05,
+            delta: step.params?.delta ?? 1,
+            target: nextTarget,
+          },
+        });
         return;
       case "set_volume":
         onChange({ ...step, params: { ...step.params, target: nextTarget } });
@@ -233,7 +241,7 @@ function StepParamsInput({
         ))}
         {!knownValues.has(targetVal) && (
           <option value={targetVal}>
-            {step.params.target.kind === "process" ? step.params.target.process : targetVal}
+            {currentTarget.kind === "process" ? currentTarget.process : targetVal}
           </option>
         )}
       </select>
@@ -245,11 +253,15 @@ function StepParamsInput({
           min={0.01}
           max={1}
           size={5}
-          value={step.params.step}
+          value={step.params?.step ?? 0.05}
           onChange={(e) =>
             onChange({
               ...step,
-              params: { ...step.params, step: Number(e.target.value) },
+              params: {
+                target: currentTarget,
+                delta: step.params?.delta ?? 1,
+                step: Number(e.target.value),
+              },
             })
           }
         />

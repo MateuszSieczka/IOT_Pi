@@ -14,21 +14,6 @@ class ButtonGesture(StrEnum):
     DOUBLE = "double"
 
 
-class ControlType(StrEnum):
-    GREEN = "green"
-    RED = "red"
-    ENCODER = "encoder"
-
-
-class GestureType(StrEnum):
-    SHORT = "short"
-    LONG = "long"
-    DOUBLE = "double"
-    ROTATE = "rotate"
-    ROTATE_CW = "rotate_cw"
-    ROTATE_CCW = "rotate_ccw"
-
-
 class AppMode(StrEnum):
     APP = "APP"
     HOME = "HOME"

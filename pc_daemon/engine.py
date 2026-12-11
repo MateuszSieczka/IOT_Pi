@@ -8,7 +8,14 @@ from typing import TypeAlias
 from pydantic import ValidationError
 
 from pc_daemon.dispatcher import ActionDispatcher
-from pc_daemon.models import GLOBAL_APP_PROCESS, AppConfig, ConfigSnapshot, Profile, TriggerType
+from pc_daemon.models import (
+    GLOBAL_APP_PROCESS,
+    AppConfig,
+    ConfigSnapshot,
+    MappingSlot,
+    Profile,
+    TriggerType,
+)
 from pc_daemon.plugins.base import ExecutionContext
 from shared.mqtt_client import MqttPublisher, MqttRouter
 from shared.mqtt_topics import PcOwner, PcTopics, PiTopics
@@ -16,11 +23,9 @@ from shared.protocol import (
     AppMode,
     AppStatePayload,
     ButtonInputPayload,
-    ControlType,
     DeviceStatus,
     EncoderInputPayload,
     FeedbackPayload,
-    GestureType,
     ModePayload,
     RfidPayload,
     StatusPayload,
@@ -223,11 +228,11 @@ class DaemonEngine:
     def _handle_button(self, inp: ButtonInputPayload) -> None:
         if self._pi_mode != AppMode.APP:
             return
+        slot = MappingSlot.from_button(inp.button, inp.gesture)
         mapping = self._snapshot.resolve_mapping(
             self._active_profile.id,
             self._active_app.id,
-            ControlType(inp.button.value),
-            GestureType(inp.gesture.value),
+            slot,
         )
         if mapping is None:
             return

@@ -1,18 +1,10 @@
-from typing import Literal, Self, TypeAlias
+from typing import Literal, TypeAlias
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from pc_daemon.models import TriggerType, WsEventType
+from pc_daemon.models import RESERVED_SYSTEM_SLOTS, MappingSlot, TriggerType, WsEventType
 from pc_daemon.steps import ActionStep
-from shared.protocol import AppMode, ControlType, GestureType
-
-ALLOWED_GESTURES_BY_CONTROL: dict[ControlType, frozenset[GestureType]] = {
-    ControlType.GREEN: frozenset({GestureType.SHORT, GestureType.LONG, GestureType.DOUBLE}),
-    ControlType.RED: frozenset({GestureType.SHORT, GestureType.DOUBLE}),
-    ControlType.ENCODER: frozenset(
-        {GestureType.ROTATE, GestureType.ROTATE_CW, GestureType.ROTATE_CCW}
-    ),
-}
+from shared.protocol import AppMode
 
 
 class _ApiInput(BaseModel):
@@ -75,25 +67,24 @@ class AppOut(AppIn):
     id: int
 
 
-class MappingIn(_ApiInput):
+class MappingBase(_ApiInput):
     profile_id: int
     app_id: int
-    control: ControlType
-    gesture: GestureType
+    slot: MappingSlot
     label: str = Field(default="", max_length=32)
     steps: list[ActionStep] = Field(min_length=1)
 
-    @model_validator(mode="after")
-    def _validate_control_gesture(self) -> Self:
-        allowed = ALLOWED_GESTURES_BY_CONTROL[self.control]
-        if self.gesture not in allowed:
-            raise ValueError(
-                f"Gesture '{self.gesture.value}' is not valid for control '{self.control.value}'"
-            )
-        return self
+
+class MappingIn(MappingBase):
+    @field_validator("slot")
+    @classmethod
+    def _reject_reserved_slot(cls, value: MappingSlot) -> MappingSlot:
+        if value in RESERVED_SYSTEM_SLOTS:
+            raise ValueError(f"Slot '{value.value}' is reserved by the system")
+        return value
 
 
-class MappingOut(MappingIn):
+class MappingOut(MappingBase):
     model_config = ConfigDict(from_attributes=True, str_strip_whitespace=True)
     id: int
 

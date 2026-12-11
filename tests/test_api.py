@@ -1,4 +1,6 @@
+import json
 from pathlib import Path
+from typing import cast
 
 import pytest
 from fastapi.testclient import TestClient
@@ -129,8 +131,7 @@ def test_api_crud_openapi_and_websocket(tmp_path: Path) -> None:
                 json={
                     "profile_id": profile_id,
                     "app_id": app_id,
-                    "control": "green",
-                    "gesture": "short",
+                    "slot": "green:short",
                     "label": "Pause",
                     "steps": [{"plugin": "keyboard", "action": "tap", "params": {"key": "space"}}],
                 },
@@ -168,8 +169,7 @@ def test_api_crud_openapi_and_websocket(tmp_path: Path) -> None:
                 json={
                     "profile_id": profile_id,
                     "app_id": app_id,
-                    "control": "green",
-                    "gesture": "double",
+                    "slot": "green:double",
                     "label": "Next",
                     "steps": [
                         {
@@ -200,8 +200,7 @@ def test_api_crud_openapi_and_websocket(tmp_path: Path) -> None:
                 json={
                     "profile_id": profile_id,
                     "app_id": app_id,
-                    "control": "green",
-                    "gesture": "short",
+                    "slot": "green:short",
                     "label": "Bad",
                     "steps": [{"plugin": "keyboard", "action": "toggle_mute", "params": {}}],
                 },
@@ -213,8 +212,7 @@ def test_api_crud_openapi_and_websocket(tmp_path: Path) -> None:
                 json={
                     "profile_id": profile_id,
                     "app_id": app_id,
-                    "control": "green",
-                    "gesture": "short",
+                    "slot": "green:short",
                     "label": "BadVol",
                     "steps": [
                         {
@@ -232,8 +230,7 @@ def test_api_crud_openapi_and_websocket(tmp_path: Path) -> None:
                 json={
                     "profile_id": profile_id,
                     "app_id": app_id,
-                    "control": "green",
-                    "gesture": "short",
+                    "slot": "green:short",
                     "label": "BadKey",
                     "steps": [{"plugin": "keyboard", "action": "tap", "params": {"key": "ctrll"}}],
                 },
@@ -245,22 +242,20 @@ def test_api_crud_openapi_and_websocket(tmp_path: Path) -> None:
                 json={
                     "profile_id": profile_id,
                     "app_id": app_id,
-                    "control": "green",
-                    "gesture": "short",
+                    "slot": "green:short",
                     "label": "BadChar",
                     "steps": [{"plugin": "keyboard", "action": "tap", "params": {"key": "\n"}}],
                 },
             )
             assert bad_ctrl_char.status_code == 422
 
-            # Reject invalid control/gesture combinations (e.g. reserved RED long or encoder short)
+            # Reject system-reserved slot (red:long) and physically impossible slot (encoder:short)
             bad_red_long = client.post(
                 "/api/mappings",
                 json={
                     "profile_id": profile_id,
                     "app_id": app_id,
-                    "control": "red",
-                    "gesture": "long",
+                    "slot": "red:long",
                     "label": "Reserved",
                     "steps": [{"plugin": "keyboard", "action": "tap", "params": {"key": "a"}}],
                 },
@@ -272,8 +267,7 @@ def test_api_crud_openapi_and_websocket(tmp_path: Path) -> None:
                 json={
                     "profile_id": profile_id,
                     "app_id": app_id,
-                    "control": "encoder",
-                    "gesture": "short",
+                    "slot": "encoder:short",
                     "label": "BadEnc",
                     "steps": [{"plugin": "keyboard", "action": "tap", "params": {"key": "a"}}],
                 },
@@ -301,3 +295,13 @@ def test_broker_config_roundtrip_and_escaping(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError):
         save_broker_config(cfg_path, "   ", 1883)
+
+
+def test_committed_openapi_schema_matches_fastapi() -> None:
+    repo_root = Path(__file__).resolve().parent.parent
+    openapi_path = repo_root / "web_ui" / "openapi.json"
+    committed = json.loads(openapi_path.read_text(encoding="utf-8"))
+    live = create_app(cast(ApiDeps, None), static_dir=None).openapi()
+    assert committed == live, (
+        "web_ui/openapi.json is out of sync with FastAPI — run: cd web_ui && npm run gen:types"
+    )

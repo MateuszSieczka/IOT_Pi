@@ -9,12 +9,12 @@ from pc_daemon.models import (
     Automation,
     ConfigSnapshot,
     Mapping,
+    MappingSlot,
     Profile,
     TriggerType,
 )
 from pc_daemon.steps import ActionStep, parse_action_step
 from pc_daemon.storage.orm import AppORM, AutomationORM, MappingORM, ProfileORM
-from shared.protocol import ControlType, GestureType
 
 
 def _parse_steps(raw_steps: list[dict[str, Any]]) -> tuple[ActionStep, ...]:
@@ -60,20 +60,18 @@ def load_snapshot(session: Session) -> ConfigSnapshot:
         raise RuntimeError("Database missing global '*' app entry")
 
     mapping_rows = session.scalars(select(MappingORM)).all()
-    mappings: dict[tuple[int, int, ControlType, GestureType], Mapping] = {}
+    mappings: dict[tuple[int, int, MappingSlot], Mapping] = {}
     for mapping_row in mapping_rows:
-        control = ControlType(mapping_row.control)
-        gesture = GestureType(mapping_row.gesture)
+        slot = MappingSlot(mapping_row.slot)
         mapping = Mapping(
             id=mapping_row.id,
             profile_id=mapping_row.profile_id,
             app_id=mapping_row.app_id,
-            control=control,
-            gesture=gesture,
+            slot=slot,
             label=mapping_row.label,
             steps=_parse_steps(mapping_row.steps),
         )
-        mappings[(mapping.profile_id, mapping.app_id, control, gesture)] = mapping
+        mappings[(mapping.profile_id, mapping.app_id, slot)] = mapping
 
     automation_rows = session.scalars(select(AutomationORM)).all()
     automations = tuple(

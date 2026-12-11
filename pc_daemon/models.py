@@ -15,9 +15,57 @@ from pc_daemon.steps import (
     ProcessAudioTarget,
     SpecialKey,
 )
-from shared.protocol import ControlType, GestureType
+from shared.protocol import ButtonControl, ButtonGesture
 
 GLOBAL_APP_PROCESS = "*"
+
+
+class MappingSlot(StrEnum):
+    """Physical input slots supported by Gizmo hardware."""
+
+    GREEN_SHORT = "green:short"
+    GREEN_LONG = "green:long"
+    GREEN_DOUBLE = "green:double"
+    RED_SHORT = "red:short"
+    RED_LONG = "red:long"
+    RED_DOUBLE = "red:double"
+    ENCODER_ROTATE = "encoder:rotate"
+    ENCODER_ROTATE_CW = "encoder:rotate_cw"
+    ENCODER_ROTATE_CCW = "encoder:rotate_ccw"
+
+    @classmethod
+    def from_button(cls, button: ButtonControl, gesture: ButtonGesture) -> "MappingSlot":
+        return _BUTTON_TO_SLOT[(button, gesture)]
+
+
+_BUTTON_TO_SLOT: dict[tuple[ButtonControl, ButtonGesture], MappingSlot] = {
+    (ButtonControl.GREEN, ButtonGesture.SHORT): MappingSlot.GREEN_SHORT,
+    (ButtonControl.GREEN, ButtonGesture.LONG): MappingSlot.GREEN_LONG,
+    (ButtonControl.GREEN, ButtonGesture.DOUBLE): MappingSlot.GREEN_DOUBLE,
+    (ButtonControl.RED, ButtonGesture.SHORT): MappingSlot.RED_SHORT,
+    (ButtonControl.RED, ButtonGesture.LONG): MappingSlot.RED_LONG,
+    (ButtonControl.RED, ButtonGesture.DOUBLE): MappingSlot.RED_DOUBLE,
+}
+
+# System-reserved slots (currently App Switcher shortcut). Kept separate from MappingSlot
+# so changing the menu shortcut is a runtime policy change, not a schema/enum migration.
+RESERVED_SYSTEM_SLOTS: frozenset[MappingSlot] = frozenset({MappingSlot.RED_LONG})
+
+GREEN_HINT_SLOTS: tuple[MappingSlot, ...] = (
+    MappingSlot.GREEN_SHORT,
+    MappingSlot.GREEN_LONG,
+    MappingSlot.GREEN_DOUBLE,
+)
+RED_HINT_SLOTS: tuple[MappingSlot, ...] = (
+    MappingSlot.RED_SHORT,
+    MappingSlot.RED_LONG,
+    MappingSlot.RED_DOUBLE,
+)
+ENCODER_HINT_SLOTS: tuple[MappingSlot, ...] = (
+    MappingSlot.ENCODER_ROTATE,
+    MappingSlot.ENCODER_ROTATE_CW,
+    MappingSlot.ENCODER_ROTATE_CCW,
+)
 
 
 class TriggerType(StrEnum):
@@ -51,8 +99,7 @@ class Mapping:
     id: int
     profile_id: int
     app_id: int
-    control: ControlType
-    gesture: GestureType
+    slot: MappingSlot
     label: str
     steps: tuple[ActionStep, ...]
 
@@ -74,7 +121,7 @@ class ConfigSnapshot:
     profiles_by_uid: dict[str, Profile]
     default_profile: Profile
     apps_by_process: dict[str, AppConfig]
-    mappings: dict[tuple[int, int, ControlType, GestureType], Mapping]
+    mappings: dict[tuple[int, int, MappingSlot], Mapping]
     automations: tuple[Automation, ...]
 
     @property
@@ -89,11 +136,10 @@ class ConfigSnapshot:
         self,
         profile_id: int,
         app_id: int,
-        control: ControlType,
-        gesture: GestureType,
+        slot: MappingSlot,
     ) -> Mapping | None:
-        """Resolve button mapping for the active app, falling back to global '*'."""
-        return self._find_mapping(profile_id, app_id, control, (gesture,))
+        """Resolve mapping for the active app, falling back to global '*'."""
+        return self._find_mapping(profile_id, app_id, (slot,))
 
     def resolve_encoder_mapping(
         self,
@@ -102,34 +148,18 @@ class ConfigSnapshot:
         delta: int,
     ) -> Mapping | None:
         """Prefer directional (CW/CCW) mapping over generic rotate, with '*' fallback."""
-        directional = GestureType.ROTATE_CW if delta > 0 else GestureType.ROTATE_CCW
+        directional = MappingSlot.ENCODER_ROTATE_CW if delta > 0 else MappingSlot.ENCODER_ROTATE_CCW
         return self._find_mapping(
             profile_id,
             app_id,
-            ControlType.ENCODER,
-            (directional, GestureType.ROTATE),
+            (directional, MappingSlot.ENCODER_ROTATE),
         )
 
     def resolve_hints(self, profile_id: int, app_id: int) -> tuple[str, str, str]:
         """Return (green, red, encoder) OLED hint labels for the current context."""
-        green = self._first_label(
-            profile_id,
-            app_id,
-            ControlType.GREEN,
-            (GestureType.SHORT, GestureType.LONG, GestureType.DOUBLE),
-        )
-        red = self._first_label(
-            profile_id,
-            app_id,
-            ControlType.RED,
-            (GestureType.SHORT, GestureType.DOUBLE),
-        )
-        encoder = self._first_label(
-            profile_id,
-            app_id,
-            ControlType.ENCODER,
-            (GestureType.ROTATE, GestureType.ROTATE_CW, GestureType.ROTATE_CCW),
-        )
+        green = self._first_label(profile_id, app_id, GREEN_HINT_SLOTS)
+        red = self._first_label(profile_id, app_id, RED_HINT_SLOTS)
+        encoder = self._first_label(profile_id, app_id, ENCODER_HINT_SLOTS)
         return green, red, encoder
 
     def resolve_automations(self, profile_id: int, trigger: TriggerType) -> tuple[Automation, ...]:
@@ -148,42 +178,43 @@ class ConfigSnapshot:
         self,
         profile_id: int,
         app_id: int,
-        control: ControlType,
-        gestures: tuple[GestureType, ...],
+        slots: tuple[MappingSlot, ...],
     ) -> Iterator[Mapping]:
         for candidate_app_id in self._app_search_order(app_id):
-            for gesture in gestures:
-                if mapping := self.mappings.get((profile_id, candidate_app_id, control, gesture)):
+            for slot in slots:
+                if mapping := self.mappings.get((profile_id, candidate_app_id, slot)):
                     yield mapping
 
     def _find_mapping(
         self,
         profile_id: int,
         app_id: int,
-        control: ControlType,
-        gestures: tuple[GestureType, ...],
+        slots: tuple[MappingSlot, ...],
     ) -> Mapping | None:
-        return next(self._iter_mappings(profile_id, app_id, control, gestures), None)
+        return next(self._iter_mappings(profile_id, app_id, slots), None)
 
     def _first_label(
         self,
         profile_id: int,
         app_id: int,
-        control: ControlType,
-        gestures: tuple[GestureType, ...],
+        slots: tuple[MappingSlot, ...],
     ) -> str:
         return next(
             (
                 m.label
-                for m in self._iter_mappings(profile_id, app_id, control, gestures)
-                if m.label
+                for m in self._iter_mappings(profile_id, app_id, slots)
+                if m.slot not in RESERVED_SYSTEM_SLOTS and m.label
             ),
             "",
         )
 
 
 __all__ = [
+    "ENCODER_HINT_SLOTS",
     "GLOBAL_APP_PROCESS",
+    "GREEN_HINT_SLOTS",
+    "RED_HINT_SLOTS",
+    "RESERVED_SYSTEM_SLOTS",
     "ActionStep",
     "ActiveAudioTarget",
     "AppConfig",
@@ -195,6 +226,7 @@ __all__ = [
     "DelayAction",
     "KeyboardAction",
     "Mapping",
+    "MappingSlot",
     "MasterAudioTarget",
     "PluginName",
     "ProcessAudioTarget",

@@ -201,8 +201,7 @@ def _register_mapping_routes(router: APIRouter, deps: ApiDeps) -> None:
             row = MappingORM(
                 profile_id=body.profile_id,
                 app_id=body.app_id,
-                control=body.control.value,
-                gesture=body.gesture.value,
+                slot=body.slot.value,
                 label=body.label,
                 steps=[s.model_dump(mode="json") for s in body.steps],
             )
@@ -221,8 +220,7 @@ def _register_mapping_routes(router: APIRouter, deps: ApiDeps) -> None:
                 raise HTTPException(status_code=404, detail="Mapping not found")
             row.profile_id = body.profile_id
             row.app_id = body.app_id
-            row.control = body.control.value
-            row.gesture = body.gesture.value
+            row.slot = body.slot.value
             row.label = body.label
             row.steps = [s.model_dump(mode="json") for s in body.steps]
             _commit_or_conflict(session, "Mapping slot conflict or invalid FK")

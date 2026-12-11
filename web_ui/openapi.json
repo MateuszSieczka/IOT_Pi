@@ -1,0 +1,1759 @@
+{
+  "components": {
+    "schemas": {
+      "ActiveAudioTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "active",
+            "default": "active",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "title": "ActiveAudioTarget",
+        "type": "object"
+      },
+      "AppIn": {
+        "properties": {
+          "display_name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Display Name",
+            "type": "string"
+          },
+          "process_name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Process Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "process_name",
+          "display_name"
+        ],
+        "title": "AppIn",
+        "type": "object"
+      },
+      "AppMode": {
+        "enum": [
+          "APP",
+          "HOME",
+          "SPOTIFY",
+          "POMODORO"
+        ],
+        "title": "AppMode",
+        "type": "string"
+      },
+      "AppOut": {
+        "properties": {
+          "display_name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Display Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "process_name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Process Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "process_name",
+          "display_name",
+          "id"
+        ],
+        "title": "AppOut",
+        "type": "object"
+      },
+      "AudioChangeVolumeStep": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "change_volume",
+            "default": "change_volume",
+            "title": "Action",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/ChangeVolumeParams"
+          },
+          "plugin": {
+            "const": "audio",
+            "default": "audio",
+            "title": "Plugin",
+            "type": "string"
+          }
+        },
+        "title": "AudioChangeVolumeStep",
+        "type": "object"
+      },
+      "AudioNextStep": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "next",
+            "default": "next",
+            "title": "Action",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/AudioTargetParams"
+          },
+          "plugin": {
+            "const": "audio",
+            "default": "audio",
+            "title": "Plugin",
+            "type": "string"
+          }
+        },
+        "title": "AudioNextStep",
+        "type": "object"
+      },
+      "AudioPlayPauseStep": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "play_pause",
+            "default": "play_pause",
+            "title": "Action",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/AudioTargetParams"
+          },
+          "plugin": {
+            "const": "audio",
+            "default": "audio",
+            "title": "Plugin",
+            "type": "string"
+          }
+        },
+        "title": "AudioPlayPauseStep",
+        "type": "object"
+      },
+      "AudioPreviousStep": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "previous",
+            "default": "previous",
+            "title": "Action",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/AudioTargetParams"
+          },
+          "plugin": {
+            "const": "audio",
+            "default": "audio",
+            "title": "Plugin",
+            "type": "string"
+          }
+        },
+        "title": "AudioPreviousStep",
+        "type": "object"
+      },
+      "AudioSetMuteStep": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "set_mute",
+            "default": "set_mute",
+            "title": "Action",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/SetMuteParams"
+          },
+          "plugin": {
+            "const": "audio",
+            "default": "audio",
+            "title": "Plugin",
+            "type": "string"
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "title": "AudioSetMuteStep",
+        "type": "object"
+      },
+      "AudioSetVolumeStep": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "set_volume",
+            "default": "set_volume",
+            "title": "Action",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/SetVolumeParams"
+          },
+          "plugin": {
+            "const": "audio",
+            "default": "audio",
+            "title": "Plugin",
+            "type": "string"
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "title": "AudioSetVolumeStep",
+        "type": "object"
+      },
+      "AudioTargetParams": {
+        "additionalProperties": false,
+        "properties": {
+          "target": {
+            "discriminator": {
+              "mapping": {
+                "active": "#/components/schemas/ActiveAudioTarget",
+                "master": "#/components/schemas/MasterAudioTarget",
+                "process": "#/components/schemas/ProcessAudioTarget"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ActiveAudioTarget"
+              },
+              {
+                "$ref": "#/components/schemas/MasterAudioTarget"
+              },
+              {
+                "$ref": "#/components/schemas/ProcessAudioTarget"
+              }
+            ],
+            "title": "Target"
+          }
+        },
+        "title": "AudioTargetParams",
+        "type": "object"
+      },
+      "AudioToggleMuteStep": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "toggle_mute",
+            "default": "toggle_mute",
+            "title": "Action",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/AudioTargetParams"
+          },
+          "plugin": {
+            "const": "audio",
+            "default": "audio",
+            "title": "Plugin",
+            "type": "string"
+          }
+        },
+        "title": "AudioToggleMuteStep",
+        "type": "object"
+      },
+      "AutomationIn": {
+        "properties": {
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "profile_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Id"
+          },
+          "steps": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/KeyboardTapStep"
+                },
+                {
+                  "$ref": "#/components/schemas/KeyboardComboStep"
+                },
+                {
+                  "$ref": "#/components/schemas/KeyboardTextStep"
+                },
+                {
+                  "$ref": "#/components/schemas/AudioChangeVolumeStep"
+                },
+                {
+                  "$ref": "#/components/schemas/AudioSetVolumeStep"
+                },
+                {
+                  "$ref": "#/components/schemas/AudioToggleMuteStep"
+                },
+                {
+                  "$ref": "#/components/schemas/AudioSetMuteStep"
+                },
+                {
+                  "$ref": "#/components/schemas/AudioPlayPauseStep"
+                },
+                {
+                  "$ref": "#/components/schemas/AudioNextStep"
+                },
+                {
+                  "$ref": "#/components/schemas/AudioPreviousStep"
+                },
+                {
+                  "$ref": "#/components/schemas/DelaySleepStep"
+                }
+              ]
+            },
+            "minItems": 1,
+            "title": "Steps",
+            "type": "array"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/TriggerType"
+          }
+        },
+        "required": [
+          "trigger",
+          "steps"
+        ],
+        "title": "AutomationIn",
+        "type": "object"
+      },
+      "AutomationOut": {
+        "properties": {
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "profile_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Id"
+          },
+          "steps": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/KeyboardTapStep"
+                },
+                {
+                  "$ref": "#/components/schemas/KeyboardComboStep"
+                },
+                {
+                  "$ref": "#/components/schemas/KeyboardTextStep"
+                },
+                {
+                  "$ref": "#/components/schemas/AudioChangeVolumeStep"
+                },
+                {
+                  "$ref": "#/components/schemas/AudioSetVolumeStep"
+                },
+                {
+                  "$ref": "#/components/schemas/AudioToggleMuteStep"
+                },
+                {
+                  "$ref": "#/components/schemas/AudioSetMuteStep"
+                },
+                {
+                  "$ref": "#/components/schemas/AudioPlayPauseStep"
+                },
+                {
+                  "$ref": "#/components/schemas/AudioNextStep"
+                },
+                {
+                  "$ref": "#/components/schemas/AudioPreviousStep"
+                },
+                {
+                  "$ref": "#/components/schemas/DelaySleepStep"
+                }
+              ]
+            },
+            "minItems": 1,
+            "title": "Steps",
+            "type": "array"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/TriggerType"
+          }
+        },
+        "required": [
+          "trigger",
+          "steps",
+          "id"
+        ],
+        "title": "AutomationOut",
+        "type": "object"
+      },
+      "BrokerSettingsDTO": {
+        "properties": {
+          "host": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Host",
+            "type": "string"
+          },
+          "port": {
+            "default": 1883,
+            "maximum": 65535.0,
+            "minimum": 1.0,
+            "title": "Port",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "host"
+        ],
+        "title": "BrokerSettingsDTO",
+        "type": "object"
+      },
+      "ChangeVolumeParams": {
+        "additionalProperties": false,
+        "properties": {
+          "delta": {
+            "default": 1,
+            "title": "Delta",
+            "type": "integer"
+          },
+          "step": {
+            "default": 0.05,
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
+            "title": "Step",
+            "type": "number"
+          },
+          "target": {
+            "discriminator": {
+              "mapping": {
+                "active": "#/components/schemas/ActiveAudioTarget",
+                "master": "#/components/schemas/MasterAudioTarget",
+                "process": "#/components/schemas/ProcessAudioTarget"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ActiveAudioTarget"
+              },
+              {
+                "$ref": "#/components/schemas/MasterAudioTarget"
+              },
+              {
+                "$ref": "#/components/schemas/ProcessAudioTarget"
+              }
+            ],
+            "title": "Target"
+          }
+        },
+        "title": "ChangeVolumeParams",
+        "type": "object"
+      },
+      "ComboParams": {
+        "additionalProperties": false,
+        "properties": {
+          "keys": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/SpecialKey"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "minItems": 1,
+            "title": "Keys",
+            "type": "array"
+          }
+        },
+        "required": [
+          "keys"
+        ],
+        "title": "ComboParams",
+        "type": "object"
+      },
+      "DelaySleepStep": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "sleep",
+            "default": "sleep",
+            "title": "Action",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/SleepParams"
+          },
+          "plugin": {
+            "const": "delay",
+            "default": "delay",
+            "title": "Plugin",
+            "type": "string"
+          }
+        },
+        "title": "DelaySleepStep",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "KeyboardComboStep": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "combo",
+            "default": "combo",
+            "title": "Action",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/ComboParams"
+          },
+          "plugin": {
+            "const": "keyboard",
+            "default": "keyboard",
+            "title": "Plugin",
+            "type": "string"
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "title": "KeyboardComboStep",
+        "type": "object"
+      },
+      "KeyboardTapStep": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "tap",
+            "default": "tap",
+            "title": "Action",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/TapParams"
+          },
+          "plugin": {
+            "const": "keyboard",
+            "default": "keyboard",
+            "title": "Plugin",
+            "type": "string"
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "title": "KeyboardTapStep",
+        "type": "object"
+      },
+      "KeyboardTextStep": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "text",
+            "default": "text",
+            "title": "Action",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/TextParams"
+          },
+          "plugin": {
+            "const": "keyboard",
+            "default": "keyboard",
+            "title": "Plugin",
+            "type": "string"
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "title": "KeyboardTextStep",
+        "type": "object"
+      },
+      "MappingIn": {
+        "properties": {
+          "app_id": {
+            "title": "App Id",
+            "type": "integer"
+          },
+          "label": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Label",
+            "type": "string"
+          },
+          "profile_id": {
+            "title": "Profile Id",
+            "type": "integer"
+          },
+          "slot": {
+            "$ref": "#/components/schemas/MappingSlot"
+          },
+          "steps": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/KeyboardTapStep"
+                },
+                {
+                  "$ref": "#/components/schemas/KeyboardComboStep"
+                },
+                {
+                  "$ref": "#/components/schemas/KeyboardTextStep"
+                },
+                {
+                  "$ref": "#/components/schemas/AudioChangeVolumeStep"
+                },
+                {
+                  "$ref": "#/components/schemas/AudioSetVolumeStep"
+                },
+                {
+                  "$ref": "#/components/schemas/AudioToggleMuteStep"
+                },
+                {
+                  "$ref": "#/components/schemas/AudioSetMuteStep"
+                },
+                {
+                  "$ref": "#/components/schemas/AudioPlayPauseStep"
+                },
+                {
+                  "$ref": "#/components/schemas/AudioNextStep"
+                },
+                {
+                  "$ref": "#/components/schemas/AudioPreviousStep"
+                },
+                {
+                  "$ref": "#/components/schemas/DelaySleepStep"
+                }
+              ]
+            },
+            "minItems": 1,
+            "title": "Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "profile_id",
+          "app_id",
+          "slot",
+          "steps"
+        ],
+        "title": "MappingIn",
+        "type": "object"
+      },
+      "MappingOut": {
+        "properties": {
+          "app_id": {
+            "title": "App Id",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "label": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Label",
+            "type": "string"
+          },
+          "profile_id": {
+            "title": "Profile Id",
+            "type": "integer"
+          },
+          "slot": {
+            "$ref": "#/components/schemas/MappingSlot"
+          },
+          "steps": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/KeyboardTapStep"
+                },
+                {
+                  "$ref": "#/components/schemas/KeyboardComboStep"
+                },
+                {
+                  "$ref": "#/components/schemas/KeyboardTextStep"
+                },
+                {
+                  "$ref": "#/components/schemas/AudioChangeVolumeStep"
+                },
+                {
+                  "$ref": "#/components/schemas/AudioSetVolumeStep"
+                },
+                {
+                  "$ref": "#/components/schemas/AudioToggleMuteStep"
+                },
+                {
+                  "$ref": "#/components/schemas/AudioSetMuteStep"
+                },
+                {
+                  "$ref": "#/components/schemas/AudioPlayPauseStep"
+                },
+                {
+                  "$ref": "#/components/schemas/AudioNextStep"
+                },
+                {
+                  "$ref": "#/components/schemas/AudioPreviousStep"
+                },
+                {
+                  "$ref": "#/components/schemas/DelaySleepStep"
+                }
+              ]
+            },
+            "minItems": 1,
+            "title": "Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "profile_id",
+          "app_id",
+          "slot",
+          "steps",
+          "id"
+        ],
+        "title": "MappingOut",
+        "type": "object"
+      },
+      "MappingSlot": {
+        "description": "Physical input slots supported by Gizmo hardware.",
+        "enum": [
+          "green:short",
+          "green:long",
+          "green:double",
+          "red:short",
+          "red:long",
+          "red:double",
+          "encoder:rotate",
+          "encoder:rotate_cw",
+          "encoder:rotate_ccw"
+        ],
+        "title": "MappingSlot",
+        "type": "string"
+      },
+      "MasterAudioTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "master",
+            "default": "master",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "title": "MasterAudioTarget",
+        "type": "object"
+      },
+      "ProcessAudioTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "process",
+            "default": "process",
+            "title": "Kind",
+            "type": "string"
+          },
+          "process": {
+            "minLength": 1,
+            "title": "Process",
+            "type": "string"
+          }
+        },
+        "required": [
+          "process"
+        ],
+        "title": "ProcessAudioTarget",
+        "type": "object"
+      },
+      "ProfileIn": {
+        "properties": {
+          "is_default": {
+            "default": false,
+            "title": "Is Default",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "rfid_uid": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rfid Uid"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "ProfileIn",
+        "type": "object"
+      },
+      "ProfileOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_default": {
+            "default": false,
+            "title": "Is Default",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "rfid_uid": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rfid Uid"
+          }
+        },
+        "required": [
+          "name",
+          "id"
+        ],
+        "title": "ProfileOut",
+        "type": "object"
+      },
+      "SetMuteParams": {
+        "additionalProperties": false,
+        "properties": {
+          "muted": {
+            "title": "Muted",
+            "type": "boolean"
+          },
+          "target": {
+            "discriminator": {
+              "mapping": {
+                "active": "#/components/schemas/ActiveAudioTarget",
+                "master": "#/components/schemas/MasterAudioTarget",
+                "process": "#/components/schemas/ProcessAudioTarget"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ActiveAudioTarget"
+              },
+              {
+                "$ref": "#/components/schemas/MasterAudioTarget"
+              },
+              {
+                "$ref": "#/components/schemas/ProcessAudioTarget"
+              }
+            ],
+            "title": "Target"
+          }
+        },
+        "required": [
+          "muted"
+        ],
+        "title": "SetMuteParams",
+        "type": "object"
+      },
+      "SetVolumeParams": {
+        "additionalProperties": false,
+        "properties": {
+          "level": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Level",
+            "type": "number"
+          },
+          "target": {
+            "discriminator": {
+              "mapping": {
+                "active": "#/components/schemas/ActiveAudioTarget",
+                "master": "#/components/schemas/MasterAudioTarget",
+                "process": "#/components/schemas/ProcessAudioTarget"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ActiveAudioTarget"
+              },
+              {
+                "$ref": "#/components/schemas/MasterAudioTarget"
+              },
+              {
+                "$ref": "#/components/schemas/ProcessAudioTarget"
+              }
+            ],
+            "title": "Target"
+          }
+        },
+        "required": [
+          "level"
+        ],
+        "title": "SetVolumeParams",
+        "type": "object"
+      },
+      "SleepParams": {
+        "additionalProperties": false,
+        "properties": {
+          "ms": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Ms",
+            "type": "integer"
+          }
+        },
+        "title": "SleepParams",
+        "type": "object"
+      },
+      "SpecialKey": {
+        "enum": [
+          "ctrl",
+          "shift",
+          "alt",
+          "win",
+          "tab",
+          "enter",
+          "esc",
+          "space",
+          "backspace",
+          "delete",
+          "up",
+          "down",
+          "left",
+          "right",
+          "media_play_pause",
+          "media_next",
+          "media_previous",
+          "media_volume_up",
+          "media_volume_down",
+          "media_volume_mute",
+          "f1",
+          "f2",
+          "f3",
+          "f4",
+          "f5",
+          "f6",
+          "f7",
+          "f8",
+          "f9",
+          "f10",
+          "f11",
+          "f12"
+        ],
+        "title": "SpecialKey",
+        "type": "string"
+      },
+      "StatusDTO": {
+        "properties": {
+          "active_app": {
+            "title": "Active App",
+            "type": "string"
+          },
+          "active_process": {
+            "title": "Active Process",
+            "type": "string"
+          },
+          "active_profile": {
+            "title": "Active Profile",
+            "type": "string"
+          },
+          "active_profile_id": {
+            "title": "Active Profile Id",
+            "type": "integer"
+          },
+          "broker_host": {
+            "title": "Broker Host",
+            "type": "string"
+          },
+          "broker_port": {
+            "title": "Broker Port",
+            "type": "integer"
+          },
+          "last_rfid_uid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Rfid Uid"
+          },
+          "mqtt_connected": {
+            "title": "Mqtt Connected",
+            "type": "boolean"
+          },
+          "pi_mode": {
+            "$ref": "#/components/schemas/AppMode"
+          },
+          "pi_online": {
+            "title": "Pi Online",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "mqtt_connected",
+          "pi_online",
+          "pi_mode",
+          "broker_host",
+          "broker_port",
+          "active_profile_id",
+          "active_profile",
+          "active_app",
+          "active_process",
+          "last_rfid_uid"
+        ],
+        "title": "StatusDTO",
+        "type": "object"
+      },
+      "TapParams": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpecialKey"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Key"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "title": "TapParams",
+        "type": "object"
+      },
+      "TextParams": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "TextParams",
+        "type": "object"
+      },
+      "TriggerType": {
+        "enum": [
+          "profile:enter",
+          "profile:exit",
+          "profile:rescan"
+        ],
+        "title": "TriggerType",
+        "type": "string"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "Gizmo PC Daemon API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/apps": {
+      "get": {
+        "operationId": "list_apps_api_apps_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AppOut"
+                  },
+                  "title": "Response List Apps Api Apps Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Apps"
+      },
+      "post": {
+        "operationId": "create_app_api_apps_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create App"
+      }
+    },
+    "/api/apps/{app_id}": {
+      "delete": {
+        "operationId": "delete_app_api_apps__app_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app_id",
+            "required": true,
+            "schema": {
+              "title": "App Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete App"
+      }
+    },
+    "/api/automations": {
+      "get": {
+        "operationId": "list_automations_api_automations_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AutomationOut"
+                  },
+                  "title": "Response List Automations Api Automations Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Automations"
+      },
+      "post": {
+        "operationId": "create_automation_api_automations_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutomationIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Automation"
+      }
+    },
+    "/api/automations/{automation_id}": {
+      "delete": {
+        "operationId": "delete_automation_api_automations__automation_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "automation_id",
+            "required": true,
+            "schema": {
+              "title": "Automation Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Automation"
+      },
+      "put": {
+        "operationId": "update_automation_api_automations__automation_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "automation_id",
+            "required": true,
+            "schema": {
+              "title": "Automation Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutomationIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Automation"
+      }
+    },
+    "/api/mappings": {
+      "get": {
+        "operationId": "list_mappings_api_mappings_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "profile_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Profile Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "app_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "App Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MappingOut"
+                  },
+                  "title": "Response List Mappings Api Mappings Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Mappings"
+      },
+      "post": {
+        "operationId": "create_mapping_api_mappings_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MappingIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MappingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Mapping"
+      }
+    },
+    "/api/mappings/{mapping_id}": {
+      "delete": {
+        "operationId": "delete_mapping_api_mappings__mapping_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "mapping_id",
+            "required": true,
+            "schema": {
+              "title": "Mapping Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Mapping"
+      },
+      "put": {
+        "operationId": "update_mapping_api_mappings__mapping_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "mapping_id",
+            "required": true,
+            "schema": {
+              "title": "Mapping Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MappingIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MappingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Mapping"
+      }
+    },
+    "/api/profiles": {
+      "get": {
+        "operationId": "list_profiles_api_profiles_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProfileOut"
+                  },
+                  "title": "Response List Profiles Api Profiles Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Profiles"
+      },
+      "post": {
+        "operationId": "create_profile_api_profiles_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Profile"
+      }
+    },
+    "/api/profiles/{profile_id}": {
+      "delete": {
+        "operationId": "delete_profile_api_profiles__profile_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "profile_id",
+            "required": true,
+            "schema": {
+              "title": "Profile Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Profile"
+      },
+      "put": {
+        "operationId": "update_profile_api_profiles__profile_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "profile_id",
+            "required": true,
+            "schema": {
+              "title": "Profile Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Profile"
+      }
+    },
+    "/api/settings/broker": {
+      "put": {
+        "operationId": "update_broker_api_settings_broker_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrokerSettingsDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrokerSettingsDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Broker"
+      }
+    },
+    "/api/status": {
+      "get": {
+        "operationId": "get_status_api_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Status"
+      }
+    }
+  }
+}

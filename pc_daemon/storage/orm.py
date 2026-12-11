@@ -1,7 +1,11 @@
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, ForeignKey, String, UniqueConstraint
+from sqlalchemy import JSON, Boolean, CheckConstraint, ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+from pc_daemon.models import MappingSlot
+
+_VALID_MAPPING_SLOTS_SQL = ", ".join(f"'{slot.value}'" for slot in MappingSlot)
 
 
 class Base(DeclarativeBase):
@@ -28,7 +32,8 @@ class AppORM(Base):
 class MappingORM(Base):
     __tablename__ = "mappings"
     __table_args__ = (
-        UniqueConstraint("profile_id", "app_id", "control", "gesture", name="uq_mapping_slot"),
+        UniqueConstraint("profile_id", "app_id", "slot", name="uq_mapping_slot"),
+        CheckConstraint(f"slot IN ({_VALID_MAPPING_SLOTS_SQL})", name="ck_mapping_slot"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -36,8 +41,7 @@ class MappingORM(Base):
         ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False
     )
     app_id: Mapped[int] = mapped_column(ForeignKey("apps.id", ondelete="CASCADE"), nullable=False)
-    control: Mapped[str] = mapped_column(String(16), nullable=False)
-    gesture: Mapped[str] = mapped_column(String(16), nullable=False)
+    slot: Mapped[str] = mapped_column(String(32), nullable=False)
     label: Mapped[str] = mapped_column(String(32), default="", nullable=False)
     steps: Mapped[list[dict[str, Any]]] = mapped_column("steps_json", JSON, nullable=False)
 

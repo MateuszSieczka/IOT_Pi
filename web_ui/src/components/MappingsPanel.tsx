@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
 
-import type {
-  ActionStep,
-  AppConfig,
-  ControlType,
-  GestureType,
-  Mapping,
-  MappingInput,
-  Profile,
+import {
+  MAPPING_SLOT_GROUPS,
+  MAPPING_SLOT_LABELS,
+  RESERVED_SYSTEM_SLOTS,
+  type ActionStep,
+  type AppConfig,
+  type Mapping,
+  type MappingInput,
+  type MappingSlot,
+  type Profile,
 } from "../types/api";
 import { StepEditor } from "./StepEditor";
 
@@ -20,18 +22,11 @@ interface Props {
   onDelete: (id: number) => Promise<boolean>;
 }
 
-const GESTURES_BY_CONTROL: Record<ControlType, GestureType[]> = {
-  green: ["short", "long", "double"],
-  red: ["short", "double"],
-  encoder: ["rotate", "rotate_cw", "rotate_ccw"],
-};
-
 export function MappingsPanel({ profiles, apps, mappings, onCreate, onUpdate, onDelete }: Props) {
   const [profileId, setProfileId] = useState<number>(profiles[0]?.id ?? 1);
   const [appId, setAppId] = useState<number>(apps[0]?.id ?? 1);
   const [editingId, setEditingId] = useState<number | null>(null);
-  const [control, setControl] = useState<ControlType>("green");
-  const [gesture, setGesture] = useState<GestureType>("short");
+  const [slot, setSlot] = useState<MappingSlot>("green:short");
   const [label, setLabel] = useState("");
   const [steps, setSteps] = useState<ActionStep[]>([
     { plugin: "keyboard", action: "combo", params: { keys: ["ctrl", "c"] } },
@@ -49,11 +44,6 @@ export function MappingsPanel({ profiles, apps, mappings, onCreate, onUpdate, on
     }
   }, [apps, appId]);
 
-  const handleControlChange = (next: ControlType) => {
-    setControl(next);
-    setGesture(GESTURES_BY_CONTROL[next][0]);
-  };
-
   const resetForm = () => {
     setEditingId(null);
     setLabel("");
@@ -64,8 +54,7 @@ export function MappingsPanel({ profiles, apps, mappings, onCreate, onUpdate, on
     setEditingId(m.id);
     setProfileId(m.profile_id);
     setAppId(m.app_id);
-    setControl(m.control);
-    setGesture(m.gesture);
+    setSlot(m.slot);
     setLabel(m.label);
     setSteps(m.steps);
   };
@@ -75,8 +64,7 @@ export function MappingsPanel({ profiles, apps, mappings, onCreate, onUpdate, on
     const payload: MappingInput = {
       profile_id: profileId,
       app_id: appId,
-      control,
-      gesture,
+      slot,
       label: label.trim(),
       steps,
     };
@@ -117,19 +105,19 @@ export function MappingsPanel({ profiles, apps, mappings, onCreate, onUpdate, on
 
       <form className="box" onSubmit={(e) => void handleSubmit(e)}>
         <div className="row">
-          <select
-            value={control}
-            onChange={(e) => handleControlChange(e.target.value as ControlType)}
-          >
-            <option value="green">green</option>
-            <option value="red">red</option>
-            <option value="encoder">encoder</option>
-          </select>
-          <select value={gesture} onChange={(e) => setGesture(e.target.value as GestureType)}>
-            {GESTURES_BY_CONTROL[control].map((g) => (
-              <option key={g} value={g}>
-                {g}
-              </option>
+          <select value={slot} onChange={(e) => setSlot(e.target.value as MappingSlot)}>
+            {MAPPING_SLOT_GROUPS.map((group) => (
+              <optgroup key={group.label} label={group.label}>
+                {group.slots.map((slotVal) => (
+                  <option
+                    key={slotVal}
+                    value={slotVal}
+                    disabled={RESERVED_SYSTEM_SLOTS.has(slotVal)}
+                  >
+                    {MAPPING_SLOT_LABELS[slotVal]}
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
           <input
@@ -151,8 +139,7 @@ export function MappingsPanel({ profiles, apps, mappings, onCreate, onUpdate, on
       <table>
         <thead>
           <tr>
-            <th>Control</th>
-            <th>Gesture</th>
+            <th>Slot</th>
             <th>Label</th>
             <th>Steps</th>
             <th>Actions</th>
@@ -161,8 +148,7 @@ export function MappingsPanel({ profiles, apps, mappings, onCreate, onUpdate, on
         <tbody>
           {filtered.map((m) => (
             <tr key={m.id}>
-              <td>{m.control}</td>
-              <td>{m.gesture}</td>
+              <td>{MAPPING_SLOT_LABELS[m.slot]}</td>
               <td>{m.label}</td>
               <td>
                 <code>{JSON.stringify(m.steps)}</code>
@@ -179,7 +165,7 @@ export function MappingsPanel({ profiles, apps, mappings, onCreate, onUpdate, on
           ))}
           {filtered.length === 0 && (
             <tr>
-              <td colSpan={5}>No mappings for this profile/app (inherits '*' fallback).</td>
+              <td colSpan={4}>No mappings for this profile/app (inherits '*' fallback).</td>
             </tr>
           )}
         </tbody>

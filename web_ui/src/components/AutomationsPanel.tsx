@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import {
+  TRIGGER_LABELS,
   TRIGGER_OPTIONS,
   type ActionStep,
   type AppConfig,
@@ -20,10 +21,6 @@ interface Props {
   onDelete: (id: number) => Promise<boolean>;
 }
 
-const TRIGGER_LABELS: Record<TriggerType, string> = Object.fromEntries(
-  TRIGGER_OPTIONS.map((opt) => [opt.value, opt.label]),
-) as Record<TriggerType, string>;
-
 export function AutomationsPanel({
   profiles,
   apps,
@@ -42,8 +39,8 @@ export function AutomationsPanel({
     },
   ]);
 
-  const profileName = (id: number | null) =>
-    id === null ? "All" : (profiles.find((p) => p.id === id)?.name ?? `#${id}`);
+  const profileName = (id: number | null | undefined) =>
+    id == null ? "All" : (profiles.find((p) => p.id === id)?.name ?? `#${id}`);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -77,9 +74,9 @@ export function AutomationsPanel({
             ))}
           </select>
           <select value={trigger} onChange={(e) => setTrigger(e.target.value as TriggerType)}>
-            {TRIGGER_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
+            {TRIGGER_OPTIONS.map((value) => (
+              <option key={value} value={value}>
+                {TRIGGER_LABELS[value]}
               </option>
             ))}
           </select>
@@ -104,7 +101,7 @@ export function AutomationsPanel({
             <tr key={a.id}>
               <td>{a.id}</td>
               <td>{profileName(a.profile_id)}</td>
-              <td>{TRIGGER_LABELS[a.trigger] ?? a.trigger}</td>
+              <td>{TRIGGER_LABELS[a.trigger]}</td>
               <td>{a.enabled ? "yes" : "no"}</td>
               <td>
                 <code>{JSON.stringify(a.steps)}</code>
