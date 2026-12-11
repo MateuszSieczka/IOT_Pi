@@ -9,7 +9,7 @@ Physical desk controller built on **Raspberry Pi 4** communicating over **MQTT**
 - `web_ui/` — Minimal React + TypeScript MVVM control panel (broker IP connection, live status & RFID, profiles, apps, mappings/macros, automations).
 - `pi_device/` — Raspberry Pi 4 Mini-OS (`GizmoApp` registry, 3-zone 96×64 Pillow OLED renderer, `AppSwitcher` overlay, interrupt-driven GPIO buttons & quadrature encoder, MFRC522 RFID, `luma.oled` SSD1331 driver without GPIO 18 conflict, and Tkinter `--sim` simulator).
 - `mosquitto_local.conf` — Mosquitto 2.x broker config (`0.0.0.0:1883`, anonymous).
-- `scripts/run_pi.sh` — Lab RPi 4 launcher (starts local Mosquitto, prints RPi IP, stops/restores `ip-oled.service`, runs `pi_device`).
+- `scripts/run_pi.sh` — Lab RPi 4 launcher (provisions standalone Python 3.11 via `uv`, installs `.[pi]` dependencies, starts local Mosquitto, prints RPi IP, stops/restores `ip-oled.service`, runs `pi_device`).
 
 ## Setup (Windows)
 
@@ -32,7 +32,7 @@ cd ..
    ```bash
    ./scripts/run_pi.sh
    ```
-   The script starts local Mosquitto (`0.0.0.0:1883`), prints the RPi IP address, and launches `pi_device`.
+   The script automatically provisions standalone Python 3.11 via `uv` into `.venv` (so system Python 3.9 on RPi OS Bullseye stays untouched), installs `.[pi]` dependencies (`paho-mqtt`, `pydantic`, `Pillow`, `luma.oled`, `RPi.GPIO`, `spidev`, `mfrc522`), starts local Mosquitto (`0.0.0.0:1883`), prints the RPi IP address, and launches `pi_device`.
 2. **On Windows:**
    Run `.venv\Scripts\gizmo-pc.exe` (no console window) or `.venv\Scripts\python -m pc_daemon`.
    Double-click the tray icon (**Open Dashboard** → `http://127.0.0.1:8765`), enter the RPi IP in **RPi Broker IP**, and click **Connect** (saved to `gizmo.toml`).

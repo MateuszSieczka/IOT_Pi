@@ -36,6 +36,9 @@ pc = [
 pi = [
     "Pillow>=10.4.0",
     "luma.oled>=3.13.0",
+    "RPi.GPIO>=0.7.1; sys_platform == 'linux'",
+    "spidev>=3.6; sys_platform == 'linux'",
+    "mfrc522>=0.0.7; sys_platform == 'linux'",
 ]
 dev = [
     "pytest>=8.2.0",

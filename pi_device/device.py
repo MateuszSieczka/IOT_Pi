@@ -8,6 +8,7 @@ from typing import Any, TypeAlias
 
 from pi_device.apps import AppContext, AppRegistry, GizmoApp
 from pi_device.hardware.base import DisplayBackend, InputBackend, LedBackend
+
 # SPOTIFY: odczyt temperatury z fizycznego czujnika DS18B20.
 from pi_device.hardware.temperature import read_temperature
 from pi_device.input_events import ButtonEvent, InputEvent, RfidEvent
@@ -16,12 +17,9 @@ from shared.mqtt_client import MqttPublisher, MqttRoute
 from shared.mqtt_topics import PcTopics, PiOwner, PiTopics
 from shared.protocol import (
     AppMode,
-    AppStatePayload,
     ButtonControl,
     ButtonGesture,
-    ButtonInputPayload,
     DeviceStatus,
-    EncoderInputPayload,
     FeedbackPayload,
     ModePayload,
     RfidPayload,
@@ -88,18 +86,18 @@ class GizmoDevice:
         self._thread: threading.Thread | None = None
 
         self._ctx = AppContext(
-            publish_button=self._publish_button,
-            publish_encoder=self._publish_encoder,
+            publisher=self._publisher,
             request_redraw=self.mark_dirty,
         )
 
     def routes(self) -> tuple[MqttRoute[Any], ...]:
-        """Return inbound MQTT routes handled by this device."""
-        return (
-            MqttRoute(PcTopics.APP_STATE, self._handle_app_state),
+        """Return system and app-owned inbound MQTT routes."""
+        system_routes: tuple[MqttRoute[Any], ...] = (
             MqttRoute(PcTopics.FEEDBACK, self._handle_feedback),
             MqttRoute(PcTopics.STATUS, self._handle_pc_status),
         )
+        app_routes = tuple(route for app in self._registry.all() for route in app.routes(self._ctx))
+        return (*system_routes, *app_routes)
 
     @property
     def active_app(self) -> GizmoApp:
@@ -225,11 +223,6 @@ class GizmoDevice:
 
         self._active_app.on_input(event, self._ctx)
 
-    def _handle_app_state(self, state: AppStatePayload) -> None:
-        self._ctx.app_state = state
-        self._ctx.pc_online = True
-        self._dirty = True
-
     def _handle_feedback(self, fb: FeedbackPayload) -> None:
         self._ctx.feedback = fb
         self._ctx.feedback_expires_at = self._current_ts + (fb.duration_ms / 1000.0)
@@ -248,12 +241,6 @@ class GizmoDevice:
         self._publish_mode(mode)
         self._dirty = True
         logger.info("Switched active app to %s", mode.value)
-
-    def _publish_button(self, payload: ButtonInputPayload) -> None:
-        self._publisher.publish(PiTopics.APP_BUTTON, payload)
-
-    def _publish_encoder(self, payload: EncoderInputPayload) -> None:
-        self._publisher.publish(PiTopics.APP_ENCODER, payload)
 
     def _publish_mode(self, mode: AppMode) -> None:
         self._publisher.publish(PiTopics.MODE, ModePayload(mode=mode))
