@@ -21,7 +21,7 @@ GESTURE_TICK_S = 0.02
 class RpiInputBackend(InputBackend):
     """Interrupt-driven GPIO buttons/encoder and SPI0 MFRC522 RFID reader for RPi 4."""
 
-    def __init__(self, pins: PinMap, encoder_steps_per_detent: int = 4) -> None:
+    def __init__(self, pins: PinMap) -> None:
         self._pins = pins
         self._lock = threading.Lock()
         self._stop_event = threading.Event()
@@ -31,7 +31,6 @@ class RpiInputBackend(InputBackend):
             pins.button_green: ButtonStateMachine(ButtonControl.GREEN),
             pins.button_red: ButtonStateMachine(ButtonControl.RED),
         }
-        self._encoder_steps = encoder_steps_per_detent
         self._encoder_decoder: QuadratureDecoder | None = None
         self._encoder_agg = EncoderAggregator(window_s=0.05)
 
@@ -56,7 +55,6 @@ class RpiInputBackend(InputBackend):
         self._encoder_decoder = QuadratureDecoder(
             initial_a=GPIO.input(self._pins.encoder_left),
             initial_b=GPIO.input(self._pins.encoder_right),
-            steps_per_detent=self._encoder_steps,
         )
 
         GPIO.add_event_detect(

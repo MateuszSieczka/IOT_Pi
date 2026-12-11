@@ -37,9 +37,7 @@ class PiApplication:
             from pi_device.hardware.ssd1331 import SSD1331Display
 
             display = SSD1331Display(cfg.pins)
-            inputs = RpiInputBackend(
-                cfg.pins, encoder_steps_per_detent=cfg.encoder_steps_per_detent
-            )
+            inputs = RpiInputBackend(cfg.pins)
 
         self._display = display
         client_prefix = "gizmo-pi-sim" if cfg.sim else "gizmo-pi-device"

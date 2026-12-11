@@ -2,7 +2,7 @@ import logging
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from typing import Any, Generic, TypeAlias
+from typing import Any, Generic
 
 import paho.mqtt.client as mqtt
 from paho.mqtt.enums import CallbackAPIVersion
@@ -14,7 +14,6 @@ from shared.mqtt_topics import OwnerT, PayloadT, TopicSpec
 from shared.protocol import DeviceStatus, StatusPayload
 
 logger = logging.getLogger(__name__)
-
 
 
 class MqttPublisher(ABC, Generic[OwnerT]):

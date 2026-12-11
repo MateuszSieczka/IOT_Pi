@@ -19,7 +19,6 @@ class PiConfig:
     broker_host: str = "127.0.0.1"
     broker_port: int = 1883
     sim: bool = False
-    encoder_steps_per_detent: int = 4
     log_level: str = "INFO"
     pins: PinMap = PinMap()
 
@@ -29,13 +28,11 @@ def parse_args(argv: list[str] | None = None) -> PiConfig:
     parser.add_argument("--broker", default="127.0.0.1", help="MQTT broker host")
     parser.add_argument("--port", type=int, default=1883, help="MQTT broker port")
     parser.add_argument("--sim", action="store_true", help="Run desktop Tkinter simulator")
-    parser.add_argument("--encoder-steps", type=int, default=4, help="Quadrature steps per detent")
     parser.add_argument("--log-level", default="INFO", help="Logging level")
     args = parser.parse_args(argv)
     return PiConfig(
         broker_host=args.broker,
         broker_port=args.port,
         sim=args.sim,
-        encoder_steps_per_detent=args.encoder_steps,
         log_level=args.log_level.upper(),
     )
