@@ -6,9 +6,9 @@ from pydantic import BaseModel
 from pc_daemon.dispatcher import ActionDispatcher
 from pc_daemon.engine import (
     ActiveWindowEvent,
+    CallbackEvent,
     DaemonEngine,
     MqttConnectionEvent,
-    MqttMessageEvent,
     ReloadDbEvent,
 )
 from pc_daemon.plugins.base import ActionPlugin, ExecutionContext, PluginRegistry
@@ -64,7 +64,6 @@ def test_engine_window_rfid_and_input_routing(tmp_path: Path) -> None:
     registry.register(audio)
 
     pub = FakePublisher()
-    router = MqttRouter()
     dispatcher = ActionDispatcher(
         registry=registry,
         on_feedback=lambda fb: pub.publish(PcTopics.FEEDBACK, fb),
@@ -74,8 +73,11 @@ def test_engine_window_rfid_and_input_routing(tmp_path: Path) -> None:
         reload_snapshot=db.reload_snapshot,
         dispatcher=dispatcher,
         publisher=pub,
-        mqtt_router=router,
     )
+    router = MqttRouter(engine.routes())
+
+    def deliver(topic: str, payload: str) -> None:
+        engine.handle_event(CallbackEvent(lambda: router.dispatch(topic, payload)))
 
     try:
         assert set(router.topics) == {
@@ -97,19 +99,15 @@ def test_engine_window_rfid_and_input_routing(tmp_path: Path) -> None:
         assert latest_state.encoder_hint == "Tabs"
 
         # Input in APP mode triggers Chrome mapping
-        engine.handle_event(
-            MqttMessageEvent(
-                PiTopics.APP_BUTTON.name,
-                ButtonInputPayload(
-                    button=ButtonControl.GREEN, gesture=ButtonGesture.SHORT
-                ).model_dump_json(),
-            )
+        deliver(
+            PiTopics.APP_BUTTON.name,
+            ButtonInputPayload(
+                button=ButtonControl.GREEN, gesture=ButtonGesture.SHORT
+            ).model_dump_json(),
         )
-        engine.handle_event(
-            MqttMessageEvent(
-                PiTopics.APP_ENCODER.name,
-                EncoderInputPayload(delta=1).model_dump_json(),
-            )
+        deliver(
+            PiTopics.APP_ENCODER.name,
+            EncoderInputPayload(delta=1).model_dump_json(),
         )
         dispatcher.wait_idle()
         assert len(kb.calls) == 2
@@ -119,26 +117,18 @@ def test_engine_window_rfid_and_input_routing(tmp_path: Path) -> None:
         assert kb.calls[1][0].params.keys == ("ctrl", "tab")
 
         # Non-APP mode ignores PC input
-        engine.handle_event(
-            MqttMessageEvent(
-                PiTopics.MODE.name, ModePayload(mode=AppMode.POMODORO).model_dump_json()
-            )
-        )
-        engine.handle_event(
-            MqttMessageEvent(
-                PiTopics.APP_BUTTON.name,
-                ButtonInputPayload(
-                    button=ButtonControl.GREEN, gesture=ButtonGesture.SHORT
-                ).model_dump_json(),
-            )
+        deliver(PiTopics.MODE.name, ModePayload(mode=AppMode.POMODORO).model_dump_json())
+        deliver(
+            PiTopics.APP_BUTTON.name,
+            ButtonInputPayload(
+                button=ButtonControl.GREEN, gesture=ButtonGesture.SHORT
+            ).model_dump_json(),
         )
         dispatcher.wait_idle()
         assert len(kb.calls) == 2
 
         # RFID switches to Work profile and runs profile:enter automation
-        engine.handle_event(
-            MqttMessageEvent(PiTopics.RFID.name, RfidPayload(uid="SIM-WORK").model_dump_json())
-        )
+        deliver(PiTopics.RFID.name, RfidPayload(uid="SIM-WORK").model_dump_json())
         dispatcher.wait_idle()
         assert engine.active_profile.name == "Work"
         assert any(
@@ -148,9 +138,7 @@ def test_engine_window_rfid_and_input_routing(tmp_path: Path) -> None:
         )
 
         # Unknown RFID publishes error feedback
-        engine.handle_event(
-            MqttMessageEvent(PiTopics.RFID.name, RfidPayload(uid="UNKNOWN").model_dump_json())
-        )
+        deliver(PiTopics.RFID.name, RfidPayload(uid="UNKNOWN").model_dump_json())
         fb_msgs = [
             p for t, p in pub.messages if t == PcTopics.FEEDBACK and isinstance(p, FeedbackPayload)
         ]

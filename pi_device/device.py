@@ -2,16 +2,15 @@ import logging
 import queue
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TypeAlias
-
-from pydantic import ValidationError
+from typing import Any, TypeAlias
 
 from pi_device.apps import AppContext, AppRegistry, GizmoApp
 from pi_device.hardware.base import DisplayBackend, InputBackend, LedBackend
 from pi_device.input_events import ButtonEvent, InputEvent, RfidEvent
 from pi_device.ui import AppSwitcher, OledRenderer, SwitcherAction
-from shared.mqtt_client import MqttPublisher, MqttRouter
+from shared.mqtt_client import MqttPublisher, MqttRoute
 from shared.mqtt_topics import PcTopics, PiOwner, PiTopics
 from shared.protocol import (
     AppMode,
@@ -36,9 +35,8 @@ class HardwareInputEvent:
 
 
 @dataclass(frozen=True, slots=True)
-class MqttInboundEvent:
-    topic: str
-    payload: str
+class CallbackEvent:
+    action: Callable[[], None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,7 +49,7 @@ class DeviceStopEvent:
     pass
 
 
-DeviceEvent: TypeAlias = HardwareInputEvent | MqttInboundEvent | MqttLinkEvent | DeviceStopEvent
+DeviceEvent: TypeAlias = HardwareInputEvent | CallbackEvent | MqttLinkEvent | DeviceStopEvent
 
 
 class GizmoDevice:
@@ -64,7 +62,6 @@ class GizmoDevice:
         inputs: InputBackend,
         leds: LedBackend,
         publisher: MqttPublisher[PiOwner],
-        mqtt_router: MqttRouter,
         initial_mode: AppMode = AppMode.APP,
         min_frame_interval_s: float = 0.05,
     ) -> None:
@@ -73,7 +70,6 @@ class GizmoDevice:
         self._inputs = inputs
         self._leds = leds
         self._publisher = publisher
-        self._mqtt_router = mqtt_router
         self._min_frame_interval_s = min_frame_interval_s
 
         self._renderer = OledRenderer()
@@ -91,9 +87,14 @@ class GizmoDevice:
             publish_encoder=self._publish_encoder,
             request_redraw=self.mark_dirty,
         )
-        self._mqtt_router.register(PcTopics.APP_STATE, self._handle_app_state)
-        self._mqtt_router.register(PcTopics.FEEDBACK, self._handle_feedback)
-        self._mqtt_router.register(PcTopics.STATUS, self._handle_pc_status)
+
+    def routes(self) -> tuple[MqttRoute[Any], ...]:
+        """Return inbound MQTT routes handled by this device."""
+        return (
+            MqttRoute(PcTopics.APP_STATE, self._handle_app_state),
+            MqttRoute(PcTopics.FEEDBACK, self._handle_feedback),
+            MqttRoute(PcTopics.STATUS, self._handle_pc_status),
+        )
 
     @property
     def active_app(self) -> GizmoApp:
@@ -138,8 +139,8 @@ class GizmoDevice:
                 else:
                     self._ctx.pc_online = False
                 self._dirty = True
-            case MqttInboundEvent(topic=topic, payload=payload):
-                self._handle_mqtt(topic, payload)
+            case CallbackEvent(action=action):
+                action()
 
     def tick(self, now: float | None = None) -> None:
         """Expire feedback toasts and flush dirty frames within the FPS cap."""
@@ -201,13 +202,6 @@ class GizmoDevice:
             return
 
         self._active_app.on_input(event, self._ctx)
-
-    def _handle_mqtt(self, topic: str, payload: str) -> None:
-        try:
-            if not self._mqtt_router.dispatch(topic, payload):
-                logger.warning("Unhandled MQTT topic: %s", topic)
-        except ValidationError as exc:
-            logger.warning("Ignoring malformed MQTT payload on %s: %s", topic, exc)
 
     def _handle_app_state(self, state: AppStatePayload) -> None:
         self._ctx.app_state = state

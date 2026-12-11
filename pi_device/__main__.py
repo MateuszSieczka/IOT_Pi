@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from pi_device.apps import create_default_registry
 from pi_device.config import PiConfig, parse_args
-from pi_device.device import GizmoDevice, MqttInboundEvent, MqttLinkEvent
+from pi_device.device import CallbackEvent, GizmoDevice, MqttLinkEvent
 from pi_device.hardware import DisplayBackend, InputBackend, NullLedBackend
 from shared.mqtt_client import MqttBrokerConfig, MqttClient, MqttRouter
 from shared.mqtt_topics import PiOwner, PiTopics
@@ -43,7 +43,6 @@ class PiApplication:
 
         self._display = display
         client_prefix = "gizmo-pi-sim" if cfg.sim else "gizmo-pi-device"
-        self._router = MqttRouter()
         self._mqtt: MqttClient[PiOwner] = MqttClient(
             config=MqttBrokerConfig(
                 host=cfg.broker_host,
@@ -51,7 +50,6 @@ class PiApplication:
                 client_id=f"{client_prefix}-{os.getpid()}",
                 status_topic=PiTopics.STATUS,
             ),
-            router=self._router,
             on_message=self._on_mqtt_message,
             on_connection_change=self._on_mqtt_connection,
         )
@@ -61,12 +59,12 @@ class PiApplication:
             inputs=inputs,
             leds=NullLedBackend(),
             publisher=self._mqtt,
-            mqtt_router=self._router,
         )
+        self._router = MqttRouter(self._device.routes())
 
     def run(self) -> None:
         self._device.start()
-        self._mqtt.start()
+        self._mqtt.start(self._router.topics)
         try:
             if self._sim is not None:
                 self._sim.run_mainloop(on_close=lambda: None)
@@ -82,7 +80,7 @@ class PiApplication:
             self._display.close()
 
     def _on_mqtt_message(self, topic: str, payload: str) -> None:
-        self._device.post(MqttInboundEvent(topic, payload))
+        self._device.post(CallbackEvent(lambda: self._router.dispatch(topic, payload)))
 
     def _on_mqtt_connection(self, connected: bool) -> None:
         self._device.post(MqttLinkEvent(connected))

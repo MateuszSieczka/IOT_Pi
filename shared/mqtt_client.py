@@ -1,6 +1,6 @@
 import logging
 from abc import ABC, abstractmethod
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any, Generic, TypeAlias
 
@@ -8,6 +8,7 @@ import paho.mqtt.client as mqtt
 from paho.mqtt.enums import CallbackAPIVersion
 from paho.mqtt.properties import Properties
 from paho.mqtt.reasoncodes import ReasonCode
+from pydantic import ValidationError
 
 from shared.mqtt_topics import OwnerT, PayloadT, TopicSpec
 from shared.protocol import DeviceStatus, StatusPayload
@@ -25,33 +26,42 @@ class MqttPublisher(ABC, Generic[OwnerT]):
     def publish(self, topic: TopicSpec[OwnerT, PayloadT], payload: PayloadT) -> None: ...
 
 
-class MqttRouter:
-    """Payload-typed inbound MQTT message router supporting subscriptions from any producer."""
+@dataclass(frozen=True, slots=True)
+class MqttRoute(Generic[PayloadT]):
+    """Typed binding between an inbound MQTT topic and its payload handler."""
 
-    def __init__(self) -> None:
-        self._topics: dict[str, TopicSpec[Any, Any]] = {}
-        self._handlers: dict[str, Callable[[str], None]] = {}
+    topic: TopicSpec[Any, PayloadT]
+    handler: Callable[[PayloadT], None]
+
+    def dispatch(self, raw_payload: str) -> None:
+        self.handler(self.topic.parse(raw_payload))
+
+
+class MqttRouter:
+    """Immutable payload-typed inbound MQTT router supporting subscriptions from any producer."""
+
+    def __init__(self, routes: Iterable[MqttRoute[Any]] = ()) -> None:
+        self._routes: dict[str, MqttRoute[Any]] = {}
+        for route in routes:
+            if route.topic.name in self._routes:
+                raise ValueError(f"Duplicate MQTT route for topic: {route.topic.name}")
+            self._routes[route.topic.name] = route
 
     @property
     def topics(self) -> tuple[TopicSpec[Any, Any], ...]:
-        return tuple(self._topics.values())
-
-    def register(
-        self,
-        topic: TopicSpec[Any, PayloadT],
-        handler: Callable[[PayloadT], None],
-    ) -> None:
-        def _invoke(raw: str) -> None:
-            handler(topic.parse(raw))
-
-        self._topics[topic.name] = topic
-        self._handlers[topic.name] = _invoke
+        return tuple(route.topic for route in self._routes.values())
 
     def dispatch(self, topic_name: str, raw_payload: str) -> bool:
-        handler = self._handlers.get(topic_name)
-        if handler is None:
+        """Dispatch an inbound message, logging unknown topics or malformed payloads."""
+        route = self._routes.get(topic_name)
+        if route is None:
+            logger.warning("Unhandled MQTT topic: %s", topic_name)
             return False
-        handler(raw_payload)
+        try:
+            route.dispatch(raw_payload)
+        except ValidationError as exc:
+            logger.warning("Ignoring malformed MQTT payload on %s: %s", topic_name, exc)
+            return False
         return True
 
 
@@ -70,12 +80,11 @@ class MqttClient(MqttPublisher[OwnerT]):
     def __init__(
         self,
         config: MqttBrokerConfig[OwnerT],
-        router: MqttRouter,
         on_message: MessageHandler,
         on_connection_change: ConnectionHandler | None = None,
     ) -> None:
         self._config = config
-        self._router = router
+        self._topics: tuple[TopicSpec[Any, Any], ...] = ()
         self._on_message_cb = on_message
         self._on_connection_change = on_connection_change
         self._connected = False
@@ -111,8 +120,9 @@ class MqttClient(MqttPublisher[OwnerT]):
     def port(self) -> int:
         return self._config.port
 
-    def start(self) -> None:
-        """Connect asynchronously and start paho's background network thread."""
+    def start(self, topics: Iterable[TopicSpec[Any, Any]] = ()) -> None:
+        """Connect asynchronously, subscribe to topics on connect, and start paho's loop."""
+        self._topics = tuple(topics)
         self._client.connect_async(
             self._config.host,
             self._config.port,
@@ -134,7 +144,7 @@ class MqttClient(MqttPublisher[OwnerT]):
         self._connected = False
         if self._on_connection_change is not None:
             self._on_connection_change(False)
-        self.start()
+        self.start(self._topics)
 
     def stop(self) -> None:
         """Publish clean offline status and stop the MQTT network loop."""
@@ -164,7 +174,7 @@ class MqttClient(MqttPublisher[OwnerT]):
             return
 
         self._connected = True
-        for topic in self._router.topics:
+        for topic in self._topics:
             client.subscribe(topic.name, qos=topic.qos)
 
         if self._config.status_topic is not None:

@@ -3,9 +3,7 @@ import queue
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TypeAlias
-
-from pydantic import ValidationError
+from typing import Any, TypeAlias
 
 from pc_daemon.dispatcher import ActionDispatcher
 from pc_daemon.models import (
@@ -17,7 +15,7 @@ from pc_daemon.models import (
     TriggerType,
 )
 from pc_daemon.plugins.base import ExecutionContext
-from shared.mqtt_client import MqttPublisher, MqttRouter
+from shared.mqtt_client import MqttPublisher, MqttRoute
 from shared.mqtt_topics import PcOwner, PcTopics, PiTopics
 from shared.protocol import (
     AppMode,
@@ -47,9 +45,8 @@ class RuntimeStatus:
 
 
 @dataclass(frozen=True, slots=True)
-class MqttMessageEvent:
-    topic: str
-    payload: str
+class CallbackEvent:
+    action: Callable[[], None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,7 +70,7 @@ class StopEvent:
 
 
 EngineEvent: TypeAlias = (
-    MqttMessageEvent | MqttConnectionEvent | ActiveWindowEvent | ReloadDbEvent | StopEvent
+    CallbackEvent | MqttConnectionEvent | ActiveWindowEvent | ReloadDbEvent | StopEvent
 )
 
 StatusListener: TypeAlias = Callable[[RuntimeStatus], None]
@@ -89,7 +86,6 @@ class DaemonEngine:
         reload_snapshot: Callable[[], ConfigSnapshot],
         dispatcher: ActionDispatcher,
         publisher: MqttPublisher[PcOwner],
-        mqtt_router: MqttRouter,
         on_status_change: StatusListener | None = None,
         on_rfid_scan: RfidListener | None = None,
     ) -> None:
@@ -97,7 +93,6 @@ class DaemonEngine:
         self._reload_snapshot = reload_snapshot
         self._dispatcher = dispatcher
         self._publisher = publisher
-        self._mqtt_router = mqtt_router
         self._on_status_change = on_status_change
         self._on_rfid_scan = on_rfid_scan
 
@@ -115,11 +110,15 @@ class DaemonEngine:
         self._queue: queue.Queue[EngineEvent] = queue.Queue()
         self._thread: threading.Thread | None = None
 
-        self._mqtt_router.register(PiTopics.RFID, self._handle_rfid)
-        self._mqtt_router.register(PiTopics.APP_BUTTON, self._handle_button)
-        self._mqtt_router.register(PiTopics.APP_ENCODER, self._handle_encoder)
-        self._mqtt_router.register(PiTopics.MODE, self._handle_mode)
-        self._mqtt_router.register(PiTopics.STATUS, self._handle_pi_status)
+    def routes(self) -> tuple[MqttRoute[Any], ...]:
+        """Return inbound MQTT routes handled by this engine."""
+        return (
+            MqttRoute(PiTopics.RFID, self._handle_rfid),
+            MqttRoute(PiTopics.APP_BUTTON, self._handle_button),
+            MqttRoute(PiTopics.APP_ENCODER, self._handle_encoder),
+            MqttRoute(PiTopics.MODE, self._handle_mode),
+            MqttRoute(PiTopics.STATUS, self._handle_pi_status),
+        )
 
     @property
     def active_profile(self) -> Profile:
@@ -176,15 +175,8 @@ class DaemonEngine:
             case ReloadDbEvent():
                 self._reload_config()
 
-            case MqttMessageEvent(topic=topic, payload=payload):
-                self._handle_mqtt(topic, payload)
-
-    def _handle_mqtt(self, topic: str, payload: str) -> None:
-        try:
-            if not self._mqtt_router.dispatch(topic, payload):
-                logger.warning("Unhandled MQTT topic: %s", topic)
-        except ValidationError as exc:
-            logger.warning("Ignoring malformed MQTT payload on %s: %s", topic, exc)
+            case CallbackEvent(action=action):
+                action()
 
     def _handle_mode(self, msg: ModePayload) -> None:
         self._pi_mode = msg.mode
