@@ -19,12 +19,17 @@ from pc_daemon.engine import (
     RuntimeStatus,
 )
 from pc_daemon.plugins import AudioPlugin, KeyboardPlugin, PluginRegistry
+# SPOTIFY: moduł odpowiedzialny za kontakt ze Spotify Web API.
+from pc_daemon.spotify_player import SpotifyPlayer
 from pc_daemon.storage import Database
 from pc_daemon.tray import TrayController
 from pc_daemon.window_watcher import WindowWatcher
-from shared.mqtt_client import MqttBrokerConfig, MqttClient, MqttRouter
+# SPOTIFY: MqttRoute pozwala podłączyć nowy temat do istniejącego routera.
+from shared.mqtt_client import MqttBrokerConfig, MqttClient, MqttRoute, MqttRouter
 from shared.mqtt_topics import PcOwner, PcTopics
 from shared.protocol import FeedbackPayload
+# SPOTIFY: temat z pomiarem temperatury i UID karty.
+from shared.spotify_sensor import SENSORS
 
 
 def _configure_logging(level_name: str) -> None:
@@ -86,7 +91,15 @@ class DaemonApplication:
             on_status_change=self._on_status_change,
             on_rfid_scan=self._on_rfid_scan,
         )
-        self._router = MqttRouter(self._engine.routes())
+        # SPOTIFY: uruchomienie obsługi Spotify w głównym programie PC.
+        self._spotify = SpotifyPlayer(on_feedback=self._publish_feedback)
+
+        # SPOTIFY: rozszerzenie istniejącego routera MQTT o pomiary temperatury.
+        self._router = MqttRouter((
+            *self._engine.routes(),
+            MqttRoute(SENSORS, self._spotify.on_sample),
+        ))
+        # SPOTIFY: koniec integracji z routerem.
         self._api_deps = ApiDeps(
             database=self._database,
             engine=self._engine,
