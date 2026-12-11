@@ -1,19 +1,15 @@
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TypeAlias
+from typing import Any, TypeAlias
 
 from PIL.ImageDraw import ImageDraw
 
 from pi_device.hardware.base import LedBackend
 from pi_device.input_events import InputEvent
-from shared.protocol import (
-    AppMode,
-    AppStatePayload,
-    ButtonInputPayload,
-    EncoderInputPayload,
-    FeedbackPayload,
-)
+from shared.mqtt_client import MqttPublisher, MqttRoute
+from shared.mqtt_topics import PiOwner
+from shared.protocol import AppMode, FeedbackPayload
 
 Rect: TypeAlias = tuple[int, int, int, int]
 
@@ -31,24 +27,17 @@ class StatusBadge:
 
 
 class AppContext:
-    """Shared state and actions exposed to Gizmo apps."""
+    """Shared Mini-OS state and system services exposed to Gizmo apps."""
 
     def __init__(
         self,
-        publish_button: Callable[[ButtonInputPayload], None],
-        publish_encoder: Callable[[EncoderInputPayload], None],
+        publisher: MqttPublisher[PiOwner],
         request_redraw: Callable[[], None],
     ) -> None:
-        self.publish_button = publish_button
-        self.publish_encoder = publish_encoder
+        self.publisher = publisher
         self.request_redraw = request_redraw
         self.mqtt_connected: bool = False
         self.pc_online: bool = False
-        self.app_state: AppStatePayload = AppStatePayload(
-            profile="Default",
-            app_name="Waiting PC",
-            process_name="*",
-        )
         self.feedback: FeedbackPayload | None = None
         self.feedback_expires_at: float = 0.0
 
@@ -59,6 +48,9 @@ class GizmoApp(ABC):
     mode: AppMode
     title: str
     short_tag: str
+
+    def routes(self, ctx: AppContext) -> tuple[MqttRoute[Any], ...]:
+        return ()
 
     def on_enter(self, ctx: AppContext) -> None:
         pass

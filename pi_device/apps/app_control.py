@@ -1,9 +1,13 @@
+from typing import Any
+
 from PIL import ImageFont
 from PIL.ImageDraw import ImageDraw
 
 from pi_device.apps.base import AppContext, GizmoApp, Hints, Rect
 from pi_device.input_events import ButtonEvent, EncoderEvent, InputEvent
-from shared.protocol import AppMode, ButtonInputPayload, EncoderInputPayload
+from shared.mqtt_client import MqttRoute
+from shared.mqtt_topics import PcTopics, PiTopics
+from shared.protocol import AppMode, AppStatePayload, ButtonInputPayload, EncoderInputPayload
 
 FONT_SMALL = ImageFont.load_default(size=9)
 FONT_MAIN = ImageFont.load_default(size=12)
@@ -31,12 +35,30 @@ class AppControlApp(GizmoApp):
     title = "PC Control"
     short_tag = "APP"
 
+    def __init__(self) -> None:
+        self._state: AppStatePayload = AppStatePayload(
+            profile="Default",
+            app_name="Waiting PC",
+            process_name="*",
+        )
+
+    def routes(self, ctx: AppContext) -> tuple[MqttRoute[Any], ...]:
+        return (MqttRoute(PcTopics.APP_STATE, lambda state: self._handle_app_state(state, ctx)),)
+
+    def _handle_app_state(self, state: AppStatePayload, ctx: AppContext) -> None:
+        self._state = state
+        ctx.pc_online = True
+        ctx.request_redraw()
+
     def on_input(self, event: InputEvent, ctx: AppContext) -> None:
         match event:
             case ButtonEvent(button=button, gesture=gesture):
-                ctx.publish_button(ButtonInputPayload(button=button, gesture=gesture))
+                ctx.publisher.publish(
+                    PiTopics.APP_BUTTON,
+                    ButtonInputPayload(button=button, gesture=gesture),
+                )
             case EncoderEvent(delta=delta):
-                ctx.publish_encoder(EncoderInputPayload(delta=delta))
+                ctx.publisher.publish(PiTopics.APP_ENCODER, EncoderInputPayload(delta=delta))
 
     def render_body(self, draw: ImageDraw, box: Rect, ctx: AppContext) -> None:
         x0, y0, x1, _y1 = box
@@ -47,7 +69,7 @@ class AppControlApp(GizmoApp):
             draw.text((x0 + 4, y0 + 21), "Waiting MQTT...", font=FONT_SMALL, fill=COLOR_ENCODER)
             return
 
-        state = ctx.app_state
+        state = self._state
         profile_txt = _truncate(draw, state.profile, FONT_SMALL, width)
         app_txt = _truncate(draw, state.app_name, FONT_MAIN, width)
 
@@ -61,4 +83,4 @@ class AppControlApp(GizmoApp):
     def get_hints(self, ctx: AppContext) -> Hints:
         if not ctx.pc_online:
             return Hints()
-        return Hints(green=ctx.app_state.green_hint, red=ctx.app_state.red_hint)
+        return Hints(green=self._state.green_hint, red=self._state.red_hint)
