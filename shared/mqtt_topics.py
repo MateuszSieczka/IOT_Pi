@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Final, Generic, TypeVar, overload
+from typing import Final, Generic, TypeVar
 
 from pydantic import BaseModel, TypeAdapter
 
@@ -51,7 +51,6 @@ class TopicSpec(Generic[OwnerT, PayloadT]):
 class _TopicFactory(Generic[OwnerT]):
     """Creates TopicSpec descriptors bound to a single TopicOwner."""
 
-    @overload
     def __call__(
         self,
         name: str,
@@ -59,27 +58,17 @@ class _TopicFactory(Generic[OwnerT]):
         *,
         qos: int = 0,
         retain: bool = False,
-    ) -> TopicSpec[OwnerT, PayloadT]: ...
+    ) -> TopicSpec[OwnerT, PayloadT]:
+        return TopicSpec(name, TypeAdapter(payload_type), qos=qos, retain=retain)
 
-    @overload
-    def __call__(
+    def from_adapter(
         self,
         name: str,
-        payload_type: TypeAdapter[PayloadT],
-        *,
-        qos: int = 0,
-        retain: bool = False,
-    ) -> TopicSpec[OwnerT, PayloadT]: ...
-
-    def __call__(
-        self,
-        name: str,
-        payload_type: type[PayloadT] | TypeAdapter[PayloadT],
+        adapter: TypeAdapter[PayloadT],
         *,
         qos: int = 0,
         retain: bool = False,
     ) -> TopicSpec[OwnerT, PayloadT]:
-        adapter = payload_type if isinstance(payload_type, TypeAdapter) else TypeAdapter(payload_type)
         return TopicSpec(name, adapter, qos=qos, retain=retain)
 
 
@@ -94,7 +83,7 @@ class PiTopics:
     APP_BUTTON: Final = _pi("gizmo/in/app/button", ButtonInputPayload)
     APP_ENCODER: Final = _pi("gizmo/in/app/encoder", EncoderInputPayload)
     ENVIRONMENT: Final = _pi("gizmo/in/environment", EnvironmentPayload, retain=True)
-    SPOTIFY_CMD: Final = _pi("gizmo/in/spotify/cmd", SPOTIFY_COMMAND_ADAPTER)
+    SPOTIFY_CMD: Final = _pi.from_adapter("gizmo/in/spotify/cmd", SPOTIFY_COMMAND_ADAPTER)
     MODE: Final = _pi("gizmo/in/mode", ModePayload, retain=True)
     STATUS: Final = _pi("gizmo/status/pi", StatusPayload, qos=1, retain=True)
 
