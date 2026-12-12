@@ -32,10 +32,12 @@ from shared.protocol import (
     FeedbackPayload,
     ModePayload,
     RfidPayload,
-    SpotifyAction,
-    SpotifyCommandPayload,
     SpotifyMood,
+    SpotifyOpenPcAppCmd,
+    SpotifyPlayPauseCmd,
+    SpotifyRequestLoginCmd,
     SpotifyStatePayload,
+    SpotifyStatus,
 )
 
 
@@ -251,23 +253,30 @@ def test_spotify_app_skeleton_routes_commands_and_rendering() -> None:
     # Unlinked state: GREEN short requests login on PC
     deliver(
         PcTopics.SPOTIFY_STATE.name,
-        SpotifyStatePayload(linked=False).model_dump_json(),
+        SpotifyStatePayload(status=SpotifyStatus.UNLINKED).model_dump_json(),
         now=1.0,
     )
     device.handle_event(
         HardwareInputEvent(ButtonEvent(ButtonControl.GREEN, ButtonGesture.SHORT)), now=1.1
     )
-    assert (
-        PiTopics.SPOTIFY_CMD,
-        SpotifyCommandPayload(action=SpotifyAction.REQUEST_LOGIN),
-    ) in pub.messages
+    assert (PiTopics.SPOTIFY_CMD, SpotifyRequestLoginCmd()) in pub.messages
 
-    # Linked & playing state: renders body + badge and sends PLAY_PAUSE
+    # No devices state: GREEN short requests opening Spotify on PC
+    deliver(
+        PcTopics.SPOTIFY_STATE.name,
+        SpotifyStatePayload(status=SpotifyStatus.NO_DEVICES).model_dump_json(),
+        now=1.15,
+    )
+    device.handle_event(
+        HardwareInputEvent(ButtonEvent(ButtonControl.GREEN, ButtonGesture.SHORT)), now=1.18
+    )
+    assert (PiTopics.SPOTIFY_CMD, SpotifyOpenPcAppCmd()) in pub.messages
+
+    # Playing state: renders body + badge and sends SpotifyPlayPauseCmd
     deliver(
         PcTopics.SPOTIFY_STATE.name,
         SpotifyStatePayload(
-            linked=True,
-            is_playing=True,
+            status=SpotifyStatus.PLAYING,
             artist_name="Bonobo",
             track_name="Cirrus",
             volume_percent=60,
@@ -283,7 +292,4 @@ def test_spotify_app_skeleton_routes_commands_and_rendering() -> None:
     device.handle_event(
         HardwareInputEvent(ButtonEvent(ButtonControl.GREEN, ButtonGesture.SHORT)), now=1.4
     )
-    assert (
-        PiTopics.SPOTIFY_CMD,
-        SpotifyCommandPayload(action=SpotifyAction.PLAY_PAUSE),
-    ) in pub.messages
+    assert (PiTopics.SPOTIFY_CMD, SpotifyPlayPauseCmd()) in pub.messages

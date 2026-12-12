@@ -5,17 +5,24 @@ from PIL.ImageDraw import ImageDraw
 
 from pi_device.apps.base import AppContext, GizmoApp, Hints, Rect, StatusBadge
 from pi_device.input_events import ButtonEvent, InputEvent
+from pi_device.ui import truncate_text
 from shared.mqtt_client import MqttRoute
 from shared.mqtt_topics import PcTopics, PiTopics
 from shared.protocol import (
     AppMode,
     ButtonControl,
     ButtonGesture,
-    SpotifyAction,
-    SpotifyCommandPayload,
+    SpotifyCommand,
     SpotifyDevicesPayload,
+    SpotifyNextCmd,
+    SpotifyOpenPcAppCmd,
     SpotifyPlaylistsPayload,
+    SpotifyPlayPauseCmd,
+    SpotifyPreviousCmd,
+    SpotifyRefreshCmd,
+    SpotifyRequestLoginCmd,
     SpotifyStatePayload,
+    SpotifyStatus,
 )
 
 FONT_SMALL = ImageFont.load_default(size=9)
@@ -25,16 +32,6 @@ COLOR_ACCENT = (46, 213, 115)
 COLOR_TEXT = (245, 248, 255)
 COLOR_MUTED = (160, 175, 195)
 COLOR_OFFLINE = (235, 165, 80)
-
-
-def _truncate(
-    draw: ImageDraw, text: str, font: ImageFont.FreeTypeFont | ImageFont.ImageFont, max_w: int
-) -> str:
-    if draw.textlength(text, font=font) <= max_w:
-        return text
-    while text and draw.textlength(text + "..", font=font) > max_w:
-        text = text[:-1]
-    return text + ".."
 
 
 class SpotifyApp(GizmoApp):
@@ -61,29 +58,27 @@ class SpotifyApp(GizmoApp):
 
     def on_enter(self, ctx: AppContext) -> None:
         if ctx.pc_online:
-            self._send_cmd(ctx, SpotifyCommandPayload(action=SpotifyAction.REFRESH))
+            self._send_cmd(ctx, SpotifyRefreshCmd())
 
     def on_input(self, event: InputEvent, ctx: AppContext) -> None:
-        if not ctx.pc_online:
+        if not ctx.pc_online or not isinstance(event, ButtonEvent):
             return
 
-        if not self._state.linked:
-            if (
-                isinstance(event, ButtonEvent)
-                and event.button == ButtonControl.GREEN
-                and event.gesture == ButtonGesture.SHORT
-            ):
-                self._send_cmd(ctx, SpotifyCommandPayload(action=SpotifyAction.REQUEST_LOGIN))
-            return
-
-        # TODO(spotify): handle Now Playing, Playlists, and Devices views (encoder + buttons).
-        if isinstance(event, ButtonEvent):
-            if event.button == ButtonControl.GREEN and event.gesture == ButtonGesture.SHORT:
-                self._send_cmd(ctx, SpotifyCommandPayload(action=SpotifyAction.PLAY_PAUSE))
-            elif event.button == ButtonControl.GREEN and event.gesture == ButtonGesture.DOUBLE:
-                self._send_cmd(ctx, SpotifyCommandPayload(action=SpotifyAction.NEXT))
-            elif event.button == ButtonControl.RED and event.gesture == ButtonGesture.DOUBLE:
-                self._send_cmd(ctx, SpotifyCommandPayload(action=SpotifyAction.PREVIOUS))
+        match self._state.status:
+            case SpotifyStatus.UNLINKED:
+                if event == ButtonEvent(ButtonControl.GREEN, ButtonGesture.SHORT):
+                    self._send_cmd(ctx, SpotifyRequestLoginCmd())
+            case SpotifyStatus.NO_DEVICES:
+                if event == ButtonEvent(ButtonControl.GREEN, ButtonGesture.SHORT):
+                    self._send_cmd(ctx, SpotifyOpenPcAppCmd())
+            case _:
+                # TODO(spotify): handle Playlists and Devices views + encoder volume/scroll.
+                if event == ButtonEvent(ButtonControl.GREEN, ButtonGesture.SHORT):
+                    self._send_cmd(ctx, SpotifyPlayPauseCmd())
+                elif event == ButtonEvent(ButtonControl.GREEN, ButtonGesture.DOUBLE):
+                    self._send_cmd(ctx, SpotifyNextCmd())
+                elif event == ButtonEvent(ButtonControl.RED, ButtonGesture.DOUBLE):
+                    self._send_cmd(ctx, SpotifyPreviousCmd())
 
     def render_body(self, draw: ImageDraw, box: Rect, ctx: AppContext) -> None:
         x0, y0, x1, _y1 = box
@@ -94,39 +89,45 @@ class SpotifyApp(GizmoApp):
             draw.text((x0 + 4, y0 + 21), "Waiting MQTT...", font=FONT_SMALL, fill=COLOR_MUTED)
             return
 
-        if not self._state.linked:
-            draw.text((x0 + 4, y0 + 4), "Spotify", font=FONT_MAIN, fill=COLOR_ACCENT)
-            draw.text((x0 + 4, y0 + 20), "Not linked", font=FONT_SMALL, fill=COLOR_MUTED)
-            return
+        match self._state.status:
+            case SpotifyStatus.UNLINKED:
+                draw.text((x0 + 4, y0 + 4), "Spotify", font=FONT_MAIN, fill=COLOR_ACCENT)
+                draw.text((x0 + 4, y0 + 20), "Not linked", font=FONT_SMALL, fill=COLOR_MUTED)
+            case SpotifyStatus.NO_DEVICES:
+                draw.text((x0 + 4, y0 + 4), "No device", font=FONT_MAIN, fill=COLOR_OFFLINE)
+                draw.text((x0 + 4, y0 + 20), "Open Spotify", font=FONT_SMALL, fill=COLOR_MUTED)
+            case _:
+                artist = truncate_text(draw, self._state.artist_name or "Spotify", FONT_SMALL, width)
+                track = truncate_text(draw, self._state.track_name or "Idle", FONT_MAIN, width)
+                draw.text((x0 + 3, y0 + 2), artist, font=FONT_SMALL, fill=COLOR_ACCENT)
+                draw.text((x0 + 3, y0 + 13), track, font=FONT_MAIN, fill=COLOR_TEXT)
 
-        artist = _truncate(draw, self._state.artist_name or "Spotify", FONT_SMALL, width)
-        track = _truncate(draw, self._state.track_name or "Idle", FONT_MAIN, width)
-        draw.text((x0 + 3, y0 + 2), artist, font=FONT_SMALL, fill=COLOR_ACCENT)
-        draw.text((x0 + 3, y0 + 13), track, font=FONT_MAIN, fill=COLOR_TEXT)
-
-        meta_parts: list[str] = []
-        if self._state.mood is not None:
-            meta_parts.append(self._state.mood.value.capitalize())
-        if self._state.temperature_c is not None:
-            meta_parts.append(f"{self._state.temperature_c:.0f}C")
-        if self._state.volume_percent is not None:
-            meta_parts.append(f"{self._state.volume_percent}%")
-        if meta_parts:
-            meta = _truncate(draw, " ".join(meta_parts), FONT_SMALL, width)
-            draw.text((x0 + 3, y0 + 27), meta, font=FONT_SMALL, fill=COLOR_MUTED)
+                meta_parts: list[str] = []
+                if self._state.mood is not None:
+                    meta_parts.append(self._state.mood.value.capitalize())
+                if self._state.temperature_c is not None:
+                    meta_parts.append(f"{self._state.temperature_c:.0f}C")
+                if self._state.volume_percent is not None:
+                    meta_parts.append(f"{self._state.volume_percent}%")
+                if meta_parts:
+                    meta = truncate_text(draw, " ".join(meta_parts), FONT_SMALL, width)
+                    draw.text((x0 + 3, y0 + 27), meta, font=FONT_SMALL, fill=COLOR_MUTED)
 
     def get_hints(self, ctx: AppContext) -> Hints:
         if not ctx.pc_online:
             return Hints()
-        if not self._state.linked:
-            return Hints(green="Login", red="Hold:Menu")
-        return Hints(
-            green="Pause" if self._state.is_playing else "Play",
-            red="Lists",
-        )
+        match self._state.status:
+            case SpotifyStatus.UNLINKED:
+                return Hints(green="Login", red="Hold:Menu")
+            case SpotifyStatus.NO_DEVICES:
+                return Hints(green="Open PC", red="Hold:Menu")
+            case SpotifyStatus.PLAYING:
+                return Hints(green="Pause", red="Lists")
+            case _:
+                return Hints(green="Play", red="Lists")
 
     def get_status_badge(self, ctx: AppContext) -> StatusBadge | None:
-        if ctx.pc_online and self._state.linked and self._state.is_playing:
+        if ctx.pc_online and self._state.status == SpotifyStatus.PLAYING:
             return StatusBadge(">", color=COLOR_ACCENT)
         return None
 
@@ -143,5 +144,5 @@ class SpotifyApp(GizmoApp):
         self._devices = devices
         ctx.request_redraw()
 
-    def _send_cmd(self, ctx: AppContext, cmd: SpotifyCommandPayload) -> None:
+    def _send_cmd(self, ctx: AppContext, cmd: SpotifyCommand) -> None:
         ctx.publisher.publish(PiTopics.SPOTIFY_CMD, cmd)

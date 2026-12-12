@@ -57,7 +57,7 @@ class SimulatorHost(DisplayBackend, InputBackend, EnvironmentSensorBackend):
     def __init__(self) -> None:
         self._frame_queue: queue.Queue[Image.Image] = queue.Queue(maxsize=4)
         self._on_event: InputCallback | None = None
-        self._on_env_change: Callable[[], object] | None = None
+        self._on_env_change: Callable[[], None] | None = None
         self._env_reading = SIM_ENV_PRESETS[1][1]
         self._photo: ImageTk.PhotoImage | None = None
         self._top_hwnd: int | None = None
@@ -97,7 +97,7 @@ class SimulatorHost(DisplayBackend, InputBackend, EnvironmentSensorBackend):
     def read(self) -> EnvironmentReading:
         return self._env_reading
 
-    def set_env_change_callback(self, callback: Callable[[], object]) -> None:
+    def set_env_change_callback(self, callback: Callable[[], None]) -> None:
         self._on_env_change = callback
 
     def run_mainloop(self, on_close: Callable[[], None]) -> None:

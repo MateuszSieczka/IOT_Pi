@@ -74,7 +74,7 @@ class PiApplication:
             interval_s=cfg.sensor_interval_s,
         )
         if self._sim is not None:
-            self._sim.set_env_change_callback(self._env_poller.poll_once)
+            self._sim.set_env_change_callback(self._env_poller.trigger)
         self._router = MqttRouter(self._device.routes())
 
     def run(self) -> None:

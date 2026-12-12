@@ -15,15 +15,18 @@ from shared.protocol import (
     FeedbackPayload,
     ModePayload,
     RfidPayload,
-    SpotifyAction,
-    SpotifyCommandPayload,
     SpotifyDeviceItem,
     SpotifyDevicesPayload,
     SpotifyMood,
     SpotifyPlaylistItem,
     SpotifyPlaylistSource,
     SpotifyPlaylistsPayload,
+    SpotifyPlayPauseCmd,
+    SpotifyPlayPlaylistCmd,
+    SpotifySelectDeviceCmd,
     SpotifyStatePayload,
+    SpotifyStatus,
+    SpotifyVolumeDeltaCmd,
     StatusPayload,
 )
 
@@ -107,15 +110,16 @@ def test_environment_and_spotify_payload_roundtrips() -> None:
     env = EnvironmentPayload(temperature_c=18.5, pressure_hpa=1002.4, humidity_pct=55.0)
     assert PiTopics.ENVIRONMENT.parse(env.model_dump_json()) == env
 
-    cmd = SpotifyCommandPayload(
-        action=SpotifyAction.PLAY_PLAYLIST,
-        playlist_uri="spotify:playlist:abc123",
-    )
-    assert PiTopics.SPOTIFY_CMD.parse(cmd.model_dump_json()) == cmd
+    for cmd in (
+        SpotifyPlayPauseCmd(),
+        SpotifyVolumeDeltaCmd(delta=-2),
+        SpotifyPlayPlaylistCmd(playlist_uri="spotify:playlist:abc123"),
+        SpotifySelectDeviceCmd(device_id="dev-1"),
+    ):
+        assert PiTopics.SPOTIFY_CMD.parse(cmd.model_dump_json()) == cmd
 
     state = SpotifyStatePayload(
-        linked=True,
-        is_playing=True,
+        status=SpotifyStatus.PLAYING,
         track_name="Nuvole Bianche",
         artist_name="Ludovico Einaudi",
         volume_percent=65,
@@ -143,10 +147,13 @@ def test_environment_and_spotify_payload_roundtrips() -> None:
     assert PcTopics.SPOTIFY_DEVICES.parse(devices.model_dump_json()) == devices
 
 
-def test_spotify_command_validates_required_action_fields() -> None:
-    with pytest.raises(ValidationError):
-        SpotifyCommandPayload(action=SpotifyAction.PLAY_PLAYLIST)
-    with pytest.raises(ValidationError):
-        SpotifyCommandPayload(action=SpotifyAction.SELECT_DEVICE)
-    with pytest.raises(ValidationError):
-        SpotifyCommandPayload(action=SpotifyAction.VOLUME_DELTA)
+def test_spotify_command_rejects_missing_or_extra_fields() -> None:
+    for raw in (
+        '{"action": "play_playlist"}',
+        '{"action": "select_device"}',
+        '{"action": "volume_delta"}',
+        '{"action": "play_pause", "delta": 5}',
+        '{"action": "unknown"}',
+    ):
+        with pytest.raises(ValidationError):
+            PiTopics.SPOTIFY_CMD.parse(raw)

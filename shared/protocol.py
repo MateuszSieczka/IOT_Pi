@@ -1,6 +1,7 @@
 from enum import StrEnum
+from typing import Annotated, Literal, TypeAlias
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 
 class ButtonControl(StrEnum):
@@ -28,6 +29,10 @@ class DeviceStatus(StrEnum):
 
 class _PayloadModel(BaseModel):
     model_config = ConfigDict(frozen=True)
+
+
+class _StrictPayloadModel(_PayloadModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
 
 class RfidPayload(_PayloadModel):
@@ -66,6 +71,24 @@ class StatusPayload(_PayloadModel):
     status: DeviceStatus
 
 
+class EnvironmentPayload(_PayloadModel):
+    temperature_c: float | None = Field(default=None, ge=-55.0, le=125.0, allow_inf_nan=False)
+    pressure_hpa: float | None = Field(default=None, ge=300.0, le=1200.0, allow_inf_nan=False)
+    humidity_pct: float | None = Field(default=None, ge=0.0, le=100.0, allow_inf_nan=False)
+
+
+# --- Spotify protocol ---
+
+
+class SpotifyStatus(StrEnum):
+    UNLINKED = "unlinked"
+    NO_DEVICES = "no_devices"
+    CHOOSE_DEVICE = "choose_device"
+    IDLE = "idle"
+    PLAYING = "playing"
+    PAUSED = "paused"
+
+
 class SpotifyMood(StrEnum):
     COZY = "cozy"
     FOCUS = "focus"
@@ -92,40 +115,69 @@ class SpotifyAction(StrEnum):
     REFRESH = "refresh"
 
 
-class EnvironmentPayload(_PayloadModel):
-    temperature_c: float | None = Field(default=None, ge=-55.0, le=125.0, allow_inf_nan=False)
-    pressure_hpa: float | None = Field(default=None, ge=300.0, le=1200.0, allow_inf_nan=False)
-    humidity_pct: float | None = Field(default=None, ge=0.0, le=100.0, allow_inf_nan=False)
+class SpotifyPlayPauseCmd(_StrictPayloadModel):
+    action: Literal[SpotifyAction.PLAY_PAUSE] = SpotifyAction.PLAY_PAUSE
 
 
-class SpotifyCommandPayload(_PayloadModel):
-    action: SpotifyAction
-    delta: int | None = None
-    playlist_uri: str | None = None
-    device_id: str | None = None
+class SpotifyNextCmd(_StrictPayloadModel):
+    action: Literal[SpotifyAction.NEXT] = SpotifyAction.NEXT
 
-    @model_validator(mode="after")
-    def _validate_action_args(self) -> "SpotifyCommandPayload":
-        if self.action == SpotifyAction.VOLUME_DELTA and self.delta is None:
-            raise ValueError("volume_delta requires delta")
-        if self.action == SpotifyAction.PLAY_PLAYLIST and not self.playlist_uri:
-            raise ValueError("play_playlist requires playlist_uri")
-        if self.action == SpotifyAction.SELECT_DEVICE and not self.device_id:
-            raise ValueError("select_device requires device_id")
-        return self
+
+class SpotifyPreviousCmd(_StrictPayloadModel):
+    action: Literal[SpotifyAction.PREVIOUS] = SpotifyAction.PREVIOUS
+
+
+class SpotifyVolumeDeltaCmd(_StrictPayloadModel):
+    action: Literal[SpotifyAction.VOLUME_DELTA] = SpotifyAction.VOLUME_DELTA
+    delta: int
+
+
+class SpotifyPlayPlaylistCmd(_StrictPayloadModel):
+    action: Literal[SpotifyAction.PLAY_PLAYLIST] = SpotifyAction.PLAY_PLAYLIST
+    playlist_uri: str = Field(min_length=1)
+
+
+class SpotifySelectDeviceCmd(_StrictPayloadModel):
+    action: Literal[SpotifyAction.SELECT_DEVICE] = SpotifyAction.SELECT_DEVICE
+    device_id: str = Field(min_length=1)
+
+
+class SpotifyOpenPcAppCmd(_StrictPayloadModel):
+    action: Literal[SpotifyAction.OPEN_PC_APP] = SpotifyAction.OPEN_PC_APP
+
+
+class SpotifyRequestLoginCmd(_StrictPayloadModel):
+    action: Literal[SpotifyAction.REQUEST_LOGIN] = SpotifyAction.REQUEST_LOGIN
+
+
+class SpotifyRefreshCmd(_StrictPayloadModel):
+    action: Literal[SpotifyAction.REFRESH] = SpotifyAction.REFRESH
+
+
+SpotifyCommand: TypeAlias = Annotated[
+    SpotifyPlayPauseCmd
+    | SpotifyNextCmd
+    | SpotifyPreviousCmd
+    | SpotifyVolumeDeltaCmd
+    | SpotifyPlayPlaylistCmd
+    | SpotifySelectDeviceCmd
+    | SpotifyOpenPcAppCmd
+    | SpotifyRequestLoginCmd
+    | SpotifyRefreshCmd,
+    Field(discriminator="action"),
+]
+
+SPOTIFY_COMMAND_ADAPTER: TypeAdapter[SpotifyCommand] = TypeAdapter(SpotifyCommand)
 
 
 class SpotifyStatePayload(_PayloadModel):
-    linked: bool = False
-    is_playing: bool = False
+    status: SpotifyStatus = SpotifyStatus.UNLINKED
     track_name: str = ""
     artist_name: str = ""
     volume_percent: int | None = Field(default=None, ge=0, le=100)
     device_name: str = ""
     mood: SpotifyMood | None = None
     temperature_c: float | None = Field(default=None, ge=-55.0, le=125.0, allow_inf_nan=False)
-    choose_device: bool = False
-    no_devices: bool = False
 
 
 class SpotifyPlaylistItem(_PayloadModel):

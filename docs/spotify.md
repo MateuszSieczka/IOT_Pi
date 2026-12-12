@@ -49,7 +49,7 @@ Bez ręcznego przypisywania playlist i bez dopasowywania po słowach kluczowych 
 - **Tematy MQTT:**
   - `PiTopics.ENVIRONMENT` (`gizmo/in/environment`, `retain=True`) — `temperature_c`, `pressure_hpa`, `humidity_pct`.
   - `PiTopics.SPOTIFY_CMD` (`gizmo/in/spotify/cmd`) — unia komend (`play_pause`, `next`, `previous`, `volume_delta`, `play_playlist`, `select_device`, `open_pc_app`, `request_login`, `refresh`).
-  - `PcTopics.SPOTIFY_STATE` (`gizmo/out/spotify/state`, `retain=True`) — status połączenia, utwór, artysta, `is_playing`, głośność, aktywne urządzenie, nastrój + temperatura, flaga `choose_device`.
+  - `PcTopics.SPOTIFY_STATE` (`gizmo/out/spotify/state`, `retain=True`) — `status` (`unlinked` / `no_devices` / `choose_device` / `idle` / `playing` / `paused`), utwór, artysta, głośność, aktywne urządzenie, nastrój + temperatura.
   - `PcTopics.SPOTIFY_PLAYLISTS` (`gizmo/out/spotify/playlists`, `retain=True`) — krótka lista polecanych + własnych `(uri, name, source)`.
   - `PcTopics.SPOTIFY_DEVICES` (`gizmo/out/spotify/devices`, `retain=True`) — lista `(id, name, is_active)`.
 - **Widoki `SpotifyApp` (`pi_device/apps/spotify.py`):**

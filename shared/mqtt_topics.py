@@ -1,9 +1,10 @@
 from dataclasses import dataclass
-from typing import Final, Generic, TypeVar
+from typing import Final, Generic, TypeVar, overload
 
-from pydantic import BaseModel
+from pydantic import BaseModel, TypeAdapter
 
 from shared.protocol import (
+    SPOTIFY_COMMAND_ADAPTER,
     AppStatePayload,
     ButtonInputPayload,
     EncoderInputPayload,
@@ -11,7 +12,6 @@ from shared.protocol import (
     FeedbackPayload,
     ModePayload,
     RfidPayload,
-    SpotifyCommandPayload,
     SpotifyDevicesPayload,
     SpotifyPlaylistsPayload,
     SpotifyStatePayload,
@@ -40,17 +40,18 @@ class TopicSpec(Generic[OwnerT, PayloadT]):
     """Owner- and payload-typed MQTT topic descriptor."""
 
     name: str
-    payload_type: type[PayloadT]
+    adapter: TypeAdapter[PayloadT]
     qos: int = 0
     retain: bool = False
 
     def parse(self, raw: str) -> PayloadT:
-        return self.payload_type.model_validate_json(raw)
+        return self.adapter.validate_json(raw)
 
 
 class _TopicFactory(Generic[OwnerT]):
     """Creates TopicSpec descriptors bound to a single TopicOwner."""
 
+    @overload
     def __call__(
         self,
         name: str,
@@ -58,8 +59,28 @@ class _TopicFactory(Generic[OwnerT]):
         *,
         qos: int = 0,
         retain: bool = False,
+    ) -> TopicSpec[OwnerT, PayloadT]: ...
+
+    @overload
+    def __call__(
+        self,
+        name: str,
+        payload_type: TypeAdapter[PayloadT],
+        *,
+        qos: int = 0,
+        retain: bool = False,
+    ) -> TopicSpec[OwnerT, PayloadT]: ...
+
+    def __call__(
+        self,
+        name: str,
+        payload_type: type[PayloadT] | TypeAdapter[PayloadT],
+        *,
+        qos: int = 0,
+        retain: bool = False,
     ) -> TopicSpec[OwnerT, PayloadT]:
-        return TopicSpec(name, payload_type, qos=qos, retain=retain)
+        adapter = payload_type if isinstance(payload_type, TypeAdapter) else TypeAdapter(payload_type)
+        return TopicSpec(name, adapter, qos=qos, retain=retain)
 
 
 _pi = _TopicFactory[PiOwner]()
@@ -73,7 +94,7 @@ class PiTopics:
     APP_BUTTON: Final = _pi("gizmo/in/app/button", ButtonInputPayload)
     APP_ENCODER: Final = _pi("gizmo/in/app/encoder", EncoderInputPayload)
     ENVIRONMENT: Final = _pi("gizmo/in/environment", EnvironmentPayload, retain=True)
-    SPOTIFY_CMD: Final = _pi("gizmo/in/spotify/cmd", SpotifyCommandPayload)
+    SPOTIFY_CMD: Final = _pi("gizmo/in/spotify/cmd", SPOTIFY_COMMAND_ADAPTER)
     MODE: Final = _pi("gizmo/in/mode", ModePayload, retain=True)
     STATUS: Final = _pi("gizmo/status/pi", StatusPayload, qos=1, retain=True)
 

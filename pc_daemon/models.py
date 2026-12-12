@@ -1,5 +1,6 @@
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 
 from pc_daemon.steps import (
@@ -111,6 +112,20 @@ class Automation:
     trigger: TriggerType
     enabled: bool
     steps: tuple[ActionStep, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class SpotifyPlayEvent:
+    """Detached record of a playlist play captured with ambient sensor context."""
+
+    id: int
+    played_at: datetime
+    profile_id: int | None
+    playlist_uri: str
+    playlist_name: str
+    temperature_c: float | None = None
+    pressure_hpa: float | None = None
+    humidity_pct: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -232,6 +247,7 @@ __all__ = [
     "ProcessAudioTarget",
     "Profile",
     "SpecialKey",
+    "SpotifyPlayEvent",
     "TriggerType",
     "WsEventType",
 ]

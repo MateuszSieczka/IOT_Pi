@@ -1,4 +1,3 @@
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
@@ -13,6 +12,7 @@ from pc_daemon.models import (
     Mapping,
     MappingSlot,
     Profile,
+    SpotifyPlayEvent,
     TriggerType,
 )
 from pc_daemon.steps import ActionStep, parse_action_step
@@ -23,20 +23,6 @@ from pc_daemon.storage.orm import (
     ProfileORM,
     SpotifyPlayHistoryORM,
 )
-
-
-@dataclass(frozen=True, slots=True)
-class SpotifyPlayEvent:
-    """Detached record of a playlist play captured with ambient sensor context."""
-
-    id: int
-    played_at: datetime
-    profile_id: int | None
-    playlist_uri: str
-    playlist_name: str
-    temperature_c: float | None = None
-    pressure_hpa: float | None = None
-    humidity_pct: float | None = None
 
 
 def _ensure_utc(dt: datetime) -> datetime:

@@ -5,6 +5,7 @@ from PIL.ImageDraw import ImageDraw
 
 from pi_device.apps.base import AppContext, GizmoApp, Hints, Rect
 from pi_device.input_events import ButtonEvent, EncoderEvent, InputEvent
+from pi_device.ui import truncate_text
 from shared.mqtt_client import MqttRoute
 from shared.mqtt_topics import PcTopics, PiTopics
 from shared.protocol import AppMode, AppStatePayload, ButtonInputPayload, EncoderInputPayload
@@ -16,16 +17,6 @@ COLOR_PROFILE = (100, 210, 255)
 COLOR_APP = (255, 255, 255)
 COLOR_ENCODER = (160, 175, 195)
 COLOR_OFFLINE = (235, 165, 80)
-
-
-def _truncate(
-    draw: ImageDraw, text: str, font: ImageFont.FreeTypeFont | ImageFont.ImageFont, max_w: int
-) -> str:
-    if draw.textlength(text, font=font) <= max_w:
-        return text
-    while text and draw.textlength(text + "..", font=font) > max_w:
-        text = text[:-1]
-    return text + ".."
 
 
 class AppControlApp(GizmoApp):
@@ -70,14 +61,14 @@ class AppControlApp(GizmoApp):
             return
 
         state = self._state
-        profile_txt = _truncate(draw, state.profile, FONT_SMALL, width)
-        app_txt = _truncate(draw, state.app_name, FONT_MAIN, width)
+        profile_txt = truncate_text(draw, state.profile, FONT_SMALL, width)
+        app_txt = truncate_text(draw, state.app_name, FONT_MAIN, width)
 
         draw.text((x0 + 3, y0 + 2), profile_txt, font=FONT_SMALL, fill=COLOR_PROFILE)
         draw.text((x0 + 3, y0 + 13), app_txt, font=FONT_MAIN, fill=COLOR_APP)
 
         if state.encoder_hint:
-            enc_txt = _truncate(draw, f"<> {state.encoder_hint}", FONT_SMALL, width)
+            enc_txt = truncate_text(draw, f"<> {state.encoder_hint}", FONT_SMALL, width)
             draw.text((x0 + 3, y0 + 27), enc_txt, font=FONT_SMALL, fill=COLOR_ENCODER)
 
     def get_hints(self, ctx: AppContext) -> Hints:

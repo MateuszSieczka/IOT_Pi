@@ -37,6 +37,20 @@ def _clip(
     return text
 
 
+def truncate_text(
+    draw: ImageDraw.ImageDraw,
+    text: str,
+    font: ImageFont.FreeTypeFont | ImageFont.ImageFont,
+    max_w: int,
+) -> str:
+    """Truncate text with a '..' suffix so it fits within max_w pixels."""
+    if draw.textlength(text, font=font) <= max_w:
+        return text
+    while text and draw.textlength(text + "..", font=font) > max_w:
+        text = text[:-1]
+    return text + ".."
+
+
 class OledRenderer:
     """Renders Gizmo's 3-zone layout (status bar, body, hints) into a 96x64 RGB image."""
 
