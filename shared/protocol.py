@@ -89,6 +89,14 @@ class SpotifyStatus(StrEnum):
     PAUSED = "paused"
 
 
+class SpotifyMood(StrEnum):
+    COZY = "cozy"
+    FOCUS = "focus"
+    CHILL = "chill"
+    VIBE = "vibe"
+    UPBEAT = "upbeat"
+
+
 class SpotifyPlaylistSource(StrEnum):
     LEARNED = "learned"
     DISCOVERED = "discovered"
@@ -168,7 +176,7 @@ class SpotifyStatePayload(_PayloadModel):
     artist_name: str = ""
     volume_percent: int | None = Field(default=None, ge=0, le=100)
     device_name: str = ""
-    mood: str = ""
+    mood: SpotifyMood | None = None
     temperature_c: float | None = Field(default=None, ge=-55.0, le=125.0, allow_inf_nan=False)
 
 
@@ -179,7 +187,7 @@ class SpotifyPlaylistItem(_PayloadModel):
 
 
 class SpotifyPlaylistsPayload(_PayloadModel):
-    mood: str = ""
+    mood: SpotifyMood | None = None
     items: tuple[SpotifyPlaylistItem, ...] = ()
 
 
