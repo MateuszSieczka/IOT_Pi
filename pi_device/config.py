@@ -20,6 +20,7 @@ class PiConfig:
     broker_port: int = 1883
     sim: bool = False
     log_level: str = "INFO"
+    sensor_interval_s: float = 30.0
     pins: PinMap = PinMap()
 
 
@@ -29,10 +30,17 @@ def parse_args(argv: list[str] | None = None) -> PiConfig:
     parser.add_argument("--port", type=int, default=1883, help="MQTT broker port")
     parser.add_argument("--sim", action="store_true", help="Run desktop Tkinter simulator")
     parser.add_argument("--log-level", default="INFO", help="Logging level")
+    parser.add_argument(
+        "--sensor-interval",
+        type=float,
+        default=30.0,
+        help="Environment sensor publish interval in seconds",
+    )
     args = parser.parse_args(argv)
     return PiConfig(
         broker_host=args.broker,
         broker_port=args.port,
         sim=args.sim,
         log_level=args.log_level.upper(),
+        sensor_interval_s=args.sensor_interval,
     )

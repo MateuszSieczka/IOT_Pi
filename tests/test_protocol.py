@@ -1,4 +1,5 @@
 import pytest
+from pydantic import ValidationError
 
 from shared.mqtt_client import MqttRoute, MqttRouter
 from shared.mqtt_topics import PcTopics, PiTopics
@@ -10,9 +11,19 @@ from shared.protocol import (
     ButtonInputPayload,
     DeviceStatus,
     EncoderInputPayload,
+    EnvironmentPayload,
     FeedbackPayload,
     ModePayload,
     RfidPayload,
+    SpotifyAction,
+    SpotifyCommandPayload,
+    SpotifyDeviceItem,
+    SpotifyDevicesPayload,
+    SpotifyMood,
+    SpotifyPlaylistItem,
+    SpotifyPlaylistSource,
+    SpotifyPlaylistsPayload,
+    SpotifyStatePayload,
     StatusPayload,
 )
 
@@ -90,3 +101,52 @@ def test_mqtt_router_rejects_duplicate_topics() -> None:
                 MqttRoute(PiTopics.RFID, lambda _: None),
             )
         )
+
+
+def test_environment_and_spotify_payload_roundtrips() -> None:
+    env = EnvironmentPayload(temperature_c=18.5, pressure_hpa=1002.4, humidity_pct=55.0)
+    assert PiTopics.ENVIRONMENT.parse(env.model_dump_json()) == env
+
+    cmd = SpotifyCommandPayload(
+        action=SpotifyAction.PLAY_PLAYLIST,
+        playlist_uri="spotify:playlist:abc123",
+    )
+    assert PiTopics.SPOTIFY_CMD.parse(cmd.model_dump_json()) == cmd
+
+    state = SpotifyStatePayload(
+        linked=True,
+        is_playing=True,
+        track_name="Nuvole Bianche",
+        artist_name="Ludovico Einaudi",
+        volume_percent=65,
+        device_name="DESKTOP-PC",
+        mood=SpotifyMood.COZY,
+        temperature_c=18.5,
+    )
+    assert PcTopics.SPOTIFY_STATE.parse(state.model_dump_json()) == state
+
+    playlists = SpotifyPlaylistsPayload(
+        mood=SpotifyMood.COZY,
+        items=(
+            SpotifyPlaylistItem(
+                uri="spotify:playlist:abc123",
+                name="Cozy Rain",
+                source=SpotifyPlaylistSource.DISCOVERED,
+            ),
+        ),
+    )
+    assert PcTopics.SPOTIFY_PLAYLISTS.parse(playlists.model_dump_json()) == playlists
+
+    devices = SpotifyDevicesPayload(
+        items=(SpotifyDeviceItem(id="dev-1", name="DESKTOP-PC", is_active=True),)
+    )
+    assert PcTopics.SPOTIFY_DEVICES.parse(devices.model_dump_json()) == devices
+
+
+def test_spotify_command_validates_required_action_fields() -> None:
+    with pytest.raises(ValidationError):
+        SpotifyCommandPayload(action=SpotifyAction.PLAY_PLAYLIST)
+    with pytest.raises(ValidationError):
+        SpotifyCommandPayload(action=SpotifyAction.SELECT_DEVICE)
+    with pytest.raises(ValidationError):
+        SpotifyCommandPayload(action=SpotifyAction.VOLUME_DELTA)

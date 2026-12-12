@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -7,8 +8,9 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.exc import IntegrityError
 
 from pc_daemon.models import GLOBAL_APP_PROCESS, MappingSlot, TriggerType
-from pc_daemon.storage import Database
+from pc_daemon.storage import Database, list_spotify_play_history, record_spotify_play
 from pc_daemon.storage.database import ALEMBIC_INI_PATH
+from pc_daemon.storage.orm import ProfileORM
 
 
 def test_alembic_migrate_seed_and_snapshot(tmp_path: Path) -> None:
@@ -107,3 +109,53 @@ def test_migration_0002_converts_slots_and_enforces_check_constraint(tmp_path: P
             assert tuple(row) == ("encoder", "rotate_cw")
     finally:
         engine.dispose()
+
+
+def test_spotify_play_history_record_list_and_profile_set_null(tmp_path: Path) -> None:
+    db = Database(f"sqlite:///{(tmp_path / 'spotify_hist.db').as_posix()}")
+    try:
+        snapshot = db.initialize()
+        work = snapshot.profiles_by_uid["SIM-WORK"]
+        t1 = datetime(2026, 12, 12, 10, 0, tzinfo=UTC)
+        t2 = datetime(2026, 12, 12, 11, 0, tzinfo=UTC)
+
+        with db.session() as session:
+            first = record_spotify_play(
+                session,
+                profile_id=work.id,
+                playlist_uri="spotify:playlist:cold",
+                playlist_name="Cozy Mix",
+                temperature_c=17.8,
+                pressure_hpa=1001.5,
+                humidity_pct=58.0,
+                played_at=t1,
+            )
+            second = record_spotify_play(
+                session,
+                profile_id=snapshot.default_profile.id,
+                playlist_uri="spotify:playlist:warm",
+                playlist_name="Sunny Mix",
+                temperature_c=25.2,
+                pressure_hpa=1020.0,
+                played_at=t2,
+            )
+
+            all_rows = list_spotify_play_history(session)
+            assert [r.id for r in all_rows] == [second.id, first.id]
+            assert all_rows[1].temperature_c == pytest.approx(17.8)
+            assert all_rows[1].pressure_hpa == pytest.approx(1001.5)
+
+            work_rows = list_spotify_play_history(session, profile_id=work.id)
+            assert [r.id for r in work_rows] == [first.id]
+
+            # Deleting a profile preserves play history with profile_id = NULL.
+            work_orm = session.get(ProfileORM, work.id)
+            assert work_orm is not None
+            session.delete(work_orm)
+            session.commit()
+
+            after_delete = list_spotify_play_history(session)
+            preserved = next(r for r in after_delete if r.id == first.id)
+            assert preserved.profile_id is None
+    finally:
+        db.close()

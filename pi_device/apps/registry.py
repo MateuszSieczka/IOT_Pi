@@ -1,6 +1,7 @@
 from pi_device.apps.app_control import AppControlApp
 from pi_device.apps.base import GizmoApp
 from pi_device.apps.placeholder import PlaceholderApp
+from pi_device.apps.spotify import SpotifyApp
 from shared.protocol import AppMode
 
 
@@ -24,6 +25,6 @@ def create_default_registry() -> AppRegistry:
     registry = AppRegistry()
     registry.register(AppControlApp())
     registry.register(PlaceholderApp(AppMode.HOME, "Home", "HOME", accent=(110, 225, 175)))
-    registry.register(PlaceholderApp(AppMode.SPOTIFY, "Spotify", "SPOT", accent=(46, 213, 115)))
+    registry.register(SpotifyApp())
     registry.register(PlaceholderApp(AppMode.POMODORO, "Pomodoro", "POMO", accent=(255, 120, 100)))
     return registry

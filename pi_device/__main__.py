@@ -10,7 +10,13 @@ from typing import TYPE_CHECKING
 from pi_device.apps import create_default_registry
 from pi_device.config import PiConfig, parse_args
 from pi_device.device import CallbackEvent, GizmoDevice, MqttLinkEvent
-from pi_device.hardware import DisplayBackend, InputBackend, NullLedBackend
+from pi_device.environment import EnvironmentPoller
+from pi_device.hardware import (
+    DisplayBackend,
+    EnvironmentSensorBackend,
+    InputBackend,
+    NullLedBackend,
+)
 from shared.mqtt_client import MqttBrokerConfig, MqttClient, MqttRouter
 from shared.mqtt_topics import PiOwner, PiTopics
 
@@ -25,6 +31,7 @@ class PiApplication:
         self._sim: SimulatorHost | None = None
         display: DisplayBackend
         inputs: InputBackend
+        env_sensor: EnvironmentSensorBackend
 
         if cfg.sim:
             from pi_device.hardware.sim_backend import SimulatorHost as _SimulatorHost
@@ -32,12 +39,15 @@ class PiApplication:
             self._sim = _SimulatorHost()
             display = self._sim
             inputs = self._sim
+            env_sensor = self._sim
         else:
             from pi_device.hardware.rpi_backend import RpiInputBackend
             from pi_device.hardware.ssd1331 import SSD1331Display
+            from pi_device.hardware.temperature import Ds18b20Sensor
 
             display = SSD1331Display(cfg.pins)
             inputs = RpiInputBackend(cfg.pins)
+            env_sensor = Ds18b20Sensor()
 
         self._display = display
         client_prefix = "gizmo-pi-sim" if cfg.sim else "gizmo-pi-device"
@@ -58,11 +68,19 @@ class PiApplication:
             leds=NullLedBackend(),
             publisher=self._mqtt,
         )
+        self._env_poller = EnvironmentPoller(
+            sensor=env_sensor,
+            publisher=self._mqtt,
+            interval_s=cfg.sensor_interval_s,
+        )
+        if self._sim is not None:
+            self._sim.set_env_change_callback(self._env_poller.poll_once)
         self._router = MqttRouter(self._device.routes())
 
     def run(self) -> None:
         self._device.start()
         self._mqtt.start(self._router.topics)
+        self._env_poller.start()
         try:
             if self._sim is not None:
                 self._sim.run_mainloop(on_close=lambda: None)
@@ -73,6 +91,7 @@ class PiApplication:
                 while not stop_event.wait(timeout=0.5):
                     pass
         finally:
+            self._env_poller.stop()
             self._mqtt.stop()
             self._device.stop()
             self._display.close()

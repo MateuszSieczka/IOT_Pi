@@ -10,7 +10,13 @@ from ctypes import wintypes
 from PIL import Image, ImageTk
 
 from pi_device.gestures import ButtonStateMachine, EncoderAggregator
-from pi_device.hardware.base import DisplayBackend, InputBackend, InputCallback
+from pi_device.hardware.base import (
+    DisplayBackend,
+    EnvironmentReading,
+    EnvironmentSensorBackend,
+    InputBackend,
+    InputCallback,
+)
 from pi_device.input_events import InputEvent, RfidEvent
 from pi_device.ui.renderer import OLED_HEIGHT, OLED_WIDTH
 from shared.protocol import ButtonControl
@@ -38,13 +44,21 @@ SIM_CARDS: tuple[tuple[str, str], ...] = (
     ("Unknown", "SIM-UNKNOWN"),
 )
 
+SIM_ENV_PRESETS: tuple[tuple[str, EnvironmentReading], ...] = (
+    ("Cold 17C", EnvironmentReading(temperature_c=17.0, pressure_hpa=998.0, humidity_pct=65.0)),
+    ("Mild 21C", EnvironmentReading(temperature_c=21.0, pressure_hpa=1013.0, humidity_pct=50.0)),
+    ("Warm 26C", EnvironmentReading(temperature_c=26.0, pressure_hpa=1022.0, humidity_pct=40.0)),
+)
 
-class SimulatorHost(DisplayBackend, InputBackend):
+
+class SimulatorHost(DisplayBackend, InputBackend, EnvironmentSensorBackend):
     """Tkinter desktop simulator sharing Gizmo's exact 96x64 Pillow buffer and gesture logic."""
 
     def __init__(self) -> None:
         self._frame_queue: queue.Queue[Image.Image] = queue.Queue(maxsize=4)
         self._on_event: InputCallback | None = None
+        self._on_env_change: Callable[[], object] | None = None
+        self._env_reading = SIM_ENV_PRESETS[1][1]
         self._photo: ImageTk.PhotoImage | None = None
         self._top_hwnd: int | None = None
         self._orig_wndproc: int | None = None
@@ -79,6 +93,12 @@ class SimulatorHost(DisplayBackend, InputBackend):
 
     def stop(self) -> None:
         self._on_event = None
+
+    def read(self) -> EnvironmentReading:
+        return self._env_reading
+
+    def set_env_change_callback(self, callback: Callable[[], object]) -> None:
+        self._on_env_change = callback
 
     def run_mainloop(self, on_close: Callable[[], None]) -> None:
         def _handle_close() -> None:
@@ -204,7 +224,7 @@ class SimulatorHost(DisplayBackend, InputBackend):
         ).pack(side=tk.LEFT, padx=2)
 
         rfid_frame = tk.Frame(self._root, bg="#11151d")
-        rfid_frame.pack(padx=12, pady=(4, 12), fill=tk.X)
+        rfid_frame.pack(padx=12, pady=(4, 4), fill=tk.X)
 
         tk.Label(rfid_frame, text="RFID:", bg="#11151d", fg="#9aa8bd").pack(
             side=tk.LEFT, padx=(0, 6)
@@ -220,9 +240,34 @@ class SimulatorHost(DisplayBackend, InputBackend):
                 command=self._make_rfid_handler(uid),
             ).pack(side=tk.LEFT, padx=3)
 
+        env_frame = tk.Frame(self._root, bg="#11151d")
+        env_frame.pack(padx=12, pady=(2, 12), fill=tk.X)
+
+        tk.Label(env_frame, text="Env:", bg="#11151d", fg="#9aa8bd").pack(
+            side=tk.LEFT, padx=(0, 12)
+        )
+        for label, reading in SIM_ENV_PRESETS:
+            tk.Button(
+                env_frame,
+                text=label,
+                bg="#1f293a",
+                fg="#dce4f0",
+                relief=tk.FLAT,
+                takefocus=0,
+                command=self._make_env_handler(reading),
+            ).pack(side=tk.LEFT, padx=3)
+
     def _make_rfid_handler(self, uid: str) -> Callable[[], None]:
         def _trigger() -> None:
             self._emit(RfidEvent(uid=uid))
+
+        return _trigger
+
+    def _make_env_handler(self, reading: EnvironmentReading) -> Callable[[], None]:
+        def _trigger() -> None:
+            self._env_reading = reading
+            if self._on_env_change is not None:
+                self._on_env_change()
 
         return _trigger
 

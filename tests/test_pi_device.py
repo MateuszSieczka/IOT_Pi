@@ -7,7 +7,15 @@ from pydantic import BaseModel
 
 from pi_device.apps import create_default_registry
 from pi_device.device import CallbackEvent, GizmoDevice, HardwareInputEvent, MqttLinkEvent
-from pi_device.hardware import DisplayBackend, InputBackend, NullLedBackend
+from pi_device.environment import EnvironmentPoller
+from pi_device.hardware import (
+    DisplayBackend,
+    EnvironmentReading,
+    EnvironmentSensorBackend,
+    InputBackend,
+    NullEnvironmentSensor,
+    NullLedBackend,
+)
 from pi_device.hardware.base import InputCallback
 from pi_device.input_events import ButtonEvent, EncoderEvent, RfidEvent
 from pi_device.ui import OLED_HEIGHT, OLED_WIDTH
@@ -20,9 +28,14 @@ from shared.protocol import (
     ButtonGesture,
     ButtonInputPayload,
     EncoderInputPayload,
+    EnvironmentPayload,
     FeedbackPayload,
     ModePayload,
     RfidPayload,
+    SpotifyAction,
+    SpotifyCommandPayload,
+    SpotifyMood,
+    SpotifyStatePayload,
 )
 
 
@@ -72,7 +85,14 @@ def test_pi_device_app_control_switcher_and_rendering() -> None:
             now=now,
         )
 
-    assert set(router.topics) == {PcTopics.APP_STATE, PcTopics.FEEDBACK, PcTopics.STATUS}
+    assert set(router.topics) == {
+        PcTopics.APP_STATE,
+        PcTopics.SPOTIFY_STATE,
+        PcTopics.SPOTIFY_PLAYLISTS,
+        PcTopics.SPOTIFY_DEVICES,
+        PcTopics.FEEDBACK,
+        PcTopics.STATUS,
+    }
     device.handle_event(MqttLinkEvent(connected=True), now=1.0)
     deliver(
         PcTopics.APP_STATE.name,
@@ -187,3 +207,83 @@ def test_ds18b20_sensor_handles_missing_or_invalid_crc(tmp_path: Path) -> None:
     assert Ds18b20Sensor(tmp_path).read().temperature_c is None
     with pytest.raises(ValueError):
         read_ds18b20_temperature(tmp_path)
+
+
+def test_environment_poller_publishes_readings_and_skips_empty() -> None:
+    class FixedSensor(EnvironmentSensorBackend):
+        def read(self) -> EnvironmentReading:
+            return EnvironmentReading(temperature_c=19.2, pressure_hpa=1004.5)
+
+    pub = FakePublisher()
+    assert EnvironmentPoller(NullEnvironmentSensor(), pub).poll_once() is None
+    assert pub.messages == []
+
+    reading = EnvironmentPoller(FixedSensor(), pub).poll_once()
+    assert reading == EnvironmentReading(temperature_c=19.2, pressure_hpa=1004.5)
+    assert pub.messages == [
+        (
+            PiTopics.ENVIRONMENT,
+            EnvironmentPayload(temperature_c=19.2, pressure_hpa=1004.5),
+        )
+    ]
+
+
+def test_spotify_app_skeleton_routes_commands_and_rendering() -> None:
+    display = FakeDisplay()
+    pub = FakePublisher()
+    device = GizmoDevice(
+        registry=create_default_registry(),
+        display=display,
+        inputs=FakeInputs(),
+        leds=NullLedBackend(),
+        publisher=pub,
+        initial_mode=AppMode.SPOTIFY,
+        min_frame_interval_s=0.0,
+    )
+    router = MqttRouter(device.routes())
+
+    def deliver(topic: str, payload: str, now: float) -> None:
+        device.handle_event(
+            CallbackEvent(lambda: router.dispatch(topic, payload)),
+            now=now,
+        )
+
+    # Unlinked state: GREEN short requests login on PC
+    deliver(
+        PcTopics.SPOTIFY_STATE.name,
+        SpotifyStatePayload(linked=False).model_dump_json(),
+        now=1.0,
+    )
+    device.handle_event(
+        HardwareInputEvent(ButtonEvent(ButtonControl.GREEN, ButtonGesture.SHORT)), now=1.1
+    )
+    assert (
+        PiTopics.SPOTIFY_CMD,
+        SpotifyCommandPayload(action=SpotifyAction.REQUEST_LOGIN),
+    ) in pub.messages
+
+    # Linked & playing state: renders body + badge and sends PLAY_PAUSE
+    deliver(
+        PcTopics.SPOTIFY_STATE.name,
+        SpotifyStatePayload(
+            linked=True,
+            is_playing=True,
+            artist_name="Bonobo",
+            track_name="Cirrus",
+            volume_percent=60,
+            mood=SpotifyMood.CHILL,
+            temperature_c=20.0,
+        ).model_dump_json(),
+        now=1.2,
+    )
+    device.tick(now=1.3)
+    assert display.frames[-1].size == (OLED_WIDTH, OLED_HEIGHT)
+    assert device.active_app.get_status_badge(device.context) is not None
+
+    device.handle_event(
+        HardwareInputEvent(ButtonEvent(ButtonControl.GREEN, ButtonGesture.SHORT)), now=1.4
+    )
+    assert (
+        PiTopics.SPOTIFY_CMD,
+        SpotifyCommandPayload(action=SpotifyAction.PLAY_PAUSE),
+    ) in pub.messages

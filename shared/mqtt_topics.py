@@ -7,9 +7,14 @@ from shared.protocol import (
     AppStatePayload,
     ButtonInputPayload,
     EncoderInputPayload,
+    EnvironmentPayload,
     FeedbackPayload,
     ModePayload,
     RfidPayload,
+    SpotifyCommandPayload,
+    SpotifyDevicesPayload,
+    SpotifyPlaylistsPayload,
+    SpotifyStatePayload,
     StatusPayload,
 )
 
@@ -67,6 +72,8 @@ class PiTopics:
     RFID: Final = _pi("gizmo/in/rfid", RfidPayload)
     APP_BUTTON: Final = _pi("gizmo/in/app/button", ButtonInputPayload)
     APP_ENCODER: Final = _pi("gizmo/in/app/encoder", EncoderInputPayload)
+    ENVIRONMENT: Final = _pi("gizmo/in/environment", EnvironmentPayload, retain=True)
+    SPOTIFY_CMD: Final = _pi("gizmo/in/spotify/cmd", SpotifyCommandPayload)
     MODE: Final = _pi("gizmo/in/mode", ModePayload, retain=True)
     STATUS: Final = _pi("gizmo/status/pi", StatusPayload, qos=1, retain=True)
 
@@ -75,5 +82,10 @@ class PcTopics:
     """MQTT topics published by PC daemon (any peer may subscribe to a subset)."""
 
     APP_STATE: Final = _pc("gizmo/out/app/state", AppStatePayload, retain=True)
+    SPOTIFY_STATE: Final = _pc("gizmo/out/spotify/state", SpotifyStatePayload, retain=True)
+    SPOTIFY_PLAYLISTS: Final = _pc(
+        "gizmo/out/spotify/playlists", SpotifyPlaylistsPayload, retain=True
+    )
+    SPOTIFY_DEVICES: Final = _pc("gizmo/out/spotify/devices", SpotifyDevicesPayload, retain=True)
     FEEDBACK: Final = _pc("gizmo/out/feedback", FeedbackPayload)
     STATUS: Final = _pc("gizmo/status/pc", StatusPayload, qos=1, retain=True)

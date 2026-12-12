@@ -1,3 +1,5 @@
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -14,7 +16,91 @@ from pc_daemon.models import (
     TriggerType,
 )
 from pc_daemon.steps import ActionStep, parse_action_step
-from pc_daemon.storage.orm import AppORM, AutomationORM, MappingORM, ProfileORM
+from pc_daemon.storage.orm import (
+    AppORM,
+    AutomationORM,
+    MappingORM,
+    ProfileORM,
+    SpotifyPlayHistoryORM,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class SpotifyPlayEvent:
+    """Detached record of a playlist play captured with ambient sensor context."""
+
+    id: int
+    played_at: datetime
+    profile_id: int | None
+    playlist_uri: str
+    playlist_name: str
+    temperature_c: float | None = None
+    pressure_hpa: float | None = None
+    humidity_pct: float | None = None
+
+
+def _ensure_utc(dt: datetime) -> datetime:
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
+
+
+def _to_spotify_play_event(row: SpotifyPlayHistoryORM) -> SpotifyPlayEvent:
+    return SpotifyPlayEvent(
+        id=row.id,
+        played_at=_ensure_utc(row.played_at),
+        profile_id=row.profile_id,
+        playlist_uri=row.playlist_uri,
+        playlist_name=row.playlist_name,
+        temperature_c=row.temperature_c,
+        pressure_hpa=row.pressure_hpa,
+        humidity_pct=row.humidity_pct,
+    )
+
+
+def record_spotify_play(
+    session: Session,
+    *,
+    playlist_uri: str,
+    playlist_name: str,
+    profile_id: int | None = None,
+    temperature_c: float | None = None,
+    pressure_hpa: float | None = None,
+    humidity_pct: float | None = None,
+    played_at: datetime | None = None,
+) -> SpotifyPlayEvent:
+    """Persist one Spotify playlist playback sample with current sensor readings."""
+    timestamp = _ensure_utc(played_at) if played_at is not None else datetime.now(UTC)
+    row = SpotifyPlayHistoryORM(
+        played_at=timestamp,
+        profile_id=profile_id,
+        playlist_uri=playlist_uri,
+        playlist_name=playlist_name,
+        temperature_c=temperature_c,
+        pressure_hpa=pressure_hpa,
+        humidity_pct=humidity_pct,
+    )
+    session.add(row)
+    session.commit()
+    session.refresh(row)
+    return _to_spotify_play_event(row)
+
+
+def list_spotify_play_history(
+    session: Session,
+    *,
+    profile_id: int | None = None,
+    limit: int = 200,
+) -> tuple[SpotifyPlayEvent, ...]:
+    """Return recent Spotify playback history rows ordered newest-first."""
+    stmt = select(SpotifyPlayHistoryORM).order_by(
+        SpotifyPlayHistoryORM.played_at.desc(),
+        SpotifyPlayHistoryORM.id.desc(),
+    )
+    if profile_id is not None:
+        stmt = stmt.where(SpotifyPlayHistoryORM.profile_id == profile_id)
+    rows = session.scalars(stmt.limit(limit)).all()
+    return tuple(_to_spotify_play_event(row) for row in rows)
 
 
 def _parse_steps(raw_steps: list[dict[str, Any]]) -> tuple[ActionStep, ...]:

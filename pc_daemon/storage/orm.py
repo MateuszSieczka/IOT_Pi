@@ -1,6 +1,16 @@
+from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, CheckConstraint, ForeignKey, String, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    Float,
+    ForeignKey,
+    String,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from pc_daemon.models import MappingSlot
@@ -56,3 +66,20 @@ class AutomationORM(Base):
     trigger: Mapped[str] = mapped_column(String(64), nullable=False)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     steps: Mapped[list[dict[str, Any]]] = mapped_column("steps_json", JSON, nullable=False)
+
+
+class SpotifyPlayHistoryORM(Base):
+    __tablename__ = "spotify_play_history"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    played_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
+    )
+    profile_id: Mapped[int | None] = mapped_column(
+        ForeignKey("profiles.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    playlist_uri: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    playlist_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    temperature_c: Mapped[float | None] = mapped_column(Float, nullable=True)
+    pressure_hpa: Mapped[float | None] = mapped_column(Float, nullable=True)
+    humidity_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
