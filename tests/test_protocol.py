@@ -17,7 +17,6 @@ from shared.protocol import (
     RfidPayload,
     SpotifyDeviceItem,
     SpotifyDevicesPayload,
-    SpotifyMood,
     SpotifyPlaylistItem,
     SpotifyPlaylistSource,
     SpotifyPlaylistsPayload,
@@ -124,13 +123,13 @@ def test_environment_and_spotify_payload_roundtrips() -> None:
         artist_name="Ludovico Einaudi",
         volume_percent=65,
         device_name="DESKTOP-PC",
-        mood=SpotifyMood.COZY,
+        mood="Cozy",
         temperature_c=18.5,
     )
     assert PcTopics.SPOTIFY_STATE.parse(state.model_dump_json()) == state
 
     playlists = SpotifyPlaylistsPayload(
-        mood=SpotifyMood.COZY,
+        mood="Cozy",
         items=(
             SpotifyPlaylistItem(
                 uri="spotify:playlist:abc123",

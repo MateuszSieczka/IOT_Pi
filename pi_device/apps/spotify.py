@@ -103,8 +103,8 @@ class SpotifyApp(GizmoApp):
                 draw.text((x0 + 3, y0 + 13), track, font=FONT_MAIN, fill=COLOR_TEXT)
 
                 meta_parts: list[str] = []
-                if self._state.mood is not None:
-                    meta_parts.append(self._state.mood.value.capitalize())
+                if self._state.mood:
+                    meta_parts.append(self._state.mood)
                 if self._state.temperature_c is not None:
                     meta_parts.append(f"{self._state.temperature_c:.0f}C")
                 if self._state.volume_percent is not None:
