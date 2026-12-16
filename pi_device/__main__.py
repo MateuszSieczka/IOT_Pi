@@ -41,15 +41,16 @@ class PiApplication:
             inputs = self._sim
             env_sensor = self._sim
         else:
+            from pi_device.hardware.bme280 import Bme280Sensor
             from pi_device.hardware.rpi_backend import RpiInputBackend
             from pi_device.hardware.ssd1331 import SSD1331Display
-            from pi_device.hardware.temperature import Ds18b20Sensor
 
             display = SSD1331Display(cfg.pins)
             inputs = RpiInputBackend(cfg.pins)
-            env_sensor = Ds18b20Sensor()
+            env_sensor = Bme280Sensor(bus=cfg.bme280_bus, address=cfg.bme280_address)
 
         self._display = display
+        self._env_sensor = env_sensor
         client_prefix = "gizmo-pi-sim" if cfg.sim else "gizmo-pi-device"
         self._mqtt: MqttClient[PiOwner] = MqttClient(
             config=MqttBrokerConfig(
@@ -92,6 +93,7 @@ class PiApplication:
                     pass
         finally:
             self._env_poller.stop()
+            self._env_sensor.close()
             self._mqtt.stop()
             self._device.stop()
             self._display.close()

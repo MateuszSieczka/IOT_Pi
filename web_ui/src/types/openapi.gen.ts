@@ -405,6 +405,15 @@ export interface components {
              */
             plugin: "delay";
         };
+        /** EnvironmentPayload */
+        EnvironmentPayload: {
+            /** Humidity Pct */
+            humidity_pct: number;
+            /** Pressure Hpa */
+            pressure_hpa: number;
+            /** Temperature C */
+            temperature_c: number;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -581,6 +590,7 @@ export interface components {
             broker_host: string;
             /** Broker Port */
             broker_port: number;
+            environment?: components["schemas"]["EnvironmentPayload"] | null;
             /** Last Rfid Uid */
             last_rfid_uid: string | null;
             /** Mqtt Connected */

@@ -123,9 +123,9 @@ class SpotifyPlayEvent:
     profile_id: int | None
     playlist_uri: str
     playlist_name: str
-    temperature_c: float | None = None
-    pressure_hpa: float | None = None
-    humidity_pct: float | None = None
+    temperature_c: float
+    pressure_hpa: float
+    humidity_pct: float
 
 
 @dataclass(frozen=True, slots=True)

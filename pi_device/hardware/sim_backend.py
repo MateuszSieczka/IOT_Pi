@@ -45,10 +45,13 @@ SIM_CARDS: tuple[tuple[str, str], ...] = (
 )
 
 SIM_ENV_PRESETS: tuple[tuple[str, EnvironmentReading], ...] = (
-    ("Cold 17C", EnvironmentReading(temperature_c=17.0, pressure_hpa=998.0, humidity_pct=65.0)),
-    ("Mild 21C", EnvironmentReading(temperature_c=21.0, pressure_hpa=1013.0, humidity_pct=50.0)),
-    ("Warm 26C", EnvironmentReading(temperature_c=26.0, pressure_hpa=1022.0, humidity_pct=40.0)),
+    ("Cold", EnvironmentReading(temperature_c=17.0, pressure_hpa=998.0, humidity_pct=65.0)),
+    ("Mild", EnvironmentReading(temperature_c=21.0, pressure_hpa=1013.0, humidity_pct=50.0)),
+    ("Warm", EnvironmentReading(temperature_c=26.0, pressure_hpa=1022.0, humidity_pct=40.0)),
+    ("Storm", EnvironmentReading(temperature_c=18.0, pressure_hpa=988.0, humidity_pct=85.0)),
 )
+
+ENV_SLIDER_DEBOUNCE_S = 0.12
 
 
 class SimulatorHost(DisplayBackend, InputBackend, EnvironmentSensorBackend):
@@ -59,6 +62,8 @@ class SimulatorHost(DisplayBackend, InputBackend, EnvironmentSensorBackend):
         self._on_event: InputCallback | None = None
         self._on_env_change: Callable[[], None] | None = None
         self._env_reading = SIM_ENV_PRESETS[1][1]
+        self._env_publish_at: float | None = None
+        self._syncing_env_controls = False
         self._photo: ImageTk.PhotoImage | None = None
         self._top_hwnd: int | None = None
         self._orig_wndproc: int | None = None
@@ -93,6 +98,15 @@ class SimulatorHost(DisplayBackend, InputBackend, EnvironmentSensorBackend):
 
     def stop(self) -> None:
         self._on_event = None
+
+    def get_temperature(self) -> float:
+        return self._env_reading.temperature_c
+
+    def get_pressure(self) -> float:
+        return self._env_reading.pressure_hpa
+
+    def get_humidity(self) -> float:
+        return self._env_reading.humidity_pct
 
     def read(self) -> EnvironmentReading:
         return self._env_reading
@@ -243,12 +257,14 @@ class SimulatorHost(DisplayBackend, InputBackend, EnvironmentSensorBackend):
         env_frame = tk.Frame(self._root, bg="#11151d")
         env_frame.pack(padx=12, pady=(2, 12), fill=tk.X)
 
-        tk.Label(env_frame, text="Env:", bg="#11151d", fg="#9aa8bd").pack(
-            side=tk.LEFT, padx=(0, 12)
+        preset_row = tk.Frame(env_frame, bg="#11151d")
+        preset_row.pack(fill=tk.X, pady=(0, 6))
+        tk.Label(preset_row, text="Env:", bg="#11151d", fg="#9aa8bd").pack(
+            side=tk.LEFT, padx=(0, 6)
         )
         for label, reading in SIM_ENV_PRESETS:
             tk.Button(
-                env_frame,
+                preset_row,
                 text=label,
                 bg="#1f293a",
                 fg="#dce4f0",
@@ -256,6 +272,64 @@ class SimulatorHost(DisplayBackend, InputBackend, EnvironmentSensorBackend):
                 takefocus=0,
                 command=self._make_env_handler(reading),
             ).pack(side=tk.LEFT, padx=3)
+
+        self._temp_var = tk.DoubleVar(value=self._env_reading.temperature_c)
+        self._press_var = tk.DoubleVar(value=self._env_reading.pressure_hpa)
+        self._hum_var = tk.DoubleVar(value=self._env_reading.humidity_pct)
+
+        self._temp_value_label = self._add_env_slider(
+            env_frame, "Temp", self._temp_var, -10.0, 40.0, 0.5
+        )
+        self._press_value_label = self._add_env_slider(
+            env_frame, "Press", self._press_var, 950.0, 1050.0, 1.0
+        )
+        self._hum_value_label = self._add_env_slider(
+            env_frame, "Hum", self._hum_var, 0.0, 100.0, 1.0
+        )
+        self._refresh_env_labels()
+
+    def _add_env_slider(
+        self,
+        parent: tk.Frame,
+        label: str,
+        variable: tk.DoubleVar,
+        from_: float,
+        to: float,
+        resolution: float,
+    ) -> tk.Label:
+        row = tk.Frame(parent, bg="#11151d")
+        row.pack(fill=tk.X, pady=1)
+
+        tk.Label(row, text=label, width=6, anchor=tk.W, bg="#11151d", fg="#9aa8bd").pack(
+            side=tk.LEFT
+        )
+        tk.Scale(
+            row,
+            variable=variable,
+            from_=from_,
+            to=to,
+            resolution=resolution,
+            orient=tk.HORIZONTAL,
+            showvalue=False,
+            bg="#11151d",
+            fg="#dce4f0",
+            troughcolor="#1f293a",
+            activebackground="#26a65b",
+            highlightthickness=0,
+            bd=0,
+            sliderlength=14,
+            takefocus=0,
+            command=lambda _v: self._on_env_slider_change(),
+        ).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(4, 8))
+        value_label = tk.Label(row, width=9, anchor=tk.E, bg="#11151d", fg="#dce4f0")
+        value_label.pack(side=tk.RIGHT)
+        return value_label
+
+    def _refresh_env_labels(self) -> None:
+        r = self._env_reading
+        self._temp_value_label.config(text=f"{r.temperature_c:.1f} C")
+        self._press_value_label.config(text=f"{r.pressure_hpa:.0f} hPa")
+        self._hum_value_label.config(text=f"{r.humidity_pct:.0f} %")
 
     def _make_rfid_handler(self, uid: str) -> Callable[[], None]:
         def _trigger() -> None:
@@ -266,10 +340,30 @@ class SimulatorHost(DisplayBackend, InputBackend, EnvironmentSensorBackend):
     def _make_env_handler(self, reading: EnvironmentReading) -> Callable[[], None]:
         def _trigger() -> None:
             self._env_reading = reading
+            self._env_publish_at = None
+            self._syncing_env_controls = True
+            try:
+                self._temp_var.set(reading.temperature_c)
+                self._press_var.set(reading.pressure_hpa)
+                self._hum_var.set(reading.humidity_pct)
+            finally:
+                self._syncing_env_controls = False
+            self._refresh_env_labels()
             if self._on_env_change is not None:
                 self._on_env_change()
 
         return _trigger
+
+    def _on_env_slider_change(self) -> None:
+        if self._syncing_env_controls:
+            return
+        self._env_reading = EnvironmentReading(
+            temperature_c=round(float(self._temp_var.get()), 2),
+            pressure_hpa=round(float(self._press_var.get()), 2),
+            humidity_pct=round(float(self._hum_var.get()), 2),
+        )
+        self._refresh_env_labels()
+        self._env_publish_at = time.monotonic() + ENV_SLIDER_DEBOUNCE_S
 
     def _on_btn(self, button: ButtonControl, pressed: bool) -> None:
         now = time.monotonic()
@@ -292,6 +386,10 @@ class SimulatorHost(DisplayBackend, InputBackend, EnvironmentSensorBackend):
                 self._emit(ev)
         if (enc_ev := self._encoder_agg.poll(now)) is not None:
             self._emit(enc_ev)
+        if self._env_publish_at is not None and now >= self._env_publish_at:
+            self._env_publish_at = None
+            if self._on_env_change is not None:
+                self._on_env_change()
 
         latest: Image.Image | None = None
         while not self._frame_queue.empty():

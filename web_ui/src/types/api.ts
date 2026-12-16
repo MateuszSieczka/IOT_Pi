@@ -33,6 +33,7 @@ export type DelayAction = Extract<ActionStep, { plugin: "delay" }>["action"];
 export type ActionName = ActionStep["action"];
 
 export type BrokerSettings = Schemas["BrokerSettingsDTO"];
+export type EnvironmentData = Schemas["EnvironmentPayload"];
 export type DaemonStatus = Schemas["StatusDTO"];
 export type Profile = Schemas["ProfileOut"];
 export type ProfileInput = Schemas["ProfileIn"];

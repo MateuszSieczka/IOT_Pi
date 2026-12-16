@@ -49,13 +49,13 @@ def record_spotify_play(
     *,
     playlist_uri: str,
     playlist_name: str,
+    temperature_c: float,
+    pressure_hpa: float,
+    humidity_pct: float,
     profile_id: int | None = None,
-    temperature_c: float | None = None,
-    pressure_hpa: float | None = None,
-    humidity_pct: float | None = None,
     played_at: datetime | None = None,
 ) -> SpotifyPlayEvent:
-    """Persist one Spotify playlist playback sample with current sensor readings."""
+    """Persist one Spotify playlist playback sample with current ambient sensor readings."""
     timestamp = _ensure_utc(played_at) if played_at is not None else datetime.now(UTC)
     row = SpotifyPlayHistoryORM(
         played_at=timestamp,

@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import TypeAlias
+from typing import Protocol, TypeAlias
 
 from PIL import Image
 
@@ -53,20 +53,78 @@ class NullLedBackend(LedBackend):
 
 @dataclass(frozen=True, slots=True)
 class EnvironmentReading:
-    """Snapshot of ambient sensor values read on the Raspberry Pi."""
+    """Atomic snapshot of ambient environment measurements."""
 
-    temperature_c: float | None = None
-    pressure_hpa: float | None = None
-    humidity_pct: float | None = None
+    temperature_c: float
+    pressure_hpa: float
+    humidity_pct: float
+
+
+class TemperatureSensor(Protocol):
+    def get_temperature(self) -> float: ...
+
+
+class PressureSensor(Protocol):
+    def get_pressure(self) -> float: ...
+
+
+class HumiditySensor(Protocol):
+    def get_humidity(self) -> float: ...
 
 
 class EnvironmentSensorBackend(ABC):
     @abstractmethod
+    def get_temperature(self) -> float: ...
+
+    @abstractmethod
+    def get_pressure(self) -> float: ...
+
+    @abstractmethod
+    def get_humidity(self) -> float: ...
+
+    @abstractmethod
     def read(self) -> EnvironmentReading: ...
 
+    def close(self) -> None:
+        """Release any underlying hardware resources."""
 
-class NullEnvironmentSensor(EnvironmentSensorBackend):
-    """No-op environment sensor stub when hardware sensors are not attached."""
+
+class CompositeEnvironmentSensor(EnvironmentSensorBackend):
+    """Composes separate temperature, pressure, and humidity sensors into one backend."""
+
+    def __init__(
+        self,
+        *,
+        temperature: TemperatureSensor,
+        pressure: PressureSensor,
+        humidity: HumiditySensor,
+    ) -> None:
+        self._temperature = temperature
+        self._pressure = pressure
+        self._humidity = humidity
+
+    def get_temperature(self) -> float:
+        return self._temperature.get_temperature()
+
+    def get_pressure(self) -> float:
+        return self._pressure.get_pressure()
+
+    def get_humidity(self) -> float:
+        return self._humidity.get_humidity()
 
     def read(self) -> EnvironmentReading:
-        return EnvironmentReading()
+        return EnvironmentReading(
+            temperature_c=self.get_temperature(),
+            pressure_hpa=self.get_pressure(),
+            humidity_pct=self.get_humidity(),
+        )
+
+    def close(self) -> None:
+        seen: set[int] = set()
+        for sensor in (self._temperature, self._pressure, self._humidity):
+            if id(sensor) in seen:
+                continue
+            seen.add(id(sensor))
+            close_fn = getattr(sensor, "close", None)
+            if callable(close_fn):
+                close_fn()

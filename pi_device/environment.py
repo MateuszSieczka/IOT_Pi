@@ -49,18 +49,14 @@ class EnvironmentPoller:
         self._wake_event.set()
 
     def poll_once(self) -> EnvironmentReading | None:
-        """Read the sensor once and publish when at least one measurement is available."""
+        """Read the environment sensor once and publish all three measurements over MQTT."""
         try:
             reading = self._sensor.read()
-        except Exception:
-            logger.exception("Environment sensor read failed")
+        except (OSError, ValueError) as exc:
+            logger.warning("Environment sensor read failed: %s", exc)
             return None
-
-        if (
-            reading.temperature_c is None
-            and reading.pressure_hpa is None
-            and reading.humidity_pct is None
-        ):
+        except Exception:
+            logger.exception("Unexpected environment sensor error")
             return None
 
         payload = EnvironmentPayload(

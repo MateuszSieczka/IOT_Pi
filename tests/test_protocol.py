@@ -147,6 +147,17 @@ def test_environment_and_spotify_payload_roundtrips() -> None:
     assert PcTopics.SPOTIFY_DEVICES.parse(devices.model_dump_json()) == devices
 
 
+def test_environment_payload_requires_all_bme280_fields() -> None:
+    for raw in (
+        "{}",
+        '{"temperature_c": 21.0, "pressure_hpa": 1013.0}',
+        '{"temperature_c": 21.0, "pressure_hpa": 1013.0, "humidity_pct": null}',
+        '{"temperature_c": 100.0, "pressure_hpa": 1013.0, "humidity_pct": 50.0}',
+    ):
+        with pytest.raises(ValidationError):
+            PiTopics.ENVIRONMENT.parse(raw)
+
+
 def test_spotify_command_rejects_missing_or_extra_fields() -> None:
     for raw in (
         '{"action": "play_playlist"}',

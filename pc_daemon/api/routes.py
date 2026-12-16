@@ -60,6 +60,7 @@ def build_status_dto(deps: ApiDeps) -> StatusDTO:
         active_app=rt.active_app,
         active_process=rt.active_process,
         last_rfid_uid=rt.last_rfid_uid,
+        environment=rt.environment,
     )
 
 

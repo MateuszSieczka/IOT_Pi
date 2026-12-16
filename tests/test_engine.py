@@ -29,6 +29,7 @@ from shared.protocol import (
     ButtonGesture,
     ButtonInputPayload,
     EncoderInputPayload,
+    EnvironmentPayload,
     FeedbackPayload,
     ModePayload,
     RfidPayload,
@@ -84,11 +85,18 @@ def test_engine_window_rfid_and_input_routing(tmp_path: Path) -> None:
             PiTopics.RFID,
             PiTopics.APP_BUTTON,
             PiTopics.APP_ENCODER,
+            PiTopics.ENVIRONMENT,
             PiTopics.MODE,
             PiTopics.STATUS,
         }
         engine.handle_event(MqttConnectionEvent(connected=True))
         engine.handle_event(ActiveWindowEvent(process_name="chrome.exe"))
+
+        # BME280 environment telemetry updates engine state and status snapshot
+        env = EnvironmentPayload(temperature_c=21.4, pressure_hpa=1012.8, humidity_pct=48.5)
+        deliver(PiTopics.ENVIRONMENT.name, env.model_dump_json())
+        assert engine.environment == env
+        assert engine.get_status().environment == env
 
         state_msgs = [
             p for t, p in pub.messages if t == PcTopics.APP_STATE and isinstance(p, AppStatePayload)

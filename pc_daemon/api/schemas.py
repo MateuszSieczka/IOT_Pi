@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from pc_daemon.models import RESERVED_SYSTEM_SLOTS, MappingSlot, TriggerType, WsEventType
 from pc_daemon.steps import ActionStep
-from shared.protocol import AppMode
+from shared.protocol import AppMode, EnvironmentPayload
 
 
 class _ApiInput(BaseModel):
@@ -34,6 +34,7 @@ class StatusDTO(BaseModel):
     active_app: str
     active_process: str
     last_rfid_uid: str | None
+    environment: EnvironmentPayload | None = None
 
 
 class ProfileIn(_ApiInput):

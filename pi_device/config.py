@@ -21,6 +21,8 @@ class PiConfig:
     sim: bool = False
     log_level: str = "INFO"
     sensor_interval_s: float = 30.0
+    bme280_bus: int = 1
+    bme280_address: int = 0x76
     pins: PinMap = PinMap()
 
 
@@ -36,6 +38,13 @@ def parse_args(argv: list[str] | None = None) -> PiConfig:
         default=30.0,
         help="Environment sensor publish interval in seconds",
     )
+    parser.add_argument("--i2c-bus", type=int, default=1, help="I2C bus number for BME280")
+    parser.add_argument(
+        "--bme280-address",
+        type=lambda value: int(value, 0),
+        default=0x76,
+        help="BME280 I2C address (e.g. 0x76 or 0x77)",
+    )
     args = parser.parse_args(argv)
     return PiConfig(
         broker_host=args.broker,
@@ -43,4 +52,6 @@ def parse_args(argv: list[str] | None = None) -> PiConfig:
         sim=args.sim,
         log_level=args.log_level.upper(),
         sensor_interval_s=args.sensor_interval,
+        bme280_bus=args.i2c_bus,
+        bme280_address=args.bme280_address,
     )

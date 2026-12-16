@@ -34,6 +34,6 @@ flowchart LR
 
 1. **Jednoznaczna własność tematów MQTT:** każdy temat ma jednego producenta (`PiTopics` publikowane przez RPi, `PcTopics` przez PC) i walidowany schemat Pydantic.
 2. **Jednowątkowe maszyny stanu:** `GizmoDevice` (RPi) i `DaemonEngine` (PC) przetwarzają zdarzenia sekwencyjnie z własnej kolejki — brak wyścigów na stanie.
-3. **Brak blokującego I/O w głównych pętlach:** makra z opóźnieniami lecą w `ActionDispatcher` (asyncio + pula wątków), COM/audio w dedykowanym wątku `AudioPlugin`, a wolne czujniki (np. 1-Wire DS18B20) w osobnych wątkach tła.
+3. **Brak blokującego I/O w głównych pętlach:** makra z opóźnieniami lecą w `ActionDispatcher` (asyncio + pula wątków), COM/audio w dedykowanym wątku `AudioPlugin`, a czujniki (np. I2C BME280) w osobnych wątkach tła.
 4. **Jedno źródło prawdy i danych na PC:** konfiguracja (`gizmo.toml`), baza (`gizmo.db`), logi i tokeny OAuth żyją w `default_data_dir()` (`%LOCALAPPDATA%/Gizmo/` w buildzie spakowanym, bieżący katalog w devie).
 5. **Enkapsulacja aplikacji na RPi:** każdy tryb (`APP`, `HOME`, `SPOTIFY`, `POMODORO`) to osobna klasa `GizmoApp` rejestrowana w `pi_device/apps/registry.py`, posiadająca własne `routes()`, `on_input()` i `render_body()` — bez rozlewania `if mode == ...` po `GizmoDevice`.

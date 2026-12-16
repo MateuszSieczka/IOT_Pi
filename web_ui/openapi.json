@@ -519,6 +519,35 @@
         "title": "DelaySleepStep",
         "type": "object"
       },
+      "EnvironmentPayload": {
+        "properties": {
+          "humidity_pct": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Humidity Pct",
+            "type": "number"
+          },
+          "pressure_hpa": {
+            "maximum": 1100.0,
+            "minimum": 300.0,
+            "title": "Pressure Hpa",
+            "type": "number"
+          },
+          "temperature_c": {
+            "maximum": 85.0,
+            "minimum": -40.0,
+            "title": "Temperature C",
+            "type": "number"
+          }
+        },
+        "required": [
+          "temperature_c",
+          "pressure_hpa",
+          "humidity_pct"
+        ],
+        "title": "EnvironmentPayload",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1023,6 +1052,16 @@
           "broker_port": {
             "title": "Broker Port",
             "type": "integer"
+          },
+          "environment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EnvironmentPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "last_rfid_uid": {
             "anyOf": [

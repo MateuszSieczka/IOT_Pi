@@ -23,6 +23,7 @@ from shared.protocol import (
     ButtonInputPayload,
     DeviceStatus,
     EncoderInputPayload,
+    EnvironmentPayload,
     FeedbackPayload,
     ModePayload,
     RfidPayload,
@@ -42,6 +43,7 @@ class RuntimeStatus:
     active_app: str
     active_process: str
     last_rfid_uid: str | None
+    environment: EnvironmentPayload | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,6 +105,7 @@ class DaemonEngine:
         self._mqtt_connected: bool = False
         self._pi_online: bool = False
         self._last_rfid_uid: str | None = None
+        self._environment: EnvironmentPayload | None = None
 
         self._status_lock = threading.Lock()
         self._status_snapshot: RuntimeStatus = self._build_status()
@@ -116,6 +119,7 @@ class DaemonEngine:
             MqttRoute(PiTopics.RFID, self._handle_rfid),
             MqttRoute(PiTopics.APP_BUTTON, self._handle_button),
             MqttRoute(PiTopics.APP_ENCODER, self._handle_encoder),
+            MqttRoute(PiTopics.ENVIRONMENT, self._handle_environment),
             MqttRoute(PiTopics.MODE, self._handle_mode),
             MqttRoute(PiTopics.STATUS, self._handle_pi_status),
         )
@@ -127,6 +131,10 @@ class DaemonEngine:
     @property
     def active_app(self) -> AppConfig:
         return self._active_app
+
+    @property
+    def environment(self) -> EnvironmentPayload | None:
+        return self._environment
 
     def get_status(self) -> RuntimeStatus:
         """Thread-safe snapshot of current runtime state for API and tray."""
@@ -181,6 +189,18 @@ class DaemonEngine:
     def _handle_mode(self, msg: ModePayload) -> None:
         self._pi_mode = msg.mode
         logger.info("Pi mode changed to %s", self._pi_mode.value)
+        self._notify_status()
+
+    def _handle_environment(self, msg: EnvironmentPayload) -> None:
+        if msg == self._environment:
+            return
+        self._environment = msg
+        logger.debug(
+            "Environment updated: %.2fC, %.2f hPa, %.2f%%",
+            msg.temperature_c,
+            msg.pressure_hpa,
+            msg.humidity_pct,
+        )
         self._notify_status()
 
     def _handle_pi_status(self, msg: StatusPayload) -> None:
@@ -296,6 +316,7 @@ class DaemonEngine:
             active_app=self._active_app.display_name,
             active_process=self._active_process,
             last_rfid_uid=self._last_rfid_uid,
+            environment=self._environment,
         )
 
     def _notify_status(self) -> None:

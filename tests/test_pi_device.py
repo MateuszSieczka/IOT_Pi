@@ -1,4 +1,4 @@
-from pathlib import Path
+from dataclasses import dataclass
 from typing import Any
 
 import pytest
@@ -9,11 +9,11 @@ from pi_device.apps import create_default_registry
 from pi_device.device import CallbackEvent, GizmoDevice, HardwareInputEvent, MqttLinkEvent
 from pi_device.environment import EnvironmentPoller
 from pi_device.hardware import (
+    CompositeEnvironmentSensor,
     DisplayBackend,
     EnvironmentReading,
     EnvironmentSensorBackend,
     InputBackend,
-    NullEnvironmentSensor,
     NullLedBackend,
 )
 from pi_device.hardware.base import InputCallback
@@ -177,55 +177,157 @@ def test_switcher_accepts_any_green_or_red_gesture() -> None:
         assert switcher.is_open is False
 
 
-def test_ds18b20_sensor_reads_valid_sysfs_file(tmp_path: Path) -> None:
-    from pi_device.hardware.temperature import Ds18b20Sensor, read_ds18b20_temperature
+@dataclass(frozen=True)
+class FakeBme280Sample:
+    temperature: float
+    pressure: float
+    humidity: float
 
-    device_dir = tmp_path / "28-00000abcdef1"
-    device_dir.mkdir()
-    (device_dir / "w1_slave").write_text(
-        "5c 01 4b 46 7f ff 0c 10 1c : crc=1c YES\n5c 01 4b 46 7f ff 0c 10 1c t=21750\n",
-        encoding="utf-8",
+
+class FakeBme280Bus:
+    def __init__(self) -> None:
+        self.closed = False
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class FakeBme280Driver:
+    def __init__(self, sample: FakeBme280Sample | Exception) -> None:
+        self.sample_result = sample
+        self.calibration_calls: list[int] = []
+        self.sample_calls: list[int] = []
+
+    def load_calibration_params(self, bus: Any, address: int) -> object:
+        self.calibration_calls.append(address)
+        return object()
+
+    def sample(self, bus: Any, address: int, compensation_params: Any) -> FakeBme280Sample:
+        self.sample_calls.append(address)
+        if isinstance(self.sample_result, Exception):
+            raise self.sample_result
+        return self.sample_result
+
+
+def test_bme280_sensor_reads_temperature_pressure_and_humidity() -> None:
+    from pi_device.hardware.bme280 import Bme280Sensor
+
+    driver = FakeBme280Driver(FakeBme280Sample(temperature=21.456, pressure=1013.249, humidity=48.712))
+    sensor = Bme280Sensor(address=0x76, i2c=FakeBme280Bus(), driver=driver)
+
+    reading = sensor.read()
+    assert reading == EnvironmentReading(temperature_c=21.46, pressure_hpa=1013.25, humidity_pct=48.71)
+    assert sensor.get_temperature() == pytest.approx(21.46)
+    assert sensor.get_pressure() == pytest.approx(1013.25)
+    assert sensor.get_humidity() == pytest.approx(48.71)
+    # Calibration is loaded once and reused across subsequent reads.
+    assert driver.calibration_calls == [0x76]
+    assert driver.sample_calls == [0x76, 0x76, 0x76, 0x76]
+
+
+def test_bme280_sensor_resets_calibration_on_io_error_and_validates_range() -> None:
+    from pi_device.hardware.bme280 import Bme280Sensor
+
+    driver = FakeBme280Driver(OSError("I2C bus error"))
+    sensor = Bme280Sensor(address=0x76, i2c=FakeBme280Bus(), driver=driver)
+    with pytest.raises(OSError, match="I2C bus error"):
+        sensor.read()
+
+    # Recovery after transient I/O error reloads calibration cleanly.
+    driver.sample_result = FakeBme280Sample(temperature=20.0, pressure=1010.0, humidity=50.0)
+    assert sensor.read() == EnvironmentReading(temperature_c=20.0, pressure_hpa=1010.0, humidity_pct=50.0)
+    assert driver.calibration_calls == [0x76, 0x76]
+
+    out_of_range = Bme280Sensor(
+        i2c=FakeBme280Bus(),
+        driver=FakeBme280Driver(FakeBme280Sample(temperature=150.0, pressure=1010.0, humidity=50.0)),
     )
-
-    assert read_ds18b20_temperature(tmp_path) == pytest.approx(21.75)
-    reading = Ds18b20Sensor(tmp_path).read()
-    assert reading.temperature_c == pytest.approx(21.75)
-    assert reading.pressure_hpa is None
+    with pytest.raises(ValueError, match="out of range"):
+        out_of_range.read()
 
 
-def test_ds18b20_sensor_handles_missing_or_invalid_crc(tmp_path: Path) -> None:
-    from pi_device.hardware.temperature import Ds18b20Sensor, read_ds18b20_temperature
+def test_composite_environment_sensor_combines_sensors_and_deduplicates_close() -> None:
+    from pi_device.hardware.bme280 import Bme280Sensor
 
-    assert Ds18b20Sensor(tmp_path).read().temperature_c is None
-    with pytest.raises(OSError):
-        read_ds18b20_temperature(tmp_path)
+    class ExternalTempProbe:
+        def __init__(self) -> None:
+            self.close_count = 0
 
-    device_dir = tmp_path / "28-00000abcdef2"
-    device_dir.mkdir()
-    (device_dir / "w1_slave").write_text(
-        "00 00 00 00 00 00 00 00 00 : crc=00 NO\n00 00 00 00 00 00 00 00 00 t=21750\n",
-        encoding="utf-8",
+        def get_temperature(self) -> float:
+            return 19.75
+
+        def close(self) -> None:
+            self.close_count += 1
+
+    class CountingBme280(Bme280Sensor):
+        def __init__(self) -> None:
+            super().__init__(
+                i2c=FakeBme280Bus(),
+                driver=FakeBme280Driver(
+                    FakeBme280Sample(temperature=22.0, pressure=1008.5, humidity=61.2)
+                ),
+            )
+            self.close_count = 0
+
+        def close(self) -> None:
+            self.close_count += 1
+            super().close()
+
+    probe = ExternalTempProbe()
+    bme = CountingBme280()
+    composite = CompositeEnvironmentSensor(temperature=probe, pressure=bme, humidity=bme)
+
+    assert composite.read() == EnvironmentReading(
+        temperature_c=19.75,
+        pressure_hpa=1008.5,
+        humidity_pct=61.2,
     )
-    assert Ds18b20Sensor(tmp_path).read().temperature_c is None
-    with pytest.raises(ValueError):
-        read_ds18b20_temperature(tmp_path)
+    composite.close()
+    assert probe.close_count == 1
+    assert bme.close_count == 1
 
 
-def test_environment_poller_publishes_readings_and_skips_empty() -> None:
-    class FixedSensor(EnvironmentSensorBackend):
+def test_environment_poller_publishes_readings_and_handles_sensor_errors() -> None:
+    class FailingSensor(EnvironmentSensorBackend):
+        def get_temperature(self) -> float:
+            raise OSError("I2C disconnected")
+
+        def get_pressure(self) -> float:
+            raise OSError("I2C disconnected")
+
+        def get_humidity(self) -> float:
+            raise OSError("I2C disconnected")
+
         def read(self) -> EnvironmentReading:
-            return EnvironmentReading(temperature_c=19.2, pressure_hpa=1004.5)
+            raise OSError("I2C disconnected")
+
+    class FixedSensor(EnvironmentSensorBackend):
+        def get_temperature(self) -> float:
+            return 19.2
+
+        def get_pressure(self) -> float:
+            return 1004.5
+
+        def get_humidity(self) -> float:
+            return 56.0
+
+        def read(self) -> EnvironmentReading:
+            return EnvironmentReading(
+                temperature_c=self.get_temperature(),
+                pressure_hpa=self.get_pressure(),
+                humidity_pct=self.get_humidity(),
+            )
 
     pub = FakePublisher()
-    assert EnvironmentPoller(NullEnvironmentSensor(), pub).poll_once() is None
+    assert EnvironmentPoller(FailingSensor(), pub).poll_once() is None
     assert pub.messages == []
 
     reading = EnvironmentPoller(FixedSensor(), pub).poll_once()
-    assert reading == EnvironmentReading(temperature_c=19.2, pressure_hpa=1004.5)
+    assert reading == EnvironmentReading(temperature_c=19.2, pressure_hpa=1004.5, humidity_pct=56.0)
     assert pub.messages == [
         (
             PiTopics.ENVIRONMENT,
-            EnvironmentPayload(temperature_c=19.2, pressure_hpa=1004.5),
+            EnvironmentPayload(temperature_c=19.2, pressure_hpa=1004.5, humidity_pct=56.0),
         )
     ]
 

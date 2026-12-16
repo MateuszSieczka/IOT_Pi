@@ -28,13 +28,13 @@ http://127.0.0.1:8765/api/spotify/callback
 4. `pc_daemon` wymienia `code` na `access_token` + `refresh_token`, zapisuje je lokalnie w `%LOCALAPPDATA%/Gizmo/` (lub Windows Credential Manager) i automatycznie odświeża przed wygaśnięciem (nadpisując rotowany `refresh_token`).
 
 ### 2. Czujniki → Nastrój (`Environment` → `Mood`)
-1. `pi_device` w wątku tła co 30–60 s czyta czujniki (DS18B20 + czujnik ciśnienia, np. BME280) i publikuje `PiTopics.ENVIRONMENT` (`gizmo/in/environment`, `retain=True`).
-2. `pc_daemon` utrzymuje krótkie okno historii ciśnienia (trend: spada / stabilne / rośnie) i z histerezą klasyfikuje warunki `(temperatura, ciśnienie, trend)` (+ opcjonalnie pora dnia) do jednego z nastrojów: **`Cozy` / `Focus` / `Chill` / `Vibe` / `Upbeat`**.
+1. `pi_device` w wątku tła co 30–60 s czyta czujnik **BME280** (I2C `0x76`: temperatura, ciśnienie, wilgotność) i publikuje `PiTopics.ENVIRONMENT` (`gizmo/in/environment`, `retain=True`).
+2. `pc_daemon` utrzymuje krótkie okno historii ciśnienia (trend: spada / stabilne / rośnie) i z histerezą klasyfikuje warunki `(temperatura, ciśnienie, trend, wilgotność)` (+ opcjonalnie pora dnia) do jednego z nastrojów: **`Cozy` / `Focus` / `Chill` / `Vibe` / `Upbeat`**.
 
 ### 3. Smart dobór playlist (Cold Start + Learning + Domieszka)
 Bez ręcznego przypisywania playlist i bez dopasowywania po słowach kluczowych w nazwach playlist użytkownika:
 - **Cold start (brak historii):** `GET /v1/search?q=<zapytanie_dla_nastroju>&type=playlist&limit=10` (cache 30–60 min na nastrój) buduje pełną listę polecanych.
-- **Uczenie z nawyków (SQLite w `gizmo.db`):** gdy `pc_daemon` wykryje w `GET /v1/me/player` odtwarzanie playlisty (`context.type == "playlist"`) trwające > 30 s — niezależnie czy uruchomionej z RPi, PC czy telefonu — zapisuje wpis `(playlist_uri, playlist_name, temperature_c, pressure_hpa, hour, played_at)`. Ranking liczy podobieństwo do bieżących `(T, P)` i częstotliwość.
+- **Uczenie z nawyków (SQLite w `gizmo.db`):** gdy `pc_daemon` wykryje w `GET /v1/me/player` odtwarzanie playlisty (`context.type == "playlist"`) trwające > 30 s — niezależnie czy uruchomionej z RPi, PC czy telefonu — zapisuje wpis `(playlist_uri, playlist_name, temperature_c, pressure_hpa, humidity_pct, hour, played_at)`. Ranking liczy podobieństwo do bieżących `(T, P, H)` i częstotliwość.
 - **Domieszka (Mix):** gdy historia już istnieje, lista polecanych (ok. 6 pozycji) łączy top playlisty nauczone z historii użytkownika z **2–3 rotowanymi publicznymi playlistami** z wyszukiwania dla bieżącego nastroju (żeby rekomendacje nie były zawsze identyczne).
 - Poniżej sekcji polecanych dostępne są zwykłe playlisty z konta (`GET /v1/me/playlists`).
 

@@ -50,6 +50,19 @@ export function StatusBar({ status, lastRfidUid, onSaveBroker }: Props) {
         <span>
           Last RFID: <code>{lastRfidUid ?? "none"}</code>
         </span>
+        <span>|</span>
+        <span>
+          Env:{" "}
+          {status?.environment ? (
+            <code>
+              {status.environment.temperature_c.toFixed(1)}°C ·{" "}
+              {Math.round(status.environment.pressure_hpa)} hPa ·{" "}
+              {Math.round(status.environment.humidity_pct)}%
+            </code>
+          ) : (
+            <code>none</code>
+          )}
+        </span>
       </div>
 
       <form className="row" onSubmit={handleSubmit}>

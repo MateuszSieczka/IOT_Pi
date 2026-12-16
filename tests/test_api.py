@@ -9,11 +9,12 @@ from pc_daemon.api import WsHub, create_app
 from pc_daemon.api.routes import ApiDeps
 from pc_daemon.config import load_broker_config, save_broker_config
 from pc_daemon.dispatcher import ActionDispatcher
-from pc_daemon.engine import DaemonEngine
+from pc_daemon.engine import CallbackEvent, DaemonEngine
 from pc_daemon.plugins import PluginRegistry
 from pc_daemon.storage import Database
-from shared.mqtt_client import MqttPublisher
-from shared.mqtt_topics import PayloadT, PcOwner, TopicSpec
+from shared.mqtt_client import MqttPublisher, MqttRouter
+from shared.mqtt_topics import PayloadT, PcOwner, PiTopics, TopicSpec
+from shared.protocol import EnvironmentPayload
 
 
 class NullPublisher(MqttPublisher[PcOwner]):
@@ -56,10 +57,23 @@ def test_api_crud_openapi_and_websocket(tmp_path: Path) -> None:
             assert openapi.status_code == 200
             assert "/api/profiles" in openapi.json()["paths"]
 
-            # Status + Broker update
+            # Status + Environment + Broker update
             st = client.get("/api/status").json()
             assert st["broker_host"] == "127.0.0.1"
             assert st["active_profile"] == "Default"
+            assert st["environment"] is None
+
+            router = MqttRouter(engine.routes())
+            env = EnvironmentPayload(temperature_c=22.5, pressure_hpa=1015.2, humidity_pct=46.0)
+            engine.handle_event(
+                CallbackEvent(lambda: router.dispatch(PiTopics.ENVIRONMENT.name, env.model_dump_json()))
+            )
+            st_env = client.get("/api/status").json()
+            assert st_env["environment"] == {
+                "temperature_c": 22.5,
+                "pressure_hpa": 1015.2,
+                "humidity_pct": 46.0,
+            }
 
             upd = client.put("/api/settings/broker", json={"host": "192.168.1.42", "port": 1883})
             assert upd.status_code == 200
@@ -276,11 +290,12 @@ def test_api_crud_openapi_and_websocket(tmp_path: Path) -> None:
             assert client.delete(f"/api/apps/{app_id}").status_code == 204
             assert client.delete(f"/api/profiles/{profile_id}").status_code == 204
 
-            # WebSocket sends initial status payload
+            # WebSocket sends initial status payload including latest BME280 telemetry
             with client.websocket_connect("/api/ws") as ws:
                 msg = ws.receive_json()
                 assert msg["event"] == "status"
                 assert msg["data"]["broker_host"] == "192.168.1.42"
+                assert msg["data"]["environment"]["temperature_c"] == 22.5
     finally:
         dispatcher.close()
         db.close()

@@ -72,9 +72,9 @@ class StatusPayload(_PayloadModel):
 
 
 class EnvironmentPayload(_PayloadModel):
-    temperature_c: float | None = Field(default=None, ge=-55.0, le=125.0, allow_inf_nan=False)
-    pressure_hpa: float | None = Field(default=None, ge=300.0, le=1200.0, allow_inf_nan=False)
-    humidity_pct: float | None = Field(default=None, ge=0.0, le=100.0, allow_inf_nan=False)
+    temperature_c: float = Field(ge=-40.0, le=85.0, allow_inf_nan=False)
+    pressure_hpa: float = Field(ge=300.0, le=1100.0, allow_inf_nan=False)
+    humidity_pct: float = Field(ge=0.0, le=100.0, allow_inf_nan=False)
 
 
 # --- Spotify protocol ---
@@ -177,7 +177,7 @@ class SpotifyStatePayload(_PayloadModel):
     volume_percent: int | None = Field(default=None, ge=0, le=100)
     device_name: str = ""
     mood: SpotifyMood | None = None
-    temperature_c: float | None = Field(default=None, ge=-55.0, le=125.0, allow_inf_nan=False)
+    temperature_c: float | None = Field(default=None, ge=-40.0, le=85.0, allow_inf_nan=False)
 
 
 class SpotifyPlaylistItem(_PayloadModel):
