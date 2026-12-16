@@ -20,6 +20,11 @@ def test_default_mood_registry_covers_every_mood() -> None:
     assert {p.mood for p in profiles} == set(SpotifyMood)
     assert all(p.weights for p in profiles)
 
+    incomplete = MoodRegistry()
+    incomplete.register(MoodProfile(mood=SpotifyMood.COZY, weights={SignalKey.COOL: 1.0}))
+    with pytest.raises(ValueError, match="Missing mood profiles"):
+        incomplete.require_all(SpotifyMood)
+
 
 @pytest.mark.parametrize(
     ("reading", "trend", "when", "expected"),

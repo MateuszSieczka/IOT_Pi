@@ -23,18 +23,13 @@ from pc_daemon.storage.orm import (
     ProfileORM,
     SpotifyPlayHistoryORM,
 )
-
-
-def _ensure_utc(dt: datetime) -> datetime:
-    if dt.tzinfo is None:
-        return dt.replace(tzinfo=UTC)
-    return dt.astimezone(UTC)
+from pc_daemon.time_utils import ensure_utc
 
 
 def _to_spotify_play_event(row: SpotifyPlayHistoryORM) -> SpotifyPlayEvent:
     return SpotifyPlayEvent(
         id=row.id,
-        played_at=_ensure_utc(row.played_at),
+        played_at=ensure_utc(row.played_at),
         profile_id=row.profile_id,
         playlist_uri=row.playlist_uri,
         playlist_name=row.playlist_name,
@@ -56,7 +51,7 @@ def record_spotify_play(
     played_at: datetime | None = None,
 ) -> SpotifyPlayEvent:
     """Persist one Spotify playlist playback sample with current ambient sensor readings."""
-    timestamp = _ensure_utc(played_at) if played_at is not None else datetime.now(UTC)
+    timestamp = ensure_utc(played_at) if played_at is not None else datetime.now(UTC)
     row = SpotifyPlayHistoryORM(
         played_at=timestamp,
         profile_id=profile_id,

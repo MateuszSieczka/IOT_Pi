@@ -1,10 +1,11 @@
 from collections import deque
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 from typing import Final
 
+from pc_daemon.time_utils import to_local_time
 from shared.protocol import EnvironmentPayload, SpotifyMood
 
 DEFAULT_PRESSURE_WINDOW_S: Final[float] = 7200.0  # 2-hour barometric trend window
@@ -101,6 +102,11 @@ class MoodRegistry:
     def all(self) -> tuple[MoodProfile, ...]:
         return tuple(self._profiles.values())
 
+    def require_all(self, moods: Iterable[SpotifyMood]) -> None:
+        missing = [mood.value for mood in moods if mood not in self._profiles]
+        if missing:
+            raise ValueError(f"Missing mood profiles: {', '.join(missing)}")
+
     def evaluate_all(
         self, signals: Mapping[SignalKey, Signal]
     ) -> dict[SpotifyMood, tuple[float, str]]:
@@ -124,10 +130,6 @@ def _band(value: float, low: float, high: float, margin: float = 2.0) -> float:
     return max(0.0, 1.0 - dist / margin)
 
 
-def _to_local_time(now: datetime) -> datetime:
-    return now.astimezone() if now.tzinfo is not None else now
-
-
 def _flag(condition: bool, label: str) -> Signal:
     return Signal(1.0 if condition else 0.0, label)
 
@@ -138,7 +140,7 @@ def extract_signals(
     now: datetime,
 ) -> dict[SignalKey, Signal]:
     """Compute all normalized sensor and calendar/clock signals once per evaluation."""
-    local = _to_local_time(now)
+    local = to_local_time(now)
     t = reading.temperature_c
     p = reading.pressure_hpa
     h = reading.humidity_pct
@@ -169,73 +171,78 @@ def extract_signals(
     }
 
 
-DEFAULT_MOOD_PROFILES: Final[tuple[MoodProfile, ...]] = (
-    MoodProfile(
-        mood=SpotifyMood.COZY,
-        weights={
-            SignalKey.COOL: 2.5,
-            SignalKey.LOW_PRESSURE: 2.0,
-            SignalKey.HUMID: 1.3,
-            SignalKey.PRESSURE_FALLING: 1.0,
-            SignalKey.EVENING: 0.6,
-            SignalKey.COLD_SEASON: 0.4,
-            SignalKey.WARM: -1.8,
-        },
-    ),
-    MoodProfile(
-        mood=SpotifyMood.FOCUS,
-        weights={
-            SignalKey.WORKDAY: 2.3,
-            SignalKey.MILD_TEMP: 1.0,
-            SignalKey.COMFY_HUMIDITY: 0.5,
-            SignalKey.PRESSURE_STABLE: 0.5,
-            SignalKey.WEEKEND: -1.5,
-            SignalKey.LATE_NIGHT: -2.2,
-            SignalKey.EVENING: -0.9,
-        },
-    ),
-    MoodProfile(
-        mood=SpotifyMood.UPBEAT,
-        weights={
-            SignalKey.WARM: 2.3,
-            SignalKey.HIGH_PRESSURE: 1.8,
-            SignalKey.DRY_CRISP: 0.6,
-            SignalKey.PRESSURE_RISING: 1.0,
-            SignalKey.MORNING: 1.0,
-            SignalKey.WEEKEND: 0.8,
-            SignalKey.WARM_SEASON: 0.4,
-            SignalKey.COOL: -1.6,
-            SignalKey.LOW_PRESSURE: -1.4,
-            SignalKey.LATE_NIGHT: -3.2,
-        },
-    ),
-    MoodProfile(
-        mood=SpotifyMood.CHILL,
-        weights={
-            SignalKey.MILD_TEMP: 0.9,
-            SignalKey.NEUTRAL_PRESSURE: 0.7,
-            SignalKey.COMFY_HUMIDITY: 0.4,
-            SignalKey.EVENING: 1.4,
-            SignalKey.WEEKEND: 1.1,
-            SignalKey.LATE_NIGHT: -2.0,
-        },
-    ),
-    MoodProfile(
-        mood=SpotifyMood.NIGHT,
-        base_score=-4.0,
-        weights={
-            SignalKey.LATE_NIGHT: 7.4,
-            SignalKey.COOL: 0.6,
-            SignalKey.PRESSURE_STABLE: 0.3,
-        },
-    ),
-)
-
-
 def create_default_mood_registry() -> MoodRegistry:
     registry = MoodRegistry()
-    for profile in DEFAULT_MOOD_PROFILES:
-        registry.register(profile)
+    registry.register(
+        MoodProfile(
+            mood=SpotifyMood.COZY,
+            weights={
+                SignalKey.COOL: 2.5,
+                SignalKey.LOW_PRESSURE: 2.0,
+                SignalKey.HUMID: 1.3,
+                SignalKey.PRESSURE_FALLING: 1.0,
+                SignalKey.EVENING: 0.6,
+                SignalKey.COLD_SEASON: 0.4,
+                SignalKey.WARM: -1.8,
+            },
+        )
+    )
+    registry.register(
+        MoodProfile(
+            mood=SpotifyMood.FOCUS,
+            weights={
+                SignalKey.WORKDAY: 2.3,
+                SignalKey.MILD_TEMP: 1.0,
+                SignalKey.COMFY_HUMIDITY: 0.5,
+                SignalKey.PRESSURE_STABLE: 0.5,
+                SignalKey.WEEKEND: -1.5,
+                SignalKey.LATE_NIGHT: -2.2,
+                SignalKey.EVENING: -0.9,
+            },
+        )
+    )
+    registry.register(
+        MoodProfile(
+            mood=SpotifyMood.UPBEAT,
+            weights={
+                SignalKey.WARM: 2.3,
+                SignalKey.HIGH_PRESSURE: 1.8,
+                SignalKey.DRY_CRISP: 0.6,
+                SignalKey.PRESSURE_RISING: 1.0,
+                SignalKey.MORNING: 1.0,
+                SignalKey.WEEKEND: 0.8,
+                SignalKey.WARM_SEASON: 0.4,
+                SignalKey.COOL: -1.6,
+                SignalKey.LOW_PRESSURE: -1.4,
+                SignalKey.LATE_NIGHT: -3.2,
+            },
+        )
+    )
+    registry.register(
+        MoodProfile(
+            mood=SpotifyMood.CHILL,
+            weights={
+                SignalKey.MILD_TEMP: 0.9,
+                SignalKey.NEUTRAL_PRESSURE: 0.7,
+                SignalKey.COMFY_HUMIDITY: 0.4,
+                SignalKey.EVENING: 1.4,
+                SignalKey.WEEKEND: 1.1,
+                SignalKey.LATE_NIGHT: -2.0,
+            },
+        )
+    )
+    registry.register(
+        MoodProfile(
+            mood=SpotifyMood.NIGHT,
+            base_score=-4.0,
+            weights={
+                SignalKey.LATE_NIGHT: 7.4,
+                SignalKey.COOL: 0.6,
+                SignalKey.PRESSURE_STABLE: 0.3,
+            },
+        )
+    )
+    registry.require_all(SpotifyMood)
     return registry
 
 
@@ -319,7 +326,7 @@ class MoodClassifier:
         now: datetime | None = None,
     ) -> MoodAssessment:
         """Ingest a fresh environment reading and return the stabilized vibe assessment."""
-        ts = _to_local_time(now if now is not None else self._clock())
+        ts = to_local_time(now if now is not None else self._clock())
         self._last_reading = reading
         trend, delta = self._pressure.record(ts.timestamp(), reading.pressure_hpa)
         return self._evaluate(reading, trend, delta, ts)
@@ -328,7 +335,7 @@ class MoodClassifier:
         """Re-evaluate the vibe using the latest sensor reading and current clock."""
         if self._last_reading is None:
             return None
-        ts = _to_local_time(now if now is not None else self._clock())
+        ts = to_local_time(now if now is not None else self._clock())
         trend, delta = self._pressure.current(ts.timestamp())
         return self._evaluate(self._last_reading, trend, delta, ts)
 
