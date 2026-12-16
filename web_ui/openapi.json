@@ -812,6 +812,15 @@
         "title": "MasterAudioTarget",
         "type": "object"
       },
+      "PressureTrend": {
+        "enum": [
+          "falling",
+          "stable",
+          "rising"
+        ],
+        "title": "PressureTrend",
+        "type": "string"
+      },
       "ProcessAudioTarget": {
         "additionalProperties": false,
         "properties": {
@@ -1027,6 +1036,17 @@
         "title": "SpecialKey",
         "type": "string"
       },
+      "SpotifyMood": {
+        "enum": [
+          "cozy",
+          "focus",
+          "chill",
+          "upbeat",
+          "night"
+        ],
+        "title": "SpotifyMood",
+        "type": "string"
+      },
       "StatusDTO": {
         "properties": {
           "active_app": {
@@ -1084,6 +1104,16 @@
           "pi_online": {
             "title": "Pi Online",
             "type": "boolean"
+          },
+          "vibe": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VibeDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -1183,6 +1213,32 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "VibeDTO": {
+        "properties": {
+          "mood": {
+            "$ref": "#/components/schemas/SpotifyMood"
+          },
+          "pressure_delta_hpa": {
+            "title": "Pressure Delta Hpa",
+            "type": "number"
+          },
+          "pressure_trend": {
+            "$ref": "#/components/schemas/PressureTrend"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mood",
+          "pressure_trend",
+          "pressure_delta_hpa",
+          "reason"
+        ],
+        "title": "VibeDTO",
         "type": "object"
       }
     }

@@ -15,6 +15,7 @@ from pc_daemon.models import (
     TriggerType,
 )
 from pc_daemon.plugins.base import ExecutionContext
+from pc_daemon.spotify import MoodAssessment, MoodClassifier
 from shared.mqtt_client import MqttPublisher, MqttRoute
 from shared.mqtt_topics import PcOwner, PcTopics, PiTopics
 from shared.protocol import (
@@ -44,6 +45,7 @@ class RuntimeStatus:
     active_process: str
     last_rfid_uid: str | None
     environment: EnvironmentPayload | None = None
+    vibe: MoodAssessment | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,6 +92,7 @@ class DaemonEngine:
         publisher: MqttPublisher[PcOwner],
         on_status_change: StatusListener | None = None,
         on_rfid_scan: RfidListener | None = None,
+        mood_classifier: MoodClassifier | None = None,
     ) -> None:
         self._snapshot = snapshot
         self._reload_snapshot = reload_snapshot
@@ -97,6 +100,7 @@ class DaemonEngine:
         self._publisher = publisher
         self._on_status_change = on_status_change
         self._on_rfid_scan = on_rfid_scan
+        self._mood_classifier = mood_classifier or MoodClassifier()
 
         self._active_profile: Profile = snapshot.default_profile
         self._active_process: str = GLOBAL_APP_PROCESS
@@ -106,6 +110,7 @@ class DaemonEngine:
         self._pi_online: bool = False
         self._last_rfid_uid: str | None = None
         self._environment: EnvironmentPayload | None = None
+        self._vibe: MoodAssessment | None = None
 
         self._status_lock = threading.Lock()
         self._status_snapshot: RuntimeStatus = self._build_status()
@@ -135,6 +140,10 @@ class DaemonEngine:
     @property
     def environment(self) -> EnvironmentPayload | None:
         return self._environment
+
+    @property
+    def vibe(self) -> MoodAssessment | None:
+        return self._vibe
 
     def get_status(self) -> RuntimeStatus:
         """Thread-safe snapshot of current runtime state for API and tray."""
@@ -192,15 +201,22 @@ class DaemonEngine:
         self._notify_status()
 
     def _handle_environment(self, msg: EnvironmentPayload) -> None:
-        if msg == self._environment:
+        assessment = self._mood_classifier.update(msg)
+        if msg == self._environment and assessment == self._vibe:
             return
+        prev_mood = self._vibe.mood if self._vibe is not None else None
         self._environment = msg
-        logger.debug(
-            "Environment updated: %.2fC, %.2f hPa, %.2f%%",
-            msg.temperature_c,
-            msg.pressure_hpa,
-            msg.humidity_pct,
-        )
+        self._vibe = assessment
+        if assessment.mood != prev_mood:
+            logger.info("Vibe changed to %s (%s)", assessment.mood.value, assessment.reason)
+        else:
+            logger.debug(
+                "Environment updated: %.2fC, %.2f hPa (%s), %.2f%%",
+                msg.temperature_c,
+                msg.pressure_hpa,
+                assessment.pressure_trend.value,
+                msg.humidity_pct,
+            )
         self._notify_status()
 
     def _handle_pi_status(self, msg: StatusPayload) -> None:
@@ -317,6 +333,7 @@ class DaemonEngine:
             active_process=self._active_process,
             last_rfid_uid=self._last_rfid_uid,
             environment=self._environment,
+            vibe=self._vibe,
         )
 
     def _notify_status(self) -> None:

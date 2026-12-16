@@ -93,8 +93,8 @@ class SpotifyMood(StrEnum):
     COZY = "cozy"
     FOCUS = "focus"
     CHILL = "chill"
-    VIBE = "vibe"
     UPBEAT = "upbeat"
+    NIGHT = "night"
 
 
 class SpotifyPlaylistSource(StrEnum):

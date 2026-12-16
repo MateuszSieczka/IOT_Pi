@@ -29,7 +29,7 @@ http://127.0.0.1:8765/api/spotify/callback
 
 ### 2. Czujniki → Nastrój (`Environment` → `Mood`)
 1. `pi_device` w wątku tła co 30–60 s czyta czujnik **BME280** (I2C `0x76`: temperatura, ciśnienie, wilgotność) i publikuje `PiTopics.ENVIRONMENT` (`gizmo/in/environment`, `retain=True`).
-2. `pc_daemon` utrzymuje krótkie okno historii ciśnienia (trend: spada / stabilne / rośnie) i z histerezą klasyfikuje warunki `(temperatura, ciśnienie, trend, wilgotność)` (+ opcjonalnie pora dnia) do jednego z nastrojów: **`Cozy` / `Focus` / `Chill` / `Vibe` / `Upbeat`**.
+2. `pc_daemon` utrzymuje krótkie okno historii ciśnienia (trend: spada / stabilne / rośnie) i z histerezą klasyfikuje warunki `(temperatura, ciśnienie, trend, wilgotność, data i godzina)` do jednego z 5 nastrojów: **`Cozy` / `Focus` / `Chill` / `Upbeat` / `Night`**.
 
 ### 3. Smart dobór playlist (Cold Start + Learning + Domieszka)
 Bez ręcznego przypisywania playlist i bez dopasowywania po słowach kluczowych w nazwach playlist użytkownika:

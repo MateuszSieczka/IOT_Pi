@@ -1,6 +1,12 @@
 import { useEffect, useState } from "react";
 
-import type { DaemonStatus } from "../types/api";
+import type { DaemonStatus, PressureTrend } from "../types/api";
+
+const TREND_ARROW: Record<PressureTrend, string> = {
+  falling: "↓",
+  stable: "→",
+  rising: "↑",
+};
 
 interface Props {
   status: DaemonStatus | null;
@@ -56,13 +62,22 @@ export function StatusBar({ status, lastRfidUid, onSaveBroker }: Props) {
           {status?.environment ? (
             <code>
               {status.environment.temperature_c.toFixed(1)}°C ·{" "}
-              {Math.round(status.environment.pressure_hpa)} hPa ·{" "}
+              {Math.round(status.environment.pressure_hpa)} hPa
+              {status.vibe ? ` ${TREND_ARROW[status.vibe.pressure_trend]}` : ""} ·{" "}
               {Math.round(status.environment.humidity_pct)}%
             </code>
           ) : (
             <code>none</code>
           )}
         </span>
+        {status?.vibe && (
+          <>
+            <span>|</span>
+            <span title={status.vibe.reason}>
+              Vibe: <strong>{status.vibe.mood}</strong>
+            </span>
+          </>
+        )}
       </div>
 
       <form className="row" onSubmit={handleSubmit}>

@@ -513,6 +513,11 @@ export interface components {
              */
             kind: "master";
         };
+        /**
+         * PressureTrend
+         * @enum {string}
+         */
+        PressureTrend: "falling" | "stable" | "rising";
         /** ProcessAudioTarget */
         ProcessAudioTarget: {
             /**
@@ -576,6 +581,11 @@ export interface components {
          * @enum {string}
          */
         SpecialKey: "ctrl" | "shift" | "alt" | "win" | "tab" | "enter" | "esc" | "space" | "backspace" | "delete" | "up" | "down" | "left" | "right" | "media_play_pause" | "media_next" | "media_previous" | "media_volume_up" | "media_volume_down" | "media_volume_mute" | "f1" | "f2" | "f3" | "f4" | "f5" | "f6" | "f7" | "f8" | "f9" | "f10" | "f11" | "f12";
+        /**
+         * SpotifyMood
+         * @enum {string}
+         */
+        SpotifyMood: "cozy" | "focus" | "chill" | "upbeat" | "night";
         /** StatusDTO */
         StatusDTO: {
             /** Active App */
@@ -598,6 +608,7 @@ export interface components {
             pi_mode: components["schemas"]["AppMode"];
             /** Pi Online */
             pi_online: boolean;
+            vibe?: components["schemas"]["VibeDTO"] | null;
         };
         /** TapParams */
         TapParams: {
@@ -626,6 +637,15 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** VibeDTO */
+        VibeDTO: {
+            mood: components["schemas"]["SpotifyMood"];
+            /** Pressure Delta Hpa */
+            pressure_delta_hpa: number;
+            pressure_trend: components["schemas"]["PressureTrend"];
+            /** Reason */
+            reason: string;
         };
     };
     responses: never;

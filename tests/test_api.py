@@ -1,4 +1,5 @@
 import json
+from datetime import datetime
 from pathlib import Path
 from typing import cast
 
@@ -11,6 +12,7 @@ from pc_daemon.config import load_broker_config, save_broker_config
 from pc_daemon.dispatcher import ActionDispatcher
 from pc_daemon.engine import CallbackEvent, DaemonEngine
 from pc_daemon.plugins import PluginRegistry
+from pc_daemon.spotify import MoodClassifier
 from pc_daemon.storage import Database
 from shared.mqtt_client import MqttPublisher, MqttRouter
 from shared.mqtt_topics import PayloadT, PcOwner, PiTopics, TopicSpec
@@ -31,6 +33,7 @@ def test_api_crud_openapi_and_websocket(tmp_path: Path) -> None:
         reload_snapshot=db.reload_snapshot,
         dispatcher=dispatcher,
         publisher=NullPublisher(),
+        mood_classifier=MoodClassifier(clock=lambda: datetime(2026, 12, 16, 10, 30)),
     )
     ws_hub = WsHub()
     broker_host = "127.0.0.1"
@@ -57,11 +60,12 @@ def test_api_crud_openapi_and_websocket(tmp_path: Path) -> None:
             assert openapi.status_code == 200
             assert "/api/profiles" in openapi.json()["paths"]
 
-            # Status + Environment + Broker update
+            # Status + Environment + Vibe + Broker update
             st = client.get("/api/status").json()
             assert st["broker_host"] == "127.0.0.1"
             assert st["active_profile"] == "Default"
             assert st["environment"] is None
+            assert st["vibe"] is None
 
             router = MqttRouter(engine.routes())
             env = EnvironmentPayload(temperature_c=22.5, pressure_hpa=1015.2, humidity_pct=46.0)
@@ -74,6 +78,8 @@ def test_api_crud_openapi_and_websocket(tmp_path: Path) -> None:
                 "pressure_hpa": 1015.2,
                 "humidity_pct": 46.0,
             }
+            assert st_env["vibe"]["mood"] == "focus"
+            assert st_env["vibe"]["pressure_trend"] == "stable"
 
             upd = client.put("/api/settings/broker", json={"host": "192.168.1.42", "port": 1883})
             assert upd.status_code == 200
@@ -290,12 +296,13 @@ def test_api_crud_openapi_and_websocket(tmp_path: Path) -> None:
             assert client.delete(f"/api/apps/{app_id}").status_code == 204
             assert client.delete(f"/api/profiles/{profile_id}").status_code == 204
 
-            # WebSocket sends initial status payload including latest BME280 telemetry
+            # WebSocket sends initial status payload including latest telemetry & vibe
             with client.websocket_connect("/api/ws") as ws:
                 msg = ws.receive_json()
                 assert msg["event"] == "status"
                 assert msg["data"]["broker_host"] == "192.168.1.42"
                 assert msg["data"]["environment"]["temperature_c"] == 22.5
+                assert msg["data"]["vibe"]["mood"] == "focus"
     finally:
         dispatcher.close()
         db.close()
