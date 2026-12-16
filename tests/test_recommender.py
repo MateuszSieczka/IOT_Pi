@@ -102,6 +102,7 @@ def test_rank_learned_playlists_prefers_similar_conditions_profile_and_filters_m
             id=1,
             played_at=now - timedelta(days=2),
             profile_id=2,
+            spotify_user_id="user-1",
             playlist_uri="spotify:playlist:cozy",
             playlist_name="Cozy Rain",
             temperature_c=17.0,
@@ -112,6 +113,7 @@ def test_rank_learned_playlists_prefers_similar_conditions_profile_and_filters_m
             id=2,
             played_at=now - timedelta(days=1),
             profile_id=2,
+            spotify_user_id="user-1",
             playlist_uri="spotify:playlist:cozy",
             playlist_name="Cozy Rain (Updated)",
             temperature_c=18.0,
@@ -123,6 +125,7 @@ def test_rank_learned_playlists_prefers_similar_conditions_profile_and_filters_m
             id=3,
             played_at=now - timedelta(days=1),
             profile_id=1,
+            spotify_user_id="user-1",
             playlist_uri="spotify:playlist:mild",
             playlist_name="Mild Indie",
             temperature_c=20.0,
@@ -134,6 +137,7 @@ def test_rank_learned_playlists_prefers_similar_conditions_profile_and_filters_m
             id=4,
             played_at=now - timedelta(days=1, hours=12),
             profile_id=2,
+            spotify_user_id="user-1",
             playlist_uri="spotify:playlist:summer",
             playlist_name="Summer Party",
             temperature_c=29.0,
@@ -225,6 +229,7 @@ def test_recommender_cold_start_mix_rotation_and_sqlite_integration(tmp_path: Pa
             for idx in range(5):
                 record_spotify_play(
                     session,
+                    spotify_user_id="user-1",
                     profile_id=snapshot.default_profile.id,
                     playlist_uri=f"spotify:playlist:learned-{idx}",
                     playlist_name=f"Learned {idx}",
@@ -233,7 +238,7 @@ def test_recommender_cold_start_mix_rotation_and_sqlite_integration(tmp_path: Pa
                     humidity_pct=50.0,
                     played_at=now - timedelta(hours=idx + 1),
                 )
-            history = list_spotify_play_history(session)
+            history = list_spotify_play_history(session, spotify_user_id="user-1")
 
         mixed_a = recommender.recommend(
             mood=SpotifyMood.FOCUS,

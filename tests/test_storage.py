@@ -122,6 +122,7 @@ def test_spotify_play_history_record_list_and_profile_set_null(tmp_path: Path) -
         with db.session() as session:
             first = record_spotify_play(
                 session,
+                spotify_user_id="user-a",
                 profile_id=work.id,
                 playlist_uri="spotify:playlist:cold",
                 playlist_name="Cozy Mix",
@@ -132,6 +133,7 @@ def test_spotify_play_history_record_list_and_profile_set_null(tmp_path: Path) -
             )
             second = record_spotify_play(
                 session,
+                spotify_user_id="user-b",
                 profile_id=snapshot.default_profile.id,
                 playlist_uri="spotify:playlist:warm",
                 playlist_name="Sunny Mix",
@@ -143,9 +145,13 @@ def test_spotify_play_history_record_list_and_profile_set_null(tmp_path: Path) -
 
             all_rows = list_spotify_play_history(session)
             assert [r.id for r in all_rows] == [second.id, first.id]
+            assert all_rows[1].spotify_user_id == "user-a"
             assert all_rows[1].temperature_c == pytest.approx(17.8)
             assert all_rows[1].pressure_hpa == pytest.approx(1001.5)
             assert all_rows[1].humidity_pct == pytest.approx(58.0)
+
+            user_a_rows = list_spotify_play_history(session, spotify_user_id="user-a")
+            assert [r.id for r in user_a_rows] == [first.id]
 
             work_rows = list_spotify_play_history(session, profile_id=work.id)
             assert [r.id for r in work_rows] == [first.id]
@@ -187,7 +193,7 @@ def test_migration_0004_enforces_non_null_environment_columns(tmp_path: Path) ->
                 )
             )
 
-        command.upgrade(cfg, "head")
+        command.upgrade(cfg, "0004_spotify_history_required_env")
         with engine.begin() as conn:
             uris = conn.execute(text("SELECT playlist_uri FROM spotify_play_history")).scalars().all()
             assert uris == ["spotify:playlist:ok"]
@@ -198,6 +204,23 @@ def test_migration_0004_enforces_non_null_environment_columns(tmp_path: Path) ->
                         "INSERT INTO spotify_play_history "
                         "(played_at, playlist_uri, playlist_name, temperature_c, pressure_hpa, humidity_pct) "
                         "VALUES ('2026-12-12 12:00:00', 'spotify:playlist:bad', 'Bad', 21.0, 1013.0, NULL)"
+                    )
+                )
+
+        # Upgrade to head (0005) backfills legacy rows and enforces non-null spotify_user_id
+        command.upgrade(cfg, "head")
+        with engine.begin() as conn:
+            user_ids = conn.execute(
+                text("SELECT spotify_user_id FROM spotify_play_history")
+            ).scalars().all()
+            assert user_ids == ["legacy"]
+
+            with pytest.raises(IntegrityError):
+                conn.execute(
+                    text(
+                        "INSERT INTO spotify_play_history "
+                        "(played_at, playlist_uri, playlist_name, temperature_c, pressure_hpa, humidity_pct) "
+                        "VALUES ('2026-12-12 13:00:00', 'spotify:playlist:nouser', 'NoUser', 21.0, 1013.0, 50.0)"
                     )
                 )
 

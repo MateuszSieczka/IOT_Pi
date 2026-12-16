@@ -1,3 +1,10 @@
+from pc_daemon.spotify.client import (
+    SpotifyClient,
+    SpotifyClientError,
+    SpotifyPlayback,
+    SpotifyUser,
+)
+from pc_daemon.spotify.mock_client import MockSpotifyClient
 from pc_daemon.spotify.mood import (
     HYSTERESIS_MARGIN,
     PRESSURE_TREND_THRESHOLD_HPA,
@@ -26,6 +33,7 @@ from pc_daemon.spotify.recommender import (
     create_default_query_registry,
     rank_learned_playlists,
 )
+from pc_daemon.spotify.service import SpotifyService
 
 __all__ = [
     "DEFAULT_DISCOVERY_TTL_S",
@@ -35,6 +43,7 @@ __all__ = [
     "PRESSURE_TREND_THRESHOLD_HPA",
     "CompletedPlaySession",
     "DiscoveryCache",
+    "MockSpotifyClient",
     "MoodAssessment",
     "MoodClassifier",
     "MoodProfile",
@@ -47,6 +56,11 @@ __all__ = [
     "QueryResolver",
     "Signal",
     "SignalKey",
+    "SpotifyClient",
+    "SpotifyClientError",
+    "SpotifyPlayback",
+    "SpotifyService",
+    "SpotifyUser",
     "create_default_mood_registry",
     "create_default_query_registry",
     "extract_signals",

@@ -121,6 +121,7 @@ class SpotifyPlayEvent:
     id: int
     played_at: datetime
     profile_id: int | None
+    spotify_user_id: str
     playlist_uri: str
     playlist_name: str
     temperature_c: float

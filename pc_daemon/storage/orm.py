@@ -78,6 +78,7 @@ class SpotifyPlayHistoryORM(Base):
     profile_id: Mapped[int | None] = mapped_column(
         ForeignKey("profiles.id", ondelete="SET NULL"), nullable=True, index=True
     )
+    spotify_user_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     playlist_uri: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     playlist_name: Mapped[str] = mapped_column(String(128), nullable=False)
     temperature_c: Mapped[float] = mapped_column(Float, nullable=False)

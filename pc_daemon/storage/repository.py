@@ -31,6 +31,7 @@ def _to_spotify_play_event(row: SpotifyPlayHistoryORM) -> SpotifyPlayEvent:
         id=row.id,
         played_at=ensure_utc(row.played_at),
         profile_id=row.profile_id,
+        spotify_user_id=row.spotify_user_id,
         playlist_uri=row.playlist_uri,
         playlist_name=row.playlist_name,
         temperature_c=row.temperature_c,
@@ -42,6 +43,7 @@ def _to_spotify_play_event(row: SpotifyPlayHistoryORM) -> SpotifyPlayEvent:
 def record_spotify_play(
     session: Session,
     *,
+    spotify_user_id: str,
     playlist_uri: str,
     playlist_name: str,
     temperature_c: float,
@@ -55,6 +57,7 @@ def record_spotify_play(
     row = SpotifyPlayHistoryORM(
         played_at=timestamp,
         profile_id=profile_id,
+        spotify_user_id=spotify_user_id,
         playlist_uri=playlist_uri,
         playlist_name=playlist_name,
         temperature_c=temperature_c,
@@ -70,6 +73,7 @@ def record_spotify_play(
 def list_spotify_play_history(
     session: Session,
     *,
+    spotify_user_id: str | None = None,
     profile_id: int | None = None,
     limit: int = 200,
 ) -> tuple[SpotifyPlayEvent, ...]:
@@ -78,6 +82,8 @@ def list_spotify_play_history(
         SpotifyPlayHistoryORM.played_at.desc(),
         SpotifyPlayHistoryORM.id.desc(),
     )
+    if spotify_user_id is not None:
+        stmt = stmt.where(SpotifyPlayHistoryORM.spotify_user_id == spotify_user_id)
     if profile_id is not None:
         stmt = stmt.where(SpotifyPlayHistoryORM.profile_id == profile_id)
     rows = session.scalars(stmt.limit(limit)).all()

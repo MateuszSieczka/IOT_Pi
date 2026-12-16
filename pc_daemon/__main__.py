@@ -26,6 +26,11 @@ from pc_daemon.engine import (
     RuntimeStatus,
 )
 from pc_daemon.plugins import AudioPlugin, KeyboardPlugin, PluginRegistry
+from pc_daemon.spotify import (
+    MockSpotifyClient,
+    SpotifyClient,
+    SpotifyService,
+)
 from pc_daemon.storage import Database
 from pc_daemon.tray import TrayController
 from pc_daemon.version import APP_NAME, get_app_version
@@ -141,7 +146,26 @@ class DaemonApplication:
             on_status_change=self._on_status_change,
             on_rfid_scan=self._on_rfid_scan,
         )
-        self._router = MqttRouter(self._engine.routes())
+        spotify_client: SpotifyClient | None = None
+        launch_pc_app = None
+        if cfg.spotify_mock:
+            mock_client = MockSpotifyClient()
+            spotify_client = mock_client
+
+            def _launch_mock_pc() -> bool:
+                mock_client.spawn_pc_device()
+                return True
+
+            launch_pc_app = _launch_mock_pc
+        self._spotify = SpotifyService(
+            client=spotify_client,
+            database=self._database,
+            publisher=self._mqtt,
+            on_feedback=self._publish_feedback,
+            launch_pc_app=launch_pc_app,
+        )
+        self._spotify.update_context(self._engine.get_status())
+        self._router = MqttRouter((*self._engine.routes(), *self._spotify.routes()))
         self._api_deps = ApiDeps(
             database=self._database,
             engine=self._engine,
@@ -155,6 +179,7 @@ class DaemonApplication:
 
     def run(self) -> None:
         self._engine.start()
+        self._spotify.start()
         self._api_server.start()
         self._mqtt.start(self._router.topics)
         self._watcher.start()
@@ -181,6 +206,7 @@ class DaemonApplication:
             self._watcher.stop()
             self._api_server.stop()
             self._mqtt.stop()
+            self._spotify.stop()
             self._engine.stop()
             self._dispatcher.close()
             self._plugins.close_all()
@@ -209,6 +235,7 @@ class DaemonApplication:
         self._engine.post(MqttConnectionEvent(connected))
 
     def _on_status_change(self, status: RuntimeStatus) -> None:
+        self._spotify.update_context(status)
         if self._tray is not None:
             self._tray.update_status(status)
         self._ws_hub.publish_threadsafe(StatusWsMessage(data=build_status_dto(self._api_deps)))

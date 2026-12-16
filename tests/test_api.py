@@ -8,7 +8,14 @@ from fastapi.testclient import TestClient
 
 from pc_daemon.api import WsHub, create_app
 from pc_daemon.api.routes import ApiDeps
-from pc_daemon.config import load_broker_config, save_broker_config
+from pc_daemon.config import (
+    SpotifyConfig,
+    load_broker_config,
+    load_spotify_config,
+    parse_args,
+    save_broker_config,
+    save_spotify_config,
+)
 from pc_daemon.dispatcher import ActionDispatcher
 from pc_daemon.engine import CallbackEvent, DaemonEngine
 from pc_daemon.plugins import PluginRegistry
@@ -312,6 +319,20 @@ def test_broker_config_roundtrip_and_escaping(tmp_path: Path) -> None:
     cfg_path = tmp_path / "gizmo.toml"
     save_broker_config(cfg_path, "192.168.1.50", 1884)
     assert load_broker_config(cfg_path) == ("192.168.1.50", 1884)
+
+    # Saving Spotify settings preserves [broker] and vice versa
+    save_spotify_config(cfg_path, client_id="spot-client-123", mock=True)
+    assert load_spotify_config(cfg_path) == SpotifyConfig(client_id="spot-client-123", mock=True)
+    assert load_broker_config(cfg_path) == ("192.168.1.50", 1884)
+
+    save_broker_config(cfg_path, "192.168.1.99", 1883)
+    assert load_broker_config(cfg_path) == ("192.168.1.99", 1883)
+    assert load_spotify_config(cfg_path) == SpotifyConfig(client_id="spot-client-123", mock=True)
+
+    parsed = parse_args(["--config", str(cfg_path)])
+    assert parsed.broker_host == "192.168.1.99"
+    assert parsed.spotify_client_id == "spot-client-123"
+    assert parsed.spotify_mock is True
 
     with pytest.raises(ValueError):
         save_broker_config(cfg_path, "   ", 1883)
