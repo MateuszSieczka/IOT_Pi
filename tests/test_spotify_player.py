@@ -4,6 +4,7 @@ from typing import Final
 import pytest
 
 from pi_device.climate import Climate
+from pi_device.services import SpotifyPlayService
 from pi_device.spotify.client import (
     SpotifyClient,
     SpotifyClientError,
@@ -47,7 +48,7 @@ from pi_device.spotify.player import (
     SpotifyPlayer,
 )
 from pi_device.spotify.playlist_feed import PLAYLISTS_MAX_AGE_S
-from pi_device.storage import PiDatabase, list_spotify_plays
+from pi_device.storage import PiDatabase
 from shared.protocol import EnvironmentPayload, FeedbackPayload, Mood
 
 COZY_PLAYLIST: Final[str] = "spotify:playlist:mock-cozy-1"
@@ -71,8 +72,9 @@ class PlayerHarness:
         self.login_requests = 0
         self.launched = 0
         self.has_pc = True
+        self.plays = SpotifyPlayService(db)
         self.player = SpotifyPlayer(
-            database=db,
+            plays=self.plays,
             on_update=self._show,
             on_feedback=self.feedback.append,
             request_login=self._request_login,
@@ -202,19 +204,15 @@ def test_transport_and_debounced_volume(harness: PlayerHarness) -> None:
     assert playback is not None and not playback.is_playing
 
 
-def test_listening_teaches_gizmo_separately_for_each_account(
-    harness: PlayerHarness, pi_database: PiDatabase
-) -> None:
+def test_listening_teaches_gizmo_separately_for_each_account(harness: PlayerHarness) -> None:
     client = MockSpotifyClient()
     harness.use(client)
     chosen = "spotify:playlist:mock-upbeat-2"
     harness.execute(SpotifyPlayPlaylistCmd(chosen), at=1.0)
     harness.poll(at=29.0)
-    with pi_database.session() as session:
-        assert list_spotify_plays(session, user_id="mock") == ()
+    assert harness.plays.list_recent(user_id="mock") == ()
     harness.poll(at=32.0)
-    with pi_database.session() as session:
-        (play,) = list_spotify_plays(session, user_id="mock")
+    (play,) = harness.plays.list_recent(user_id="mock")
     assert (play.playlist_uri, play.playlist_name) == (chosen, "Morning Groove & Funk")
     assert play.environment == climate().environment
     assert [p.uri for p in harness.open_playlists(at=33.0).learned] == [chosen]
@@ -225,15 +223,12 @@ def test_listening_teaches_gizmo_separately_for_each_account(
     assert [p.uri for p in harness.open_playlists(at=35.0).learned] == [chosen]
 
 
-def test_play_is_learned_once_the_climate_is_known(
-    harness: PlayerHarness, pi_database: PiDatabase
-) -> None:
+def test_play_is_learned_once_the_climate_is_known(harness: PlayerHarness) -> None:
     client = MockSpotifyClient()
     client.play("mock-pc", COZY_PLAYLIST)
 
     def learned() -> int:
-        with pi_database.session() as session:
-            return len(list_spotify_plays(session, user_id="mock"))
+        return len(harness.plays.list_recent(user_id="mock"))
 
     harness.use(client, mood=None)
     harness.poll(at=31.0)

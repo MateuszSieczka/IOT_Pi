@@ -2,11 +2,11 @@ from collections.abc import Callable
 from typing import Final
 
 from pi_device.climate import Climate
+from pi_device.services import SpotifyPlayService
 from pi_device.spotify.client import SpotifyClient
 from pi_device.spotify.discovery import MoodDiscovery
 from pi_device.spotify.models import SpotifyPlaylists
 from pi_device.spotify.recommender import recommend_playlists
-from pi_device.storage import PiDatabase, list_spotify_plays
 
 # Coming back sooner shows the same playlists, so one seen a moment ago can still be chosen.
 PLAYLISTS_MAX_AGE_S: Final[float] = 15 * 60.0
@@ -16,9 +16,9 @@ class PlaylistFeed:
     """Keeps the recommendations on the screen and replaces them when they are old."""
 
     def __init__(
-        self, database: PiDatabase, on_change: Callable[[SpotifyPlaylists], None]
+        self, plays: SpotifyPlayService, on_change: Callable[[SpotifyPlaylists], None]
     ) -> None:
-        self._database = database
+        self._plays = plays
         self._on_change = on_change
         self._discovery = MoodDiscovery()
         self._playlists = SpotifyPlaylists()
@@ -49,8 +49,7 @@ class PlaylistFeed:
 
     def _recommend(self, client: SpotifyClient, climate: Climate) -> SpotifyPlaylists:
         found = self._discovery.find(climate.mood, client.search_playlists)
-        with self._database.session() as session:
-            plays = list_spotify_plays(session, user_id=client.get_user().id)
+        plays = self._plays.list_recent(user_id=client.get_user().id)
         return recommend_playlists(climate, plays, found)
 
     def _show(self, playlists: SpotifyPlaylists) -> None:

@@ -7,6 +7,7 @@ from pi_device.apps.spotify import SpotifyApp
 from pi_device.apps.spotify.view import ViewId
 from pi_device.climate import Climate
 from pi_device.input_events import EncoderEvent, InputEvent
+from pi_device.services import SpotifyPlayService
 from pi_device.spotify.mock_client import MockSpotifyClient, SpotifyMockScenario
 from pi_device.spotify.models import SpotifyCommand, SpotifyUpdate
 from pi_device.spotify.player import SpotifyPlayer
@@ -23,7 +24,7 @@ class SpotifyOnGizmo:
         self.client = MockSpotifyClient.for_scenario(scenario)
         self.app = SpotifyApp(self)
         self._player = SpotifyPlayer(
-            database=database,
+            plays=SpotifyPlayService(database),
             on_update=self._show,
             on_feedback=lambda _feedback: None,
             request_login=lambda: None,

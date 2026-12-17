@@ -5,6 +5,7 @@ from dataclasses import dataclass, field, replace
 from typing import Final
 
 from pi_device.climate import Climate
+from pi_device.services import SpotifyPlayService
 from pi_device.spotify.client import (
     SpotifyClient,
     SpotifyClientError,
@@ -34,7 +35,6 @@ from pi_device.spotify.models import (
     SpotifyVolumeDeltaCmd,
 )
 from pi_device.spotify.playlist_feed import PlaylistFeed
-from pi_device.storage import PiDatabase
 from shared.protocol import FeedbackPayload
 
 logger = logging.getLogger(__name__)
@@ -93,7 +93,7 @@ class SpotifyPlayer:
     def __init__(
         self,
         *,
-        database: PiDatabase,
+        plays: SpotifyPlayService,
         on_update: Callable[[SpotifyUpdate], None],
         on_feedback: Callable[[FeedbackPayload], None],
         request_login: Callable[[], None],
@@ -105,8 +105,8 @@ class SpotifyPlayer:
         self._request_login = request_login
         self._launch_on_pc = launch_on_pc
         self._clock = clock
-        self._playlists = PlaylistFeed(database, on_change=on_update)
-        self._listening = ListeningRecorder(database)
+        self._playlists = PlaylistFeed(plays, on_change=on_update)
+        self._listening = ListeningRecorder(plays)
 
         self._session: _Session | None = None
         self._climate: Climate | None = None

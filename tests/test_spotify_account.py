@@ -5,12 +5,13 @@ from typing import Final
 import pytest
 from fake_spotify import LOGIN_CODE, STORED_LOGIN, FakeSpotify, MemoryCredentialStore
 
+from pi_device.services import SpotifyPlayService
 from pi_device.spotify.account import SpotifyAccountError
 from pi_device.spotify.client import SpotifyClient, SpotifyClientError
 from pi_device.spotify.credentials import SpotifyCredentials
 from pi_device.spotify.oauth import LOGIN_LIFETIME
 from pi_device.spotify.oauth_account import LOGIN_TIMEOUT_S, OAuthSpotifyAccount
-from pi_device.storage import PiDatabase, list_spotify_plays, record_spotify_play
+from pi_device.storage import PiDatabase
 from shared.protocol import EnvironmentPayload
 from shared.spotify_protocol import (
     SpotifyAccountState,
@@ -37,7 +38,7 @@ class AccountHarness:
         self.account = OAuthSpotifyAccount(
             http=self.spotify.http,
             store=self.store,
-            database=database,
+            plays=SpotifyPlayService(database),
             set_client=self._set_client,
             open_login_page=self._open_page,
             on_change=self._count_change,
@@ -129,17 +130,16 @@ def test_refused_logins_are_explained(pi_database: PiDatabase) -> None:
 def test_disconnect_keeps_learned_plays_and_remove_deletes_them(
     pi_database: PiDatabase, leave: Callable[[OAuthSpotifyAccount], None], plays_left: int
 ) -> None:
-    with pi_database.transaction() as session:
-        for user_id in ("acc-1", "somebody"):
-            record_spotify_play(
-                session,
-                user_id=user_id,
-                playlist_uri="spotify:playlist:x",
-                playlist_name="X",
-                environment=EnvironmentPayload(
-                    temperature_c=20.0, pressure_hpa=1000.0, humidity_pct=50.0
-                ),
-            )
+    plays = SpotifyPlayService(pi_database)
+    for user_id in ("acc-1", "somebody"):
+        plays.record(
+            user_id=user_id,
+            playlist_uri="spotify:playlist:x",
+            playlist_name="X",
+            environment=EnvironmentPayload(
+                temperature_c=20.0, pressure_hpa=1000.0, humidity_pct=50.0
+            ),
+        )
     harness = AccountHarness(pi_database, stored=STORED_LOGIN)
     old_client = harness.client
     assert old_client is not None
@@ -148,9 +148,8 @@ def test_disconnect_keeps_learned_plays_and_remove_deletes_them(
     assert harness.state() == SpotifyAccountState.DISCONNECTED
     assert (harness.store.credentials, harness.client) == (None, None)
     assert harness.changes == 1
-    with pi_database.session() as session:
-        assert len(list_spotify_plays(session, user_id="acc-1")) == plays_left
-        assert len(list_spotify_plays(session, user_id="somebody")) == 1
+    assert len(plays.list_recent(user_id="acc-1")) == plays_left
+    assert len(plays.list_recent(user_id="somebody")) == 1
     with pytest.raises(SpotifyClientError, match="disconnected"):
         old_client.get_devices()
 

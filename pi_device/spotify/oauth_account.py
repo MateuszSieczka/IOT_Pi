@@ -8,6 +8,7 @@ from typing import Final
 
 import httpx
 
+from pi_device.services import SpotifyPlayService
 from pi_device.spotify.account import PcOfflineError, SpotifyAccountError
 from pi_device.spotify.client import (
     SpotifyClient,
@@ -19,7 +20,6 @@ from pi_device.spotify.credentials import CredentialStore, SpotifyCredentials
 from pi_device.spotify.http_client import HttpSpotifyClient, fetch_user
 from pi_device.spotify.oauth import LOGIN_LIFETIME, AccessGrant, LoginAttempt, SpotifyAuthApi
 from pi_device.spotify.session import SpotifySession
-from pi_device.storage import PiDatabase, delete_spotify_plays
 from shared.spotify_protocol import (
     SpotifyAccountPayload,
     SpotifyAccountState,
@@ -52,7 +52,7 @@ class OAuthSpotifyAccount:
         *,
         http: httpx.Client,
         store: CredentialStore,
-        database: PiDatabase,
+        plays: SpotifyPlayService,
         set_client: Callable[[SpotifyClient | None], None],
         open_login_page: Callable[[SpotifyLoginPagePayload], bool],
         on_change: Callable[[], None],
@@ -61,7 +61,7 @@ class OAuthSpotifyAccount:
         self._http = http
         self._auth = SpotifyAuthApi(http)
         self._store = store
-        self._database = database
+        self._plays = plays
         self._set_client = set_client
         self._open_login_page = open_login_page
         self._on_change = on_change
@@ -119,8 +119,7 @@ class OAuthSpotifyAccount:
     def remove(self) -> None:
         credentials = self._log_out()
         if credentials is not None:
-            with self._database.transaction() as session:
-                deleted = delete_spotify_plays(session, user_id=credentials.user_id)
+            deleted = self._plays.delete_for_user(user_id=credentials.user_id)
             logger.info("Removed Spotify account with %d learned plays", deleted)
         self._on_change()
 

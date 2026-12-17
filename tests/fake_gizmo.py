@@ -12,6 +12,7 @@ from pi_device.hardware import DisplayBackend, InputBackend
 from pi_device.hardware.base import InputCallback
 from pi_device.input_events import InputEvent
 from pi_device.profiles import ProfileManager
+from pi_device.services import ProfileService
 from pi_device.storage import PiDatabase
 from shared.mqtt_client import MqttRoute, MqttRouter
 from shared.mqtt_topics import PayloadT, PcOwner, PcTopics, PiOwner, TopicSpec
@@ -56,7 +57,7 @@ class Gizmo:
             display=self.display,
             inputs=UnpluggedInputs(),
             publisher=self.publisher,
-            profiles=ProfileManager(database, self.publisher),
+            profiles=ProfileManager(ProfileService(database), self.publisher),
             initial_mode=mode,
             clock=lambda: self.now,
         )

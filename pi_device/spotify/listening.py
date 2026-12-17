@@ -3,8 +3,8 @@ from dataclasses import dataclass
 from typing import Final
 
 from pi_device.climate import Climate
+from pi_device.services import SpotifyPlayService
 from pi_device.spotify.client import SpotifyClient, SpotifyPlayback
-from pi_device.storage import PiDatabase, record_spotify_play
 
 logger = logging.getLogger(__name__)
 
@@ -89,8 +89,8 @@ class PlaybackHistoryTracker:
 class ListeningRecorder:
     """Remembers what the user listens to and in what surroundings."""
 
-    def __init__(self, database: PiDatabase) -> None:
-        self._database = database
+    def __init__(self, plays: SpotifyPlayService) -> None:
+        self._plays = plays
         self._tracker = PlaybackHistoryTracker()
 
     def reset(self) -> None:
@@ -115,12 +115,10 @@ class ListeningRecorder:
         if climate is None:
             self._tracker.rearm()
             return
-        with self._database.transaction() as session:
-            record_spotify_play(
-                session,
-                user_id=client.get_user().id,
-                playlist_uri=completed.playlist_uri,
-                playlist_name=completed.playlist_name,
-                environment=climate.environment,
-            )
+        self._plays.record(
+            user_id=client.get_user().id,
+            playlist_uri=completed.playlist_uri,
+            playlist_name=completed.playlist_name,
+            environment=climate.environment,
+        )
         logger.info("Learned from listening to: %s", completed.playlist_name)

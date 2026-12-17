@@ -18,6 +18,7 @@ from pc_daemon.api.deps import ApiDeps
 from pc_daemon.services import ConfigServices
 from pc_daemon.spotify.account import CALLBACK_PATH, RemoteSpotifyAccount, SpotifyAccountError
 from pi_device.config import PiConfig
+from pi_device.services import SpotifyPlayService
 from pi_device.spotify import system
 from pi_device.spotify.mock_client import SpotifyMockScenario
 from pi_device.spotify.models import (
@@ -71,7 +72,7 @@ class Devices:
         self._database.migrate()
         self.gizmo: SpotifySystem = create_spotify(
             PiConfig(data_dir=data_dir, spotify_mock=mock),
-            database=self._database,
+            plays=SpotifyPlayService(self._database),
             publisher=self.to_pc,
             is_pc_online=lambda: self.is_pc_online,
             on_update=self._show,

@@ -1,9 +1,9 @@
 from collections.abc import Callable
 
+from pi_device.services import SpotifyPlayService
 from pi_device.spotify.account import PcOfflineError, SpotifyAccountError
 from pi_device.spotify.client import SpotifyClient
 from pi_device.spotify.mock_client import MockSpotifyClient
-from pi_device.storage import PiDatabase, delete_spotify_plays
 from shared.spotify_protocol import (
     SpotifyAccountPayload,
     SpotifyAccountState,
@@ -20,14 +20,14 @@ class MockSpotifyAccount:
         *,
         is_linked: bool,
         is_pc_online: Callable[[], bool],
-        database: PiDatabase,
+        plays: SpotifyPlayService,
         set_client: Callable[[SpotifyClient | None], None],
         on_change: Callable[[], None],
     ) -> None:
         self._client = client
         self._is_linked = is_linked
         self._is_pc_online = is_pc_online
-        self._database = database
+        self._plays = plays
         self._set_client = set_client
         self._on_change = on_change
 
@@ -55,8 +55,7 @@ class MockSpotifyAccount:
 
     def remove(self) -> None:
         self._link(False)
-        with self._database.transaction() as session:
-            delete_spotify_plays(session, user_id=self._client.get_user().id)
+        self._plays.delete_for_user(user_id=self._client.get_user().id)
 
     def _link(self, is_linked: bool) -> None:
         self._is_linked = is_linked

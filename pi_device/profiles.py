@@ -1,7 +1,7 @@
 import logging
 from uuid import UUID
 
-from pi_device.storage import PiDatabase, delete_profile, list_profiles, save_profile
+from pi_device.services import ProfileService
 from shared.mqtt_client import MqttPublisher
 from shared.mqtt_topics import PiOwner, PiTopics
 from shared.profile_protocol import (
@@ -18,16 +18,16 @@ logger = logging.getLogger(__name__)
 
 
 class ProfileManager:
-    """Keeps the profiles and knows which one is active; exactly one always is.
+    """Tracks the active profile on Gizmo, reacts to RFID scans, and announces changes.
 
     The default profile cannot be deleted, so there is always one to go back to. Used only by the
     thread of the device.
     """
 
-    def __init__(self, database: PiDatabase, publisher: MqttPublisher[PiOwner]) -> None:
-        self._database = database
+    def __init__(self, service: ProfileService, publisher: MqttPublisher[PiOwner]) -> None:
+        self._service = service
         self._publisher = publisher
-        self._state = self._read(active_id=DEFAULT_PROFILE_ID)
+        self._state = self._reload(active_id=DEFAULT_PROFILE_ID)
 
     @property
     def active(self) -> Profile:
@@ -57,18 +57,14 @@ class ProfileManager:
         self.announce()
 
     def _save(self, profile: Profile) -> None:
-        with self._database.transaction() as session:
-            save_profile(session, profile)
-        self._state = self._read(active_id=self._state.active_id)
+        self._service.save(profile)
+        self._state = self._reload(active_id=self._state.active_id)
 
     def _delete(self, profile_id: UUID) -> None:
-        if profile_id == DEFAULT_PROFILE_ID:
-            logger.warning("The default profile cannot be deleted")
+        if not self._service.delete(profile_id):
             return
-        with self._database.transaction() as session:
-            delete_profile(session, profile_id)
         was_active = profile_id == self._state.active_id
-        self._state = self._read(
+        self._state = self._reload(
             active_id=DEFAULT_PROFILE_ID if was_active else self._state.active_id
         )
 
@@ -79,6 +75,5 @@ class ProfileManager:
         else:
             logger.warning("There is no profile %s", profile_id)
 
-    def _read(self, *, active_id: UUID) -> ProfilesPayload:
-        with self._database.session() as session:
-            return ProfilesPayload(profiles=list_profiles(session), active_id=active_id)
+    def _reload(self, *, active_id: UUID) -> ProfilesPayload:
+        return ProfilesPayload(profiles=self._service.list_all(), active_id=active_id)

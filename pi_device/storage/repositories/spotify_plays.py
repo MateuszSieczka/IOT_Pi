@@ -1,27 +1,17 @@
 """Queries about plays; the caller owns the session and its transaction."""
 
-from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from pi_device.models import SpotifyPlay
 from pi_device.storage.orm import SpotifyPlayORM
 from pi_device.time_utils import ensure_utc
 from shared.protocol import EnvironmentPayload
 
 
-@dataclass(frozen=True, slots=True)
-class SpotifyPlay:
-    """Playlist that was listened to, with the surroundings at that time."""
-
-    played_at: datetime
-    playlist_uri: str
-    playlist_name: str
-    environment: EnvironmentPayload
-
-
-def record_spotify_play(
+def record(
     session: Session,
     *,
     user_id: str,
@@ -41,11 +31,10 @@ def record_spotify_play(
             humidity_pct=environment.humidity_pct,
         )
     )
+    session.flush()
 
 
-def list_spotify_plays(
-    session: Session, *, user_id: str, limit: int = 200
-) -> tuple[SpotifyPlay, ...]:
+def list_recent(session: Session, *, user_id: str, limit: int = 200) -> tuple[SpotifyPlay, ...]:
     """Return recent plays of one account, newest first."""
     query = (
         select(SpotifyPlayORM)
@@ -56,11 +45,12 @@ def list_spotify_plays(
     return tuple(_to_play(row) for row in session.scalars(query))
 
 
-def delete_spotify_plays(session: Session, *, user_id: str) -> int:
+def delete_for_user(session: Session, *, user_id: str) -> int:
     """Delete all plays of one account and return their number."""
     owned = SpotifyPlayORM.spotify_user_id == user_id
     count = session.scalar(select(func.count()).select_from(SpotifyPlayORM).where(owned))
     session.execute(delete(SpotifyPlayORM).where(owned))
+    session.flush()
     return count or 0
 
 

@@ -2,11 +2,11 @@ from datetime import UTC, datetime, timedelta
 from typing import Final
 
 from pi_device.climate import Climate
+from pi_device.models import SpotifyPlay
 from pi_device.spotify.discovery import MoodDiscovery
 from pi_device.spotify.listening import CompletedPlaySession, PlaybackHistoryTracker
 from pi_device.spotify.models import SpotifyPlaylist
 from pi_device.spotify.recommender import recommend_playlists
-from pi_device.storage import SpotifyPlay
 from shared.protocol import EnvironmentPayload, Mood
 
 NOW: Final[datetime] = datetime(2026, 12, 16, 10, 0, tzinfo=UTC)

@@ -5,8 +5,8 @@ from datetime import datetime, timedelta
 from typing import Final
 
 from pi_device.climate import Climate
+from pi_device.models import SpotifyPlay
 from pi_device.spotify.models import SpotifyPlaylist, SpotifyPlaylists
-from pi_device.storage import SpotifyPlay
 from pi_device.time_utils import ensure_utc, to_local_time
 from shared.protocol import EnvironmentPayload
 

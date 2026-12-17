@@ -7,6 +7,7 @@ import httpx
 
 from pi_device.climate import Climate
 from pi_device.config import PiConfig
+from pi_device.services import SpotifyPlayService
 from pi_device.spotify.account import SpotifyAccount, SpotifyAccountError
 from pi_device.spotify.credentials import FileCredentialStore
 from pi_device.spotify.http_client import create_http
@@ -17,7 +18,6 @@ from pi_device.spotify.oauth_account import OAuthSpotifyAccount
 from pi_device.spotify.pc_link import SpotifyPcLink
 from pi_device.spotify.player import SpotifyPlayer
 from pi_device.spotify.worker import Worker
-from pi_device.storage import PiDatabase
 from shared.mqtt_client import MqttPublisher, MqttRoute
 from shared.mqtt_topics import PcTopics, PiOwner
 from shared.protocol import FeedbackPayload
@@ -106,7 +106,7 @@ def _try(operation: Callable[[], None]) -> str | None:
 def create_spotify(
     cfg: PiConfig,
     *,
-    database: PiDatabase,
+    plays: SpotifyPlayService,
     publisher: MqttPublisher[PiOwner],
     is_pc_online: Callable[[], bool],
     on_update: Callable[[SpotifyUpdate], None],
@@ -127,7 +127,7 @@ def create_spotify(
 
     def create_player(launch_on_pc: Callable[[], bool]) -> SpotifyPlayer:
         return SpotifyPlayer(
-            database=database,
+            plays=plays,
             on_update=on_update,
             on_feedback=on_feedback,
             request_login=request_login,
@@ -142,7 +142,7 @@ def create_spotify(
             client,
             is_linked=cfg.spotify_mock != SpotifyMockScenario.UNLINKED,
             is_pc_online=is_pc_online,
-            database=database,
+            plays=plays,
             set_client=player.set_client,
             on_change=announce_account,
         )
@@ -153,7 +153,7 @@ def create_spotify(
     account = OAuthSpotifyAccount(
         http=http,
         store=FileCredentialStore(cfg.spotify_login_path),
-        database=database,
+        plays=plays,
         set_client=player.set_client,
         open_login_page=pc.open_login_page,
         on_change=announce_account,

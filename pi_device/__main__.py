@@ -15,6 +15,7 @@ from pi_device.device import CallbackEvent, GizmoDevice, MqttLinkEvent
 from pi_device.environment import EnvironmentPoller
 from pi_device.hardware import DisplayBackend, EnvironmentSensorBackend, InputBackend
 from pi_device.profiles import ProfileManager
+from pi_device.services import ProfileService, SpotifyPlayService
 from pi_device.spotify.models import SpotifyUpdate
 from pi_device.spotify.system import create_spotify
 from pi_device.storage import PiDatabase
@@ -69,7 +70,7 @@ class PiApplication:
         self._database.migrate()
         self._spotify = create_spotify(
             cfg,
-            database=self._database,
+            plays=SpotifyPlayService(self._database),
             publisher=self._mqtt,
             is_pc_online=lambda: self._device.context.pc_online,
             on_update=self._show_spotify,
@@ -81,7 +82,7 @@ class PiApplication:
             display=display,
             inputs=inputs,
             publisher=self._mqtt,
-            profiles=ProfileManager(self._database, self._mqtt),
+            profiles=ProfileManager(ProfileService(self._database), self._mqtt),
         )
         climate = ClimateMonitor(self._mqtt, on_change=self._spotify.set_climate)
         self._env_poller = EnvironmentPoller(

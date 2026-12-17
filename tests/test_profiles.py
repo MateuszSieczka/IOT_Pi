@@ -6,6 +6,7 @@ import pytest
 from fake_mqtt import RecordingPublisher
 
 from pi_device.profiles import ProfileManager
+from pi_device.services import ProfileService
 from pi_device.storage import PiDatabase
 from shared.mqtt_topics import PiOwner, PiTopics
 from shared.profile_protocol import (
@@ -26,7 +27,7 @@ class Profiles:
 
     def __init__(self, database: PiDatabase) -> None:
         self._publisher = RecordingPublisher[PiOwner]()
-        self.manager = ProfileManager(database, self._publisher)
+        self.manager = ProfileManager(ProfileService(database), self._publisher)
 
     def announced(self) -> ProfilesPayload:
         return self._publisher.sent(PiTopics.PROFILES)[-1]
