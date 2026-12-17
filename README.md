@@ -6,8 +6,8 @@ Physical desk device built on **Raspberry Pi 4**. It plays music from Spotify on
 
 - `shared/` — MQTT topic contract (`gizmo/...`), JSON payload models, `paho-mqtt` 2.x client wrapper, and the SQLite + Alembic base used by both devices.
 - `pc_daemon/` — Windows background daemon: SQLAlchemy 2.0 + Alembic SQLite database, Win32 `SetWinEventHook` active-window watcher, single-queue state engine, non-blocking `ActionDispatcher` (`keyboard`, `audio`, `delay`), FastAPI REST/OpenAPI + WebSocket server (`http://127.0.0.1:8765`), and `pystray` system tray icon.
-- `web_ui/` — Minimal React + TypeScript MVVM control panel (broker IP connection, live status & RFID, profiles, apps, mappings/macros, automations).
-- `pi_device/` — Raspberry Pi 4 Mini-OS (`GizmoApp` registry, 3-zone 96×64 Pillow OLED renderer, `AppSwitcher` overlay, debounced GPIO buttons, interrupt-driven quadrature encoder, MFRC522 RFID, `luma.oled` SSD1331 driver without GPIO 18 conflict, and Tkinter `--sim` simulator) with the Spotify client, mood-based recommendations and their own SQLite database; see `docs/spotify.md`.
+- `web_ui/` — Minimal React + TypeScript MVVM control panel with a sidebar (profiles & RFID cards, macros/automations/apps, Spotify, live device status, and broker settings).
+- `pi_device/` — Raspberry Pi 4 Mini-OS (`GizmoApp` registry, 3-zone 96×64 Pillow OLED renderer, `AppSwitcher` overlay, debounced GPIO buttons, interrupt-driven quadrature encoder, MFRC522 RFID, `luma.oled` SSD1331 driver without GPIO 18 conflict, and Tkinter `--sim` simulator) with profiles and RFID card recognition, the Spotify client, mood-based recommendations, and their own SQLite database; see `docs/spotify.md`.
 - `mosquitto_local.conf` — Mosquitto 2.x broker config (`0.0.0.0:1883`, anonymous).
 - `scripts/run_pi.sh` — Lab RPi 4 launcher (provisions standalone Python 3.11 via `uv`, installs `.[pi]` dependencies, starts local Mosquitto, prints RPi IP, stops/restores `ip-oled.service`, runs `pi_device`).
 - `packaging/` — Windows desktop build pipeline (native `pywebview` / Edge WebView2 shell, PyInstaller `--onedir` spec, Inno Setup 6 installer, and GitHub Actions CI/Release workflows).

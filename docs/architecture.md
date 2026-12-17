@@ -4,7 +4,7 @@ Gizmo to biurkowe urządzenie na **Raspberry Pi 4**, które działa samodzielnie
 
 ```mermaid
 flowchart LR
-    RPi["pi_device (RPi 4 / --sim)\nOLED 96x64, GPIO, RFID, Czujniki, Spotify, SQLite"]
+    RPi["pi_device (RPi 4 / --sim)\nOLED 96x64, GPIO, RFID, Profile, Czujniki, Spotify, SQLite"]
     Broker["Mosquitto MQTT Broker"]
     Daemon["pc_daemon (Windows)\nEngine, Dispatcher, Storage, FastAPI"]
     WebUI["web_ui (React + TS)\nWebView2 / Przeglądarka"]
@@ -24,10 +24,10 @@ flowchart LR
 
 | Warstwa | Za co odpowiada | Czego NIE robi |
 |---|---|---|
-| **`shared/`** | Wspólny kontrakt komunikacji: modele payloadów (`protocol.py`, `spotify_protocol.py`), typowane deskryptory tematów z właścicielem `PiOwner`/`PcOwner` (`mqtt_topics.py`), wrapper `MqttClient` i `MqttRouter` (`mqtt_client.py`), baza SQLite z migracjami (`database.py`) oraz drobne narzędzia obu urządzeń (`threads.py`, `completeness.py`). | Nie zawiera logiki biznesowej ani zależności specyficznych dla RPi/Windows. |
-| **`pi_device/`** | Mini-OS urządzenia: jednowątkowa pętla zdarzeń i rendering OLED 96×64 (`device.py`, `ui/`), aplikacje `GizmoApp` (`apps/`), przyciski, enkoder, RFID i czujniki (`hardware/`, `gestures.py`), nastrój (`climate.py`, `mood.py`), całe Spotify (`spotify/`, opis w [spotify.md](spotify.md)), własna baza (`storage/`) oraz symulator `--sim`. | Nie steruje komputerem: makra, profile i aktywna aplikacja należą do PC. |
-| **`pc_daemon/`** | Centrum logiki i stanu na Windows: `DaemonEngine` (profil RFID, aktywne okno, tryb RPi), `ActionDispatcher` + `plugins/` (makra: `keyboard`, `audio`; krok `delay` odlicza sam dispatcher), `storage/` (SQLite + Alembic + niemutowalny `ConfigSnapshot`), `api/` (FastAPI `:8765` + WebSocket `WsHub`), powłoka desktopowa (`window.py`, `tray.py`, `window_watcher.py`) oraz `spotify/` (logowanie w przeglądarce i pośrednik konta, które jest na Gizmo). | Nie przechowuje danych Gizmo: historii, tokenu ani nastroju. Pokazuje je i prosi o zmiany. |
-| **`web_ui/`** | Panel konfiguracyjny React + TypeScript (MVVM): profile RFID, aplikacje, mapowania/makra, automatyzacje, ustawienia brokera i integracji. Typy TS generowane są z OpenAPI (`scripts/export_openapi.py`, `web_ui/scripts/gen-types.mjs`). | Nie komunikuje się bezpośrednio z MQTT ani z RPi — rozmawia wyłącznie z lokalnym API/WS `pc_daemon`. |
+| **`shared/`** | Wspólny kontrakt komunikacji: modele payloadów (`protocol.py`, `profile_protocol.py`, `spotify_protocol.py`), typowane deskryptory tematów z właścicielem `PiOwner`/`PcOwner` (`mqtt_topics.py`), wrapper `MqttClient` i `MqttRouter` (`mqtt_client.py`), baza SQLite z migracjami (`database.py`) oraz drobne narzędzia obu urządzeń (`threads.py`, `completeness.py`). | Nie zawiera logiki biznesowej ani zależności specyficznych dla RPi/Windows. |
+| **`pi_device/`** | Mini-OS urządzenia: jednowątkowa pętla zdarzeń i rendering OLED 96×64 (`device.py`, `ui/`), aplikacje `GizmoApp` (`apps/`), przyciski, enkoder, RFID i czujniki (`hardware/`, `gestures.py`), profile i rozpoznawanie kart (`profiles.py`), nastrój (`climate.py`, `mood.py`), całe Spotify (`spotify/`, opis w [spotify.md](spotify.md)), własna baza (`storage/`) oraz symulator `--sim`. | Nie steruje komputerem: makra, automatyzacje i aktywna aplikacja należą do PC. |
+| **`pc_daemon/`** | Centrum logiki i stanu na Windows: `DaemonEngine` (aktywny profil z Gizmo, aktywne okno, tryb RPi), `ActionDispatcher` + `plugins/` (makra: `keyboard`, `audio`; krok `delay` odlicza sam dispatcher), `storage/` (SQLite + Alembic + niemutowalny `ConfigSnapshot`), `api/` (FastAPI `:8765` + WebSocket `WsHub`), powłoka desktopowa (`window.py`, `tray.py`, `window_watcher.py`), `profiles.py` (pośrednik profili żyjących na Gizmo) oraz `spotify/` (logowanie w przeglądarce i pośrednik konta na Gizmo). | Nie przechowuje danych Gizmo: profili, historii, tokenu ani nastroju. Pokazuje je i prosi o zmiany. |
+| **`web_ui/`** | Panel konfiguracyjny React + TypeScript (MVVM) z bocznym menu i trzema sekcjami: profile i karty RFID, makra/automatyzacje/aplikacje oraz Spotify, plus podgląd stanu urządzenia i ustawienia brokera. Typy TS generowane są z OpenAPI (`scripts/export_openapi.py`, `web_ui/scripts/gen-types.mjs`). | Nie komunikuje się bezpośrednio z MQTT ani z RPi — rozmawia wyłącznie z lokalnym API/WS `pc_daemon`. |
 | **`packaging/` i `scripts/`** | Pakowanie aplikacji Windows (PyInstaller `--onedir`, Inno Setup, CI/Release w `.github/workflows/`) oraz skrypt uruchomieniowy dla RPi 4 (`scripts/run_pi.sh` z `uv` + Mosquitto). | Nie zawiera logiki uruchomieniowej aplikacji. |
 
 ---
@@ -38,8 +38,8 @@ flowchart LR
 2. **Jednowątkowe maszyny stanu:** `GizmoDevice` (RPi) i `DaemonEngine` (PC) przetwarzają zdarzenia sekwencyjnie z własnej kolejki — brak wyścigów na stanie. Każda pętla wątku wykonuje kroki przez `run_step()` z `shared/threads.py`: nieoczekiwany błąd trafia do logu, a wątek działa dalej.
 3. **Brak blokującego I/O w głównych pętlach:** makra z opóźnieniami lecą w `ActionDispatcher` (asyncio + pula wątków), COM/audio w dedykowanym wątku `AudioPlugin`, a na Gizmo czujniki i Spotify mają własne wątki. Wyniki wracają do pętli urządzenia jako zdarzenia.
 4. **Każda dana ma jednego właściciela.** Druga strona tylko ją pokazuje i prosi o zmiany.
-   - PC: konfiguracja (`gizmo.toml`), profile, makra i automatyzacje (`gizmo.db`), logi; w `default_data_dir()` (`%LOCALAPPDATA%/Gizmo/` w buildzie spakowanym, bieżący katalog w devie).
-   - Gizmo: konto Spotify i historia słuchania (`gizmo.db`); w katalogu z `--data-dir`.
+   - PC: konfiguracja (`gizmo.toml`), aplikacje, makra i automatyzacje powiązane po UUID profilu (`gizmo.db`), logi; w `default_data_dir()` (`%LOCALAPPDATA%/Gizmo/` w buildzie spakowanym, bieżący katalog w devie).
+   - Gizmo: profile z kartami RFID, konto Spotify i historia słuchania (`gizmo.db`); w katalogu z `--data-dir`. Profile mają stałe UUID (startowe `Default` i `Work` znane z góry), a przy wymianie Gizmo osierocone makra na PC można przywrócić albo usunąć z panelu.
    - Nową migrację tworzy `alembic -c pc_daemon/alembic.ini revision` albo `-c pi_device/alembic.ini`; oba programy stosują migracje same przy starcie.
 5. **Enkapsulacja aplikacji na RPi:** każdy tryb (`APP`, `HOME`, `SPOTIFY`, `POMODORO`) to osobna klasa `GizmoApp` rejestrowana w `pi_device/apps/registry.py`, posiadająca własne `routes()`, `on_input()` i `compose()` — bez rozlewania `if mode == ...` po `GizmoDevice`.
    - **Aplikacja opisuje ekran, system go rysuje.** `compose()` zwraca element z `pi_device/ui/layout/` (`Column`, `Text`, `Label`, `StatusLine`, `ListBox`, `Carousel`, `message()`). Pozycje, ucinanie, przewijanie i odświeżanie należą do systemu. `Overflow.SCROLL` oznacza tekst, który ma się przewijać, gdy się nie mieści.
@@ -64,5 +64,5 @@ flowchart LR
 10. **Automatyzacje startują w kolejności zdarzeń, ale na siebie nie czekają.** Przy zmianie profilu najpierw rusza wyjście, potem wejście. Opóźnienie w automatyzacji wyjścia nie wstrzymuje więc przełączenia profilu, ale jej dalsze kroki mogą wykonać się po automatyzacji wejścia.
 11. **Testy sprawdzają zachowanie, każde raz, na najniższym poziomie, który je pokazuje.**
    - Nie testują bibliotek (np. serializacji Pydantic), prywatnych pól ani wyglądu kodu. To, co sprawdza `mypy` albo `require_all()` przy starcie, nie potrzebuje testu.
-   - Przejście przez kilka warstw ma po jednym teście: `test_spotify_flow.py` (ekran i odtwarzacz) oraz `test_spotify_over_mqtt.py` (Gizmo i PC).
-   - Atrapy są wspólne: `fake_mqtt.py`, `fake_pc.py` (cały program PC bez Windows), `fake_apps.py`, `fake_screen.py`, `fake_spotify.py`, a bazy i PC daje `conftest.py`.
+   - Przejście przez kilka warstw ma po jednym teście: `test_spotify_flow.py` (ekran i odtwarzacz), `test_spotify_over_mqtt.py` oraz `test_profiles_over_mqtt.py` (Gizmo i PC).
+   - Atrapy są wspólne: `fake_mqtt.py`, `fake_gizmo.py` (całe Gizmo bez sprzętu), `fake_pc.py` (cały program PC bez Windows), `fake_apps.py`, `fake_screen.py`, `fake_spotify.py`, a bazy i PC daje `conftest.py`.
