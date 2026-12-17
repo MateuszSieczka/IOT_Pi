@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Final
+from typing import Final, Self
 
 from PIL.ImageDraw import ImageDraw
 
@@ -34,7 +34,7 @@ class StatusBar(Element):
     text: str
     badges: tuple[StatusBadge, ...]
 
-    def create_painter(self) -> "StatusBarPainter":
+    def create_painter(self) -> ElementPainter[Self]:
         return StatusBarPainter()
 
 

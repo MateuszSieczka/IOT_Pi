@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import Self
 
 from PIL.ImageDraw import ImageDraw
 
@@ -19,7 +20,7 @@ class Label(Element):
     def height(self) -> int:
         return max(self.text.height, self.symbol.height)
 
-    def create_painter(self) -> "LabelPainter":
+    def create_painter(self) -> ElementPainter[Self]:
         return LabelPainter()
 
 

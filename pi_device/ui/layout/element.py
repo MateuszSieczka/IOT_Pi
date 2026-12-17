@@ -2,7 +2,7 @@
 
 from abc import ABC, abstractmethod
 from collections.abc import Iterable
-from typing import Any, Final, Generic, TypeAlias, TypeVar
+from typing import Any, Final, Generic, Self, TypeAlias, TypeVar
 
 from PIL.ImageDraw import ImageDraw
 
@@ -11,7 +11,17 @@ Rect: TypeAlias = tuple[int, int, int, int]
 # Free space that containers leave between their content and the edges of the screen.
 MARGIN_X: Final[int] = 3
 
-ElementT = TypeVar("ElementT", bound="Element")
+ElementT_contra = TypeVar("ElementT_contra", contravariant=True)
+
+
+class ElementPainter(ABC, Generic[ElementT_contra]):
+    """Draws one kind of element and keeps its animation state between frames."""
+
+    @abstractmethod
+    def paint(
+        self, draw: ImageDraw, box: Rect, element: ElementT_contra, now: float
+    ) -> float | None:
+        """Draw the element; return when the next frame is due, or None if it stays still."""
 
 
 class Element(ABC):
@@ -25,16 +35,8 @@ class Element(ABC):
         return None
 
     @abstractmethod
-    def create_painter(self) -> "ElementPainter[Any]":
+    def create_painter(self) -> ElementPainter[Self]:
         """Return a new painter for elements of this kind."""
-
-
-class ElementPainter(ABC, Generic[ElementT]):
-    """Draws one kind of element and keeps its animation state between frames."""
-
-    @abstractmethod
-    def paint(self, draw: ImageDraw, box: Rect, element: ElementT, now: float) -> float | None:
-        """Draw the element; return when the next frame is due, or None if it stays still."""
 
 
 class ScreenArea:

@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Final
+from typing import Final, Self
 
 from PIL import Image
 from PIL.ImageDraw import ImageDraw
@@ -32,7 +32,7 @@ class Carousel(Element):
     tiles: tuple[Tile, ...]
     selected_index: int
 
-    def create_painter(self) -> "CarouselPainter":
+    def create_painter(self) -> ElementPainter[Self]:
         return CarouselPainter()
 
 

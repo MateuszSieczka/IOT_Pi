@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Final
+from typing import Final, Self
 
 from PIL.ImageDraw import ImageDraw
 
@@ -27,7 +27,7 @@ class HintBar(Element):
 
     hints: Hints
 
-    def create_painter(self) -> "HintBarPainter":
+    def create_painter(self) -> ElementPainter[Self]:
         return HintBarPainter()
 
 

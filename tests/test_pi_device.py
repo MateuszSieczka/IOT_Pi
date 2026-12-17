@@ -1,5 +1,5 @@
 import threading
-from typing import Any
+from typing import Any, Self
 
 import pytest
 from fake_apps import GREEN, RED_LONG
@@ -202,7 +202,7 @@ class FakeBme280:
         self.calibrations += 1
         return object()
 
-    def sample(self, bus: Any, address: int, compensation_params: Any) -> "FakeBme280":
+    def sample(self, bus: Any, address: int, compensation_params: Any) -> Self:
         if self.fails:
             raise OSError("I2C bus error")
         return self

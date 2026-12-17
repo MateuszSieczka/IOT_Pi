@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Final
+from typing import Final, Self
 
 from PIL.ImageDraw import ImageDraw
 
@@ -16,7 +16,7 @@ class Toast(Element):
     text: str
     ok: bool
 
-    def create_painter(self) -> "ToastPainter":
+    def create_painter(self) -> ElementPainter[Self]:
         return ToastPainter()
 
 

@@ -2,7 +2,7 @@ import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Final
+from typing import Final, Self
 
 from PIL import Image, ImageDraw
 from PIL.ImageFont import FreeTypeFont
@@ -70,7 +70,7 @@ class Text(Element):
     def width(self) -> int:
         return math.ceil(_STYLES[self.style].font.getlength(self.content))
 
-    def create_painter(self) -> "TextPainter":
+    def create_painter(self) -> ElementPainter[Self]:
         return TextPainter()
 
 

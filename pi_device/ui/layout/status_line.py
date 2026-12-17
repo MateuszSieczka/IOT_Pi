@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Final
+from typing import Final, Self
 
 from PIL.ImageDraw import ImageDraw
 
@@ -33,7 +33,7 @@ class StatusLine(Element):
     def height(self) -> int:
         return Text("").height
 
-    def create_painter(self) -> "StatusLinePainter":
+    def create_painter(self) -> ElementPainter[Self]:
         return StatusLinePainter()
 
 

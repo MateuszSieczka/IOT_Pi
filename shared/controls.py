@@ -1,7 +1,7 @@
 """Names of physical inputs, shared by PC macros and Pi views."""
 
 from enum import StrEnum
-from typing import Final
+from typing import Final, Self
 
 from shared.protocol import ButtonControl, ButtonGesture
 
@@ -20,11 +20,11 @@ class MappingSlot(StrEnum):
     ENCODER_ROTATE_CCW = "encoder:rotate_ccw"
 
     @classmethod
-    def from_button(cls, button: ButtonControl, gesture: ButtonGesture) -> "MappingSlot":
+    def from_button(cls, button: ButtonControl, gesture: ButtonGesture) -> Self:
         return _BUTTON_TO_SLOT[(button, gesture)]
 
     @classmethod
-    def from_rotation(cls, delta: int) -> tuple["MappingSlot", "MappingSlot"]:
+    def from_rotation(cls, delta: int) -> tuple[Self, Self]:
         """Return slots to look up for an encoder turn; the direction wins over plain rotation."""
         directional = cls.ENCODER_ROTATE_CW if delta > 0 else cls.ENCODER_ROTATE_CCW
         return directional, cls.ENCODER_ROTATE

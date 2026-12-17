@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Final
+from typing import Final, Self
 
 from PIL.ImageDraw import ImageDraw
 
@@ -31,7 +31,7 @@ class ListBox(Element):
     rows: tuple[ListRow, ...]
     selected_index: int
 
-    def create_painter(self) -> "ListBoxPainter":
+    def create_painter(self) -> ElementPainter[Self]:
         return ListBoxPainter()
 
 

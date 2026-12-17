@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import Self
 
 from PIL.ImageDraw import ImageDraw
 
@@ -25,7 +26,7 @@ class Column(Element):
     bottom: int = 0
     margin: int = MARGIN_X
 
-    def create_painter(self) -> "ColumnPainter":
+    def create_painter(self) -> ElementPainter[Self]:
         return ColumnPainter()
 
 
