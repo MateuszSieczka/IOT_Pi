@@ -203,7 +203,7 @@ class MockSpotifyClient:
         self._require_connection()
         return self._devices
 
-    def search_playlists(self, query: str, limit: int = 10) -> tuple[SpotifyPlaylist, ...]:
+    def search_playlists(self, query: str, limit: int) -> tuple[SpotifyPlaylist, ...]:
         self._require_connection()
         words = query.lower().split()
         scored: list[tuple[int, _MockPlaylistSpec]] = []

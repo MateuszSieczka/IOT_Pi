@@ -5,7 +5,8 @@ from pi_device.completeness import require_all
 from pi_device.spotify.models import SpotifyPlaylist
 from shared.protocol import Mood
 
-DEFAULT_SEARCH_LIMIT: Final[int] = 10
+# Spotify returns no more than this at once.
+SEARCH_LIMIT: Final[int] = 10
 
 PlaylistSearchFn: TypeAlias = Callable[[str, int], Sequence[SpotifyPlaylist]]
 QueryResolver: TypeAlias = Callable[[Mood], tuple[str, ...]]
@@ -69,7 +70,7 @@ class MoodDiscovery:
         self,
         *,
         query_resolver: QueryResolver | None = None,
-        search_limit: int = DEFAULT_SEARCH_LIMIT,
+        search_limit: int = SEARCH_LIMIT,
     ) -> None:
         self._resolve_queries: QueryResolver = query_resolver or create_default_query_registry()
         self._search_limit = max(1, search_limit)

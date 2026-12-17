@@ -71,6 +71,8 @@ class StatusPayload(PayloadModel):
 
 
 class EnvironmentPayload(PayloadModel):
+    """Reading of the BME280 sensor, limited to what it can measure."""
+
     temperature_c: float = Field(ge=-40.0, le=85.0, allow_inf_nan=False)
     pressure_hpa: float = Field(ge=300.0, le=1100.0, allow_inf_nan=False)
     humidity_pct: float = Field(ge=0.0, le=100.0, allow_inf_nan=False)

@@ -3,18 +3,22 @@ import json
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Annotated, TypeAlias
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from pc_daemon.paths import default_config_path, default_db_path, default_log_path
 from pc_daemon.version import APP_NAME, get_app_version
+from shared.mqtt_client import DEFAULT_BROKER_HOST, DEFAULT_BROKER_PORT
+
+NetworkPort: TypeAlias = Annotated[int, Field(ge=1, le=65535)]
 
 
 class _BrokerSection(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     host: str = Field(min_length=1)
-    port: int = Field(default=1883, ge=1, le=65535)
+    port: NetworkPort = DEFAULT_BROKER_PORT
 
 
 class _GizmoTomlConfig(BaseModel):
@@ -23,8 +27,8 @@ class _GizmoTomlConfig(BaseModel):
 
 @dataclass(frozen=True, slots=True)
 class DaemonConfig:
-    broker_host: str = "127.0.0.1"
-    broker_port: int = 1883
+    broker_host: str = DEFAULT_BROKER_HOST
+    broker_port: int = DEFAULT_BROKER_PORT
     api_host: str = "127.0.0.1"
     api_port: int = 8765
     db_path: Path = field(default_factory=default_db_path)
@@ -69,6 +73,7 @@ def save_broker_config(path: Path, host: str, port: int) -> None:
 
 def parse_args(argv: list[str] | None = None) -> DaemonConfig:
     """Parse CLI flags, overriding saved gizmo.toml settings when provided."""
+    defaults = DaemonConfig()
     parser = argparse.ArgumentParser(description="Gizmo PC daemon")
     parser.add_argument(
         "--version",
@@ -78,24 +83,26 @@ def parse_args(argv: list[str] | None = None) -> DaemonConfig:
     parser.add_argument(
         "--config",
         type=Path,
-        default=default_config_path(),
+        default=defaults.config_path,
         help="Config TOML path",
     )
     parser.add_argument(
         "--broker", default=None, help="MQTT broker IP/host (overrides config file)"
     )
     parser.add_argument("--port", type=int, default=None, help="MQTT broker port")
-    parser.add_argument("--api-port", type=int, default=8765, help="Local Web UI / OpenAPI port")
+    parser.add_argument(
+        "--api-port", type=int, default=defaults.api_port, help="Local Web UI / OpenAPI port"
+    )
     parser.add_argument(
         "--db",
         type=Path,
-        default=default_db_path(),
+        default=defaults.db_path,
         help="SQLite database path",
     )
     parser.add_argument(
         "--log-file",
         type=Path,
-        default=default_log_path(),
+        default=defaults.log_path,
         help="Log file path",
     )
     parser.add_argument(
@@ -111,10 +118,13 @@ def parse_args(argv: list[str] | None = None) -> DaemonConfig:
         action="store_true",
         help="Start hidden in the system tray (for Windows startup)",
     )
-    parser.add_argument("--log-level", default="INFO", help="Logging level")
+    parser.add_argument("--log-level", default=defaults.log_level, help="Logging level")
     args = parser.parse_args(argv)
 
-    saved_host, saved_port = load_broker_config(args.config) or ("127.0.0.1", 1883)
+    saved_host, saved_port = load_broker_config(args.config) or (
+        defaults.broker_host,
+        defaults.broker_port,
+    )
     return DaemonConfig(
         broker_host=args.broker if args.broker is not None else saved_host,
         broker_port=args.port if args.port is not None else saved_port,

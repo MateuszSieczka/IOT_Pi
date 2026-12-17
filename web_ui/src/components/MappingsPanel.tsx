@@ -118,7 +118,6 @@ export function MappingsPanel({ profiles, apps, mappings, onCreate, onUpdate, on
             placeholder="OLED hint label"
             value={label}
             onChange={(e) => setLabel(e.target.value)}
-            maxLength={32}
           />
           <button type="submit">{editingId === null ? "Add mapping" : "Save mapping"}</button>
           {editingId !== null && (

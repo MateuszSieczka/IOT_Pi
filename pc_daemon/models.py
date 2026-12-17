@@ -26,6 +26,12 @@ from shared.controls import (
 
 GLOBAL_APP_PROCESS: Final[str] = "*"
 
+# The longest texts accepted by the API and stored in the database.
+NAME_MAX_LENGTH: Final[int] = 64
+RFID_UID_MAX_LENGTH: Final[int] = 64
+PROCESS_NAME_MAX_LENGTH: Final[int] = 128
+LABEL_MAX_LENGTH: Final[int] = 32
+
 
 class TriggerType(StrEnum):
     PROFILE_ENTER = "profile:enter"

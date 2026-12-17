@@ -15,8 +15,8 @@ interface Props {
 }
 
 export function StatusBar({ status, lastRfidUid, onSaveBroker }: Props) {
-  const [host, setHost] = useState(status?.broker_host ?? "127.0.0.1");
-  const [port, setPort] = useState(String(status?.broker_port ?? 1883));
+  const [host, setHost] = useState(status?.broker_host ?? "");
+  const [port, setPort] = useState(status ? String(status.broker_port) : "");
 
   useEffect(() => {
     if (status) {
@@ -27,8 +27,7 @@ export function StatusBar({ status, lastRfidUid, onSaveBroker }: Props) {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const parsedPort = Number(port) || 1883;
-    void onSaveBroker(host.trim(), parsedPort);
+    void onSaveBroker(host.trim(), Number(port));
   };
 
   return (
@@ -84,6 +83,7 @@ export function StatusBar({ status, lastRfidUid, onSaveBroker }: Props) {
         <label>
           RPi Broker IP:{" "}
           <input
+            required
             value={host}
             onChange={(e) => setHost(e.target.value)}
             placeholder="e.g. 192.168.1.50"
@@ -93,6 +93,7 @@ export function StatusBar({ status, lastRfidUid, onSaveBroker }: Props) {
         <label>
           Port:{" "}
           <input
+            required
             value={port}
             onChange={(e) => setPort(e.target.value)}
             size={5}

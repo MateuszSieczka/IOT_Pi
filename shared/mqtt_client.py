@@ -1,8 +1,8 @@
 import logging
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
-from typing import Any, Generic
+from dataclasses import dataclass, replace
+from typing import Any, Final, Generic
 
 import paho.mqtt.client as mqtt
 from paho.mqtt.enums import CallbackAPIVersion
@@ -14,6 +14,9 @@ from shared.mqtt_topics import OwnerT, PayloadT, TopicSpec
 from shared.protocol import DeviceStatus, StatusPayload
 
 logger = logging.getLogger(__name__)
+
+DEFAULT_BROKER_HOST: Final[str] = "127.0.0.1"
+DEFAULT_BROKER_PORT: Final[int] = 1883
 
 
 class MqttPublisher(ABC, Generic[OwnerT]):
@@ -64,10 +67,10 @@ class MqttRouter:
 
 @dataclass(frozen=True, slots=True)
 class MqttBrokerConfig(Generic[OwnerT]):
-    host: str = "127.0.0.1"
-    port: int = 1883
+    host: str
+    port: int
+    client_id: str
     keepalive: int = 30
-    client_id: str = "gizmo-client"
     status_topic: TopicSpec[OwnerT, StatusPayload] | None = None
 
 
@@ -129,13 +132,7 @@ class MqttClient(MqttPublisher[OwnerT]):
 
     def reconnect_broker(self, host: str, port: int) -> None:
         """Switch broker endpoint at runtime without restarting the daemon."""
-        self._config = MqttBrokerConfig(
-            host=host,
-            port=port,
-            keepalive=self._config.keepalive,
-            client_id=self._config.client_id,
-            status_topic=self._config.status_topic,
-        )
+        self._config = replace(self._config, host=host, port=port)
         self._client.disconnect()
         self._client.loop_stop()
         self._connected = False

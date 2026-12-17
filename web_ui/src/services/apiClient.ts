@@ -91,6 +91,8 @@ export const apiClient = {
   removeSpotifyAccount: () => request<void>("/api/spotify/account", { method: "DELETE" }),
 };
 
+const RECONNECT_DELAY_MS = 2000;
+
 export function connectEventsSocket(onMessage: (msg: WsMessage) => void): () => void {
   let closed = false;
   let socket: WebSocket | null = null;
@@ -109,7 +111,7 @@ export function connectEventsSocket(onMessage: (msg: WsMessage) => void): () => 
     };
     socket.onclose = () => {
       if (!closed) {
-        retryTimer = window.setTimeout(open, 2000);
+        retryTimer = window.setTimeout(open, RECONNECT_DELAY_MS);
       }
     };
   };

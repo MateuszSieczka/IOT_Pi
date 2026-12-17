@@ -1,12 +1,12 @@
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
 from typing import Final, TypeAlias
 
 from PIL import Image
 
 from pi_device.color import RgbColor
 from pi_device.input_events import InputEvent
+from shared.protocol import EnvironmentPayload
 
 InputCallback: TypeAlias = Callable[[InputEvent], None]
 
@@ -54,18 +54,10 @@ class NullLedBackend(LedBackend):
         pass
 
 
-@dataclass(frozen=True, slots=True)
-class EnvironmentReading:
-    """Atomic snapshot of ambient environment measurements."""
-
-    temperature_c: float
-    pressure_hpa: float
-    humidity_pct: float
-
-
 class EnvironmentSensorBackend(ABC):
     @abstractmethod
-    def read(self) -> EnvironmentReading: ...
+    def read(self) -> EnvironmentPayload:
+        """Return the current conditions; raise OSError or ValueError when that fails."""
 
     def close(self) -> None:
         """Release any underlying hardware resources."""

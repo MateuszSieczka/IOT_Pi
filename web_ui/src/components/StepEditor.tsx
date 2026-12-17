@@ -27,16 +27,11 @@ const ACTIONS_BY_PLUGIN: Record<PluginName, ReadonlyArray<ActionName>> = {
   delay: ["sleep"],
 };
 
-function createDefaultStepForPlugin(plugin: PluginName): ActionStep {
-  switch (plugin) {
-    case "keyboard":
-      return { plugin: "keyboard", action: "combo", params: { keys: ["ctrl", "c"] } };
-    case "audio":
-      return { plugin: "audio", action: "toggle_mute", params: { target: DEFAULT_AUDIO_TARGET } };
-    case "delay":
-      return { plugin: "delay", action: "sleep", params: { ms: 150 } };
-  }
-}
+const DEFAULT_ACTIONS: Record<PluginName, ActionName> = {
+  keyboard: "combo",
+  audio: "toggle_mute",
+  delay: "sleep",
+};
 
 function createDefaultStepForAction(action: ActionName): ActionStep {
   switch (action) {
@@ -98,7 +93,10 @@ export function StepEditor({ steps, apps, onChange }: Props) {
           <span>#{idx + 1}</span>
           <select
             value={step.plugin}
-            onChange={(e) => replaceStep(idx, createDefaultStepForPlugin(e.target.value as PluginName))}
+            onChange={(e) => {
+              const action = DEFAULT_ACTIONS[e.target.value as PluginName];
+              replaceStep(idx, createDefaultStepForAction(action));
+            }}
           >
             <option value="keyboard">keyboard</option>
             <option value="audio">audio</option>

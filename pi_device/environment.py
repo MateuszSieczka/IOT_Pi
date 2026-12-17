@@ -1,14 +1,12 @@
 import logging
 import threading
 from collections.abc import Callable
-from typing import Final
 
 from pi_device.hardware.base import EnvironmentSensorBackend
 from shared.protocol import EnvironmentPayload
+from shared.threads import THREAD_STOP_TIMEOUT_S
 
 logger = logging.getLogger(__name__)
-
-DEFAULT_POLL_INTERVAL_S: Final[float] = 30.0
 
 
 class EnvironmentPoller:
@@ -18,7 +16,7 @@ class EnvironmentPoller:
         self,
         sensor: EnvironmentSensorBackend,
         on_reading: Callable[[EnvironmentPayload], None],
-        interval_s: float = DEFAULT_POLL_INTERVAL_S,
+        interval_s: float,
     ) -> None:
         self._sensor = sensor
         self._on_reading = on_reading
@@ -42,7 +40,7 @@ class EnvironmentPoller:
         self._stop_event.set()
         self._wake_event.set()
         if self._thread is not None:
-            self._thread.join(timeout=2.0)
+            self._thread.join(timeout=THREAD_STOP_TIMEOUT_S)
 
     def trigger(self) -> None:
         """Wake the poller thread immediately to perform a fresh read."""
@@ -59,13 +57,7 @@ class EnvironmentPoller:
             logger.exception("Unexpected environment sensor error")
             return
 
-        self._on_reading(
-            EnvironmentPayload(
-                temperature_c=reading.temperature_c,
-                pressure_hpa=reading.pressure_hpa,
-                humidity_pct=reading.humidity_pct,
-            )
-        )
+        self._on_reading(reading)
 
     def _run(self) -> None:
         while not self._stop_event.is_set():

@@ -15,13 +15,12 @@ from pi_device.hardware.base import (
     OLED_HEIGHT,
     OLED_WIDTH,
     DisplayBackend,
-    EnvironmentReading,
     EnvironmentSensorBackend,
     InputBackend,
     InputCallback,
 )
 from pi_device.input_events import InputEvent, RfidEvent
-from shared.protocol import ButtonControl
+from shared.protocol import ButtonControl, EnvironmentPayload
 
 SIM_SCALE: Final[int] = 4
 GWL_WNDPROC: Final[int] = -4
@@ -46,14 +45,15 @@ SIM_CARDS: Final[tuple[tuple[str, str], ...]] = (
     ("Unknown", "SIM-UNKNOWN"),
 )
 
-SIM_ENV_PRESETS: Final[tuple[tuple[str, EnvironmentReading], ...]] = (
-    ("Cold", EnvironmentReading(temperature_c=17.0, pressure_hpa=998.0, humidity_pct=65.0)),
-    ("Mild", EnvironmentReading(temperature_c=21.0, pressure_hpa=1013.0, humidity_pct=50.0)),
-    ("Warm", EnvironmentReading(temperature_c=26.0, pressure_hpa=1022.0, humidity_pct=40.0)),
-    ("Storm", EnvironmentReading(temperature_c=18.0, pressure_hpa=988.0, humidity_pct=85.0)),
+SIM_ENV_PRESETS: Final[tuple[tuple[str, EnvironmentPayload], ...]] = (
+    ("Cold", EnvironmentPayload(temperature_c=17.0, pressure_hpa=998.0, humidity_pct=65.0)),
+    ("Mild", EnvironmentPayload(temperature_c=21.0, pressure_hpa=1013.0, humidity_pct=50.0)),
+    ("Warm", EnvironmentPayload(temperature_c=26.0, pressure_hpa=1022.0, humidity_pct=40.0)),
+    ("Storm", EnvironmentPayload(temperature_c=18.0, pressure_hpa=988.0, humidity_pct=85.0)),
 )
 
 ENV_SLIDER_DEBOUNCE_S: Final[float] = 0.12
+UI_POLL_MS: Final[int] = 20
 
 
 class SimulatorHost(DisplayBackend, InputBackend, EnvironmentSensorBackend):
@@ -75,7 +75,7 @@ class SimulatorHost(DisplayBackend, InputBackend, EnvironmentSensorBackend):
             ButtonControl.GREEN: ButtonStateMachine(ButtonControl.GREEN),
             ButtonControl.RED: ButtonStateMachine(ButtonControl.RED),
         }
-        self._encoder_agg = EncoderAggregator(window_s=0.05)
+        self._encoder_agg = EncoderAggregator()
 
         self._root = tk.Tk()
         self._root.title("Gizmo Simulator (96x64 OLED)")
@@ -101,7 +101,7 @@ class SimulatorHost(DisplayBackend, InputBackend, EnvironmentSensorBackend):
     def stop(self) -> None:
         self._on_event = None
 
-    def read(self) -> EnvironmentReading:
+    def read(self) -> EnvironmentPayload:
         return self._env_reading
 
     def set_env_change_callback(self, callback: Callable[[], None]) -> None:
@@ -114,7 +114,7 @@ class SimulatorHost(DisplayBackend, InputBackend, EnvironmentSensorBackend):
             self._root.destroy()
 
         self._root.protocol("WM_DELETE_WINDOW", _handle_close)
-        self._root.after(20, self._poll_ui)
+        self._root.after(UI_POLL_MS, self._poll_ui)
         self._root.mainloop()
 
     def _configure_overlay_window(self) -> None:
@@ -330,7 +330,7 @@ class SimulatorHost(DisplayBackend, InputBackend, EnvironmentSensorBackend):
 
         return _trigger
 
-    def _make_env_handler(self, reading: EnvironmentReading) -> Callable[[], None]:
+    def _make_env_handler(self, reading: EnvironmentPayload) -> Callable[[], None]:
         def _trigger() -> None:
             self._env_reading = reading
             self._env_publish_at = None
@@ -350,7 +350,7 @@ class SimulatorHost(DisplayBackend, InputBackend, EnvironmentSensorBackend):
     def _on_env_slider_change(self) -> None:
         if self._syncing_env_controls:
             return
-        self._env_reading = EnvironmentReading(
+        self._env_reading = EnvironmentPayload(
             temperature_c=round(float(self._temp_var.get()), 2),
             pressure_hpa=round(float(self._press_var.get()), 2),
             humidity_pct=round(float(self._hum_var.get()), 2),
@@ -396,7 +396,7 @@ class SimulatorHost(DisplayBackend, InputBackend, EnvironmentSensorBackend):
             self._photo = ImageTk.PhotoImage(scaled)
             self._canvas.itemconfig(self._canvas_img_id, image=self._photo)
 
-        self._root.after(20, self._poll_ui)
+        self._root.after(UI_POLL_MS, self._poll_ui)
 
     def _emit(self, event: InputEvent) -> None:
         if self._on_event is not None:

@@ -25,6 +25,7 @@ from pi_device.storage import PiDatabase
 from shared.mqtt_client import MqttBrokerConfig, MqttClient, MqttRouter
 from shared.mqtt_topics import PiOwner, PiTopics
 from shared.protocol import FeedbackPayload
+from shared.threads import block_until
 
 if TYPE_CHECKING:
     from pi_device.hardware.sim_backend import SimulatorHost
@@ -106,8 +107,7 @@ class PiApplication:
                 stop_event = threading.Event()
                 signal.signal(signal.SIGINT, lambda *_: stop_event.set())
                 signal.signal(signal.SIGTERM, lambda *_: stop_event.set())
-                while not stop_event.wait(timeout=0.5):
-                    pass
+                block_until(stop_event)
         finally:
             self._env_poller.stop()
             self._env_sensor.close()

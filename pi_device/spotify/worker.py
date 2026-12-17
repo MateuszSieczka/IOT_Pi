@@ -4,10 +4,11 @@ import threading
 from collections.abc import Callable
 from typing import Final
 
+from shared.threads import THREAD_STOP_TIMEOUT_S
+
 logger = logging.getLogger(__name__)
 
 TICK_S: Final[float] = 0.1
-STOP_TIMEOUT_S: Final[float] = 3.0
 
 
 class Worker:
@@ -27,7 +28,7 @@ class Worker:
     def stop(self) -> None:
         self._queue.put(None)
         if self._thread.is_alive():
-            self._thread.join(timeout=STOP_TIMEOUT_S)
+            self._thread.join(timeout=THREAD_STOP_TIMEOUT_S)
 
     def post(self, action: Callable[[], None]) -> None:
         self._queue.put(action)

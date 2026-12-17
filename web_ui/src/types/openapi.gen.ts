@@ -399,10 +399,7 @@ export interface components {
         BrokerSettingsDTO: {
             /** Host */
             host: string;
-            /**
-             * Port
-             * @default 1883
-             */
+            /** Port */
             port: number;
         };
         /** ChangeVolumeParams */
@@ -441,7 +438,10 @@ export interface components {
              */
             plugin: "delay";
         };
-        /** EnvironmentPayload */
+        /**
+         * EnvironmentPayload
+         * @description Reading of the BME280 sensor, limited to what it can measure.
+         */
         EnvironmentPayload: {
             /** Humidity Pct */
             humidity_pct: number;

@@ -26,6 +26,7 @@ WIN_EVENT_PROC = ctypes.WINFUNCTYPE(
     wintypes.DWORD,
     wintypes.DWORD,
 )
+from shared.threads import THREAD_START_TIMEOUT_S, THREAD_STOP_TIMEOUT_S
 
 WindowChangeCallback: TypeAlias = Callable[[str], None]
 
@@ -61,14 +62,14 @@ class WindowWatcher:
             daemon=True,
         )
         self._thread.start()
-        self._ready.wait(timeout=2.0)
+        self._ready.wait(timeout=THREAD_START_TIMEOUT_S)
 
     def stop(self) -> None:
         """Signal the Win32 message loop to exit and join the watcher thread."""
         if self._thread_id is not None:
             win32api.PostThreadMessage(self._thread_id, win32con.WM_QUIT, 0, 0)
         if self._thread is not None:
-            self._thread.join(timeout=2.0)
+            self._thread.join(timeout=THREAD_STOP_TIMEOUT_S)
 
     def _emit_if_changed(self, hwnd: int) -> None:
         process_name = resolve_process_name(hwnd)

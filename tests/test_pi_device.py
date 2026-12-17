@@ -14,7 +14,6 @@ from pi_device.device import CallbackEvent, GizmoDevice, HardwareInputEvent, Mqt
 from pi_device.environment import EnvironmentPoller
 from pi_device.hardware import (
     DisplayBackend,
-    EnvironmentReading,
     EnvironmentSensorBackend,
     InputBackend,
     NullLedBackend,
@@ -217,9 +216,9 @@ def test_bme280_sensor_reads_temperature_pressure_and_humidity() -> None:
 
     sample = FakeBme280Sample(temperature=21.456, pressure=1013.249, humidity=48.712)
     driver = FakeBme280Driver(sample)
-    sensor = Bme280Sensor(address=0x76, i2c=FakeBme280Bus(), driver=driver)
+    sensor = Bme280Sensor(bus=1, address=0x76, i2c=FakeBme280Bus(), driver=driver)
 
-    expected = EnvironmentReading(temperature_c=21.46, pressure_hpa=1013.25, humidity_pct=48.71)
+    expected = EnvironmentPayload(temperature_c=21.46, pressure_hpa=1013.25, humidity_pct=48.71)
     assert [sensor.read(), sensor.read()] == [expected, expected]
     # Calibration is loaded once and reused across subsequent reads.
     assert driver.calibration_calls == [0x76]
@@ -229,39 +228,39 @@ def test_bme280_sensor_resets_calibration_on_io_error_and_validates_range() -> N
     from pi_device.hardware.bme280 import Bme280Sensor
 
     driver = FakeBme280Driver(OSError("I2C bus error"))
-    sensor = Bme280Sensor(address=0x76, i2c=FakeBme280Bus(), driver=driver)
+    sensor = Bme280Sensor(bus=1, address=0x76, i2c=FakeBme280Bus(), driver=driver)
     with pytest.raises(OSError, match="I2C bus error"):
         sensor.read()
 
     # Recovery after transient I/O error reloads calibration cleanly.
     driver.sample_result = FakeBme280Sample(temperature=20.0, pressure=1010.0, humidity=50.0)
-    assert sensor.read() == EnvironmentReading(
+    assert sensor.read() == EnvironmentPayload(
         temperature_c=20.0, pressure_hpa=1010.0, humidity_pct=50.0
     )
     assert driver.calibration_calls == [0x76, 0x76]
 
     too_hot = FakeBme280Sample(temperature=150.0, pressure=1010.0, humidity=50.0)
-    out_of_range = Bme280Sensor(i2c=FakeBme280Bus(), driver=FakeBme280Driver(too_hot))
-    with pytest.raises(ValueError, match="out of range"):
+    out_of_range = Bme280Sensor(
+        bus=1, address=0x76, i2c=FakeBme280Bus(), driver=FakeBme280Driver(too_hot)
+    )
+    with pytest.raises(ValueError, match="less than or equal to 85"):
         out_of_range.read()
 
 
 def test_environment_poller_reports_readings_and_skips_sensor_errors() -> None:
     class FailingSensor(EnvironmentSensorBackend):
-        def read(self) -> EnvironmentReading:
+        def read(self) -> EnvironmentPayload:
             raise OSError("I2C disconnected")
 
     class FixedSensor(EnvironmentSensorBackend):
-        def read(self) -> EnvironmentReading:
-            return EnvironmentReading(temperature_c=19.2, pressure_hpa=1004.5, humidity_pct=56.0)
+        def read(self) -> EnvironmentPayload:
+            return EnvironmentPayload(temperature_c=19.2, pressure_hpa=1004.5, humidity_pct=56.0)
 
     readings: list[EnvironmentPayload] = []
-    EnvironmentPoller(FailingSensor(), readings.append).poll_once()
+    EnvironmentPoller(FailingSensor(), readings.append, interval_s=30.0).poll_once()
     assert readings == []
-    EnvironmentPoller(FixedSensor(), readings.append).poll_once()
-    assert readings == [
-        EnvironmentPayload(temperature_c=19.2, pressure_hpa=1004.5, humidity_pct=56.0)
-    ]
+    EnvironmentPoller(FixedSensor(), readings.append, interval_s=30.0).poll_once()
+    assert readings == [FixedSensor().read()]
 
 
 def test_climate_goes_to_the_pc_and_to_the_listener_when_it_changes() -> None:

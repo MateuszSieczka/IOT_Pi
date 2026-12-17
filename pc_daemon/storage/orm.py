@@ -10,6 +10,12 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+from pc_daemon.models import (
+    LABEL_MAX_LENGTH,
+    NAME_MAX_LENGTH,
+    PROCESS_NAME_MAX_LENGTH,
+    RFID_UID_MAX_LENGTH,
+)
 from shared.controls import MappingSlot
 
 _VALID_MAPPING_SLOTS_SQL: Final[str] = ", ".join(f"'{slot.value}'" for slot in MappingSlot)
@@ -23,8 +29,10 @@ class ProfileORM(Base):
     __tablename__ = "profiles"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column(String(64), nullable=False)
-    rfid_uid: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
+    name: Mapped[str] = mapped_column(String(NAME_MAX_LENGTH), nullable=False)
+    rfid_uid: Mapped[str | None] = mapped_column(
+        String(RFID_UID_MAX_LENGTH), unique=True, nullable=True
+    )
     is_default: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
 
@@ -32,8 +40,10 @@ class AppORM(Base):
     __tablename__ = "apps"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    process_name: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
-    display_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    process_name: Mapped[str] = mapped_column(
+        String(PROCESS_NAME_MAX_LENGTH), unique=True, nullable=False
+    )
+    display_name: Mapped[str] = mapped_column(String(NAME_MAX_LENGTH), nullable=False)
 
 
 class MappingORM(Base):
@@ -49,7 +59,7 @@ class MappingORM(Base):
     )
     app_id: Mapped[int] = mapped_column(ForeignKey("apps.id", ondelete="CASCADE"), nullable=False)
     slot: Mapped[str] = mapped_column(String(32), nullable=False)
-    label: Mapped[str] = mapped_column(String(32), default="", nullable=False)
+    label: Mapped[str] = mapped_column(String(LABEL_MAX_LENGTH), default="", nullable=False)
     steps: Mapped[list[dict[str, Any]]] = mapped_column("steps_json", JSON, nullable=False)
 
 

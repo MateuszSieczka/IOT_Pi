@@ -16,6 +16,7 @@ from pc_daemon.api.errors import register_error_handlers
 from pc_daemon.api.routes import create_router
 from pc_daemon.paths import web_ui_dist_dir
 from pc_daemon.version import get_app_version
+from shared.threads import THREAD_STOP_TIMEOUT_S
 
 DEFAULT_STATIC_DIR: Final[Path] = web_ui_dist_dir()
 
@@ -65,7 +66,7 @@ def create_app(deps: ApiDeps, static_dir: Path | None = DEFAULT_STATIC_DIR) -> F
 class ApiServer:
     """Runs FastAPI/uvicorn in a daemon thread alongside the Windows tray loop."""
 
-    def __init__(self, app: FastAPI, host: str = "127.0.0.1", port: int = 8765) -> None:
+    def __init__(self, app: FastAPI, host: str, port: int) -> None:
         # log_config=None avoids uvicorn calling sys.stdout.isatty() under pythonw.exe.
         # access_log=False keeps one-time codes from the Spotify login redirect out of the log file.
         config = uvicorn.Config(app, host=host, port=port, log_config=None, access_log=False)
@@ -79,4 +80,4 @@ class ApiServer:
     def stop(self) -> None:
         self._server.should_exit = True
         if self._thread is not None:
-            self._thread.join(timeout=3.0)
+            self._thread.join(timeout=THREAD_STOP_TIMEOUT_S)

@@ -45,6 +45,7 @@ from shared.mqtt_client import MqttBrokerConfig, MqttClient, MqttRouter
 from shared.mqtt_topics import PcOwner, PcTopics
 from shared.protocol import FeedbackPayload
 from shared.spotify_protocol import SpotifyAccountPayload
+from shared.threads import block_until
 
 logger = logging.getLogger(__name__)
 
@@ -199,8 +200,7 @@ class DaemonApplication:
             elif self._tray is not None:
                 self._tray.run()
             else:
-                while not self._shutdown.wait(timeout=0.5):
-                    pass
+                block_until(self._shutdown)
         finally:
             if self._tray is not None:
                 self._tray.stop()

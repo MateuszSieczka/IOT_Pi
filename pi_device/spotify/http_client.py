@@ -153,7 +153,7 @@ class HttpSpotifyClient:
             if d.id and not d.is_restricted
         )
 
-    def search_playlists(self, query: str, limit: int = 10) -> tuple[SpotifyPlaylist, ...]:
+    def search_playlists(self, query: str, limit: int) -> tuple[SpotifyPlaylist, ...]:
         params = {"q": query, "type": "playlist", "limit": limit}
         page = _parse(_SearchResult, self._request("GET", "/search", params=params)).playlists
         playlists = [p for p in page.items if p is not None and p.uri and p.name]

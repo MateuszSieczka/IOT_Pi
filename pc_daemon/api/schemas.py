@@ -2,7 +2,12 @@ from typing import Annotated, Literal, TypeAlias
 
 from pydantic import BaseModel, ConfigDict, Field, WithJsonSchema, field_validator
 
+from pc_daemon.config import NetworkPort
 from pc_daemon.models import (
+    LABEL_MAX_LENGTH,
+    NAME_MAX_LENGTH,
+    PROCESS_NAME_MAX_LENGTH,
+    RFID_UID_MAX_LENGTH,
     AppData,
     AutomationData,
     MappingData,
@@ -22,7 +27,7 @@ class _ApiInput(BaseModel):
 
 class BrokerSettingsDTO(_ApiInput):
     host: str = Field(min_length=1, max_length=255)
-    port: int = Field(default=1883, ge=1, le=65535)
+    port: NetworkPort
 
     @field_validator("host")
     @classmethod
@@ -48,8 +53,8 @@ class StatusDTO(BaseModel):
 
 
 class ProfileIn(_ApiInput):
-    name: str = Field(min_length=1, max_length=64)
-    rfid_uid: str | None = Field(default=None, max_length=64)
+    name: str = Field(min_length=1, max_length=NAME_MAX_LENGTH)
+    rfid_uid: str | None = Field(default=None, max_length=RFID_UID_MAX_LENGTH)
     is_default: bool = False
 
     @field_validator("rfid_uid")
@@ -67,8 +72,8 @@ class ProfileOut(ProfileIn):
 
 
 class AppIn(_ApiInput):
-    process_name: str = Field(min_length=1, max_length=128)
-    display_name: str = Field(min_length=1, max_length=64)
+    process_name: str = Field(min_length=1, max_length=PROCESS_NAME_MAX_LENGTH)
+    display_name: str = Field(min_length=1, max_length=NAME_MAX_LENGTH)
 
     @field_validator("process_name")
     @classmethod
@@ -100,7 +105,7 @@ class MappingBase(_ApiInput):
     profile_id: int
     app_id: int
     slot: _AssignableSlot
-    label: str = Field(default="", max_length=32)
+    label: str = Field(default="", max_length=LABEL_MAX_LENGTH)
     steps: list[ActionStep] = Field(min_length=1)
 
 

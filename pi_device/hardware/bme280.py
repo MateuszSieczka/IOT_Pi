@@ -1,18 +1,8 @@
-import math
 import threading
-from typing import Any, Final, Protocol
+from typing import Any, Protocol
 
-from pi_device.hardware.base import EnvironmentReading, EnvironmentSensorBackend
-
-DEFAULT_BME280_BUS: Final[int] = 1
-DEFAULT_BME280_ADDRESS: Final[int] = 0x76
-
-BME280_MIN_TEMP_C: Final[float] = -40.0
-BME280_MAX_TEMP_C: Final[float] = 85.0
-BME280_MIN_PRESSURE_HPA: Final[float] = 300.0
-BME280_MAX_PRESSURE_HPA: Final[float] = 1100.0
-BME280_MIN_HUMIDITY_PCT: Final[float] = 0.0
-BME280_MAX_HUMIDITY_PCT: Final[float] = 100.0
+from pi_device.hardware.base import EnvironmentSensorBackend
+from shared.protocol import EnvironmentPayload
 
 
 class _Bme280Sample(Protocol):
@@ -36,36 +26,13 @@ class _ClosableBus(Protocol):
     def close(self) -> None: ...
 
 
-def _validate_reading(
-    temperature_c: float, pressure_hpa: float, humidity_pct: float
-) -> EnvironmentReading:
-    if not (
-        math.isfinite(temperature_c)
-        and math.isfinite(pressure_hpa)
-        and math.isfinite(humidity_pct)
-    ):
-        raise ValueError("BME280 produced non-finite measurement")
-    if not (BME280_MIN_TEMP_C <= temperature_c <= BME280_MAX_TEMP_C):
-        raise ValueError(f"BME280 temperature out of range: {temperature_c:.2f}C")
-    if not (BME280_MIN_PRESSURE_HPA <= pressure_hpa <= BME280_MAX_PRESSURE_HPA):
-        raise ValueError(f"BME280 pressure out of range: {pressure_hpa:.2f} hPa")
-    if not (BME280_MIN_HUMIDITY_PCT <= humidity_pct <= BME280_MAX_HUMIDITY_PCT):
-        raise ValueError(f"BME280 humidity out of range: {humidity_pct:.2f}%")
-
-    return EnvironmentReading(
-        temperature_c=round(temperature_c, 2),
-        pressure_hpa=round(pressure_hpa, 2),
-        humidity_pct=round(humidity_pct, 2),
-    )
-
-
 class Bme280Sensor(EnvironmentSensorBackend):
     """I2C BME280 ambient sensor backend powered by RPi.bme280 + smbus2."""
 
     def __init__(
         self,
-        bus: int = DEFAULT_BME280_BUS,
-        address: int = DEFAULT_BME280_ADDRESS,
+        bus: int,
+        address: int,
         *,
         i2c: _ClosableBus | None = None,
         driver: _Bme280Driver | None = None,
@@ -78,7 +45,7 @@ class Bme280Sensor(EnvironmentSensorBackend):
         self._calibration: Any | None = None
         self._lock = threading.Lock()
 
-    def read(self) -> EnvironmentReading:
+    def read(self) -> EnvironmentPayload:
         with self._lock:
             try:
                 bus, driver, cal = self._ensure_initialized()
@@ -86,10 +53,10 @@ class Bme280Sensor(EnvironmentSensorBackend):
             except OSError:
                 self._reset_locked()
                 raise
-            return _validate_reading(
-                float(sample.temperature),
-                float(sample.pressure),
-                float(sample.humidity),
+            return EnvironmentPayload(
+                temperature_c=round(float(sample.temperature), 2),
+                pressure_hpa=round(float(sample.pressure), 2),
+                humidity_pct=round(float(sample.humidity), 2),
             )
 
     def close(self) -> None:

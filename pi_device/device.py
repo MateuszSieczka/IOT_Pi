@@ -21,6 +21,7 @@ from shared.protocol import (
     RfidPayload,
     StatusPayload,
 )
+from shared.threads import THREAD_STOP_TIMEOUT_S
 
 logger = logging.getLogger(__name__)
 
@@ -124,7 +125,7 @@ class GizmoDevice:
     def stop(self) -> None:
         self._queue.put(DeviceStopEvent())
         if self._thread is not None:
-            self._thread.join(timeout=3.0)
+            self._thread.join(timeout=THREAD_STOP_TIMEOUT_S)
         self._inputs.stop()
         self._leds.clear()
 

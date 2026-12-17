@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from pi_device.spotify.mock_client import SpotifyMockScenario
+from shared.mqtt_client import DEFAULT_BROKER_HOST, DEFAULT_BROKER_PORT
 
 
 def default_data_dir() -> Path:
@@ -30,8 +31,8 @@ class PinMap:
 
 @dataclass(frozen=True, slots=True)
 class PiConfig:
-    broker_host: str = "127.0.0.1"
-    broker_port: int = 1883
+    broker_host: str = DEFAULT_BROKER_HOST
+    broker_port: int = DEFAULT_BROKER_PORT
     sim: bool = False
     log_level: str = "INFO"
     sensor_interval_s: float = 30.0
@@ -51,28 +52,31 @@ class PiConfig:
 
 
 def parse_args(argv: list[str] | None = None) -> PiConfig:
+    defaults = PiConfig()
     parser = argparse.ArgumentParser(description="Gizmo Raspberry Pi device")
-    parser.add_argument("--broker", default="127.0.0.1", help="MQTT broker host")
-    parser.add_argument("--port", type=int, default=1883, help="MQTT broker port")
+    parser.add_argument("--broker", default=defaults.broker_host, help="MQTT broker host")
+    parser.add_argument("--port", type=int, default=defaults.broker_port, help="MQTT broker port")
     parser.add_argument("--sim", action="store_true", help="Run desktop Tkinter simulator")
-    parser.add_argument("--log-level", default="INFO", help="Logging level")
+    parser.add_argument("--log-level", default=defaults.log_level, help="Logging level")
     parser.add_argument(
         "--sensor-interval",
         type=float,
-        default=30.0,
+        default=defaults.sensor_interval_s,
         help="Environment sensor publish interval in seconds",
     )
-    parser.add_argument("--i2c-bus", type=int, default=1, help="I2C bus number for BME280")
+    parser.add_argument(
+        "--i2c-bus", type=int, default=defaults.bme280_bus, help="I2C bus number for BME280"
+    )
     parser.add_argument(
         "--bme280-address",
         type=lambda value: int(value, 0),
-        default=0x76,
+        default=defaults.bme280_address,
         help="BME280 I2C address (e.g. 0x76 or 0x77)",
     )
     parser.add_argument(
         "--data-dir",
         type=Path,
-        default=default_data_dir(),
+        default=defaults.data_dir,
         help="Directory for the database and the Spotify login",
     )
     parser.add_argument(

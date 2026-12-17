@@ -30,6 +30,7 @@ from shared.protocol import (
     RfidPayload,
     StatusPayload,
 )
+from shared.threads import THREAD_STOP_TIMEOUT_S
 
 logger = logging.getLogger(__name__)
 
@@ -148,7 +149,7 @@ class DaemonEngine:
     def stop(self) -> None:
         self.post(StopEvent())
         if self._thread is not None:
-            self._thread.join(timeout=3.0)
+            self._thread.join(timeout=THREAD_STOP_TIMEOUT_S)
 
     def post(self, event: EngineEvent) -> None:
         self._queue.put(event)

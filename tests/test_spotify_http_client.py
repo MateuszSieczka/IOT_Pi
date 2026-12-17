@@ -110,7 +110,7 @@ def test_playlists_skip_empty_entries(api: ClientHarness) -> None:
     items = [{"uri": PLAYLIST_URI, "name": "Jazz"}, None, {"uri": "spotify:playlist:y", "name": ""}]
     api.spotify.answer("GET", "/search", {"playlists": {"items": items}})
 
-    found = api.client.search_playlists("late jazz")
+    found = api.client.search_playlists("late jazz", limit=10)
     assert found == (SpotifyPlaylist(uri=PLAYLIST_URI, name="Jazz"),)
     query = dict(api.spotify.calls("/search")[0].url.params)
     assert query == {"q": "late jazz", "type": "playlist", "limit": "10"}

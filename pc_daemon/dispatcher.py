@@ -4,13 +4,16 @@ import logging
 import threading
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
-from typing import TypeAlias
+from typing import Final, TypeAlias
 
 from pc_daemon.plugins.base import ExecutionContext, PluginRegistry
 from pc_daemon.steps import ActionStep, DelaySleepStep
 from shared.protocol import FeedbackPayload
+from shared.threads import THREAD_START_TIMEOUT_S, THREAD_STOP_TIMEOUT_S
 
 logger = logging.getLogger(__name__)
+
+ACTIONS_FINISH_TIMEOUT_S: Final[float] = 5.0
 
 FeedbackCallback: TypeAlias = Callable[[FeedbackPayload], None]
 
@@ -38,7 +41,7 @@ class ActionDispatcher:
 
         self._thread = threading.Thread(target=self._run_loop, name="gizmo-dispatch", daemon=True)
         self._thread.start()
-        self._ready.wait(timeout=2.0)
+        self._ready.wait(timeout=THREAD_START_TIMEOUT_S)
 
     def dispatch(
         self,
@@ -65,7 +68,7 @@ class ActionDispatcher:
             fut.add_done_callback(self._release_future)
             return fut
 
-    def wait_idle(self, timeout: float = 5.0) -> None:
+    def wait_idle(self, timeout: float = ACTIONS_FINISH_TIMEOUT_S) -> None:
         """Block until all currently in-flight actions finish."""
         with self._lock:
             pending = tuple(self._active)
@@ -80,11 +83,11 @@ class ActionDispatcher:
             pending = tuple(self._active)
 
         if wait and pending:
-            concurrent.futures.wait(pending, timeout=5.0)
+            concurrent.futures.wait(pending, timeout=ACTIONS_FINISH_TIMEOUT_S)
 
         if self._loop.is_running():
             asyncio.run_coroutine_threadsafe(self._shutdown_loop(), self._loop)
-        self._thread.join(timeout=2.0)
+        self._thread.join(timeout=THREAD_STOP_TIMEOUT_S)
         self._pool.shutdown(wait=wait)
 
     def _run_loop(self) -> None:

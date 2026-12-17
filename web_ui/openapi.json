@@ -418,7 +418,6 @@
             "type": "string"
           },
           "port": {
-            "default": 1883,
             "maximum": 65535.0,
             "minimum": 1.0,
             "title": "Port",
@@ -426,7 +425,8 @@
           }
         },
         "required": [
-          "host"
+          "host",
+          "port"
         ],
         "title": "BrokerSettingsDTO",
         "type": "object"
@@ -520,6 +520,7 @@
         "type": "object"
       },
       "EnvironmentPayload": {
+        "description": "Reading of the BME280 sensor, limited to what it can measure.",
         "properties": {
           "humidity_pct": {
             "maximum": 100.0,

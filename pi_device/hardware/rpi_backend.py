@@ -16,6 +16,7 @@ from pi_device.gestures import (
 from pi_device.hardware.base import InputBackend, InputCallback
 from pi_device.input_events import InputEvent, RfidEvent
 from shared.protocol import ButtonControl
+from shared.threads import THREAD_STOP_TIMEOUT_S
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +39,7 @@ class RpiInputBackend(InputBackend):
             pins.button_red: (ButtonDebouncer(), ButtonStateMachine(ButtonControl.RED)),
         }
         self._encoder_decoder: QuadratureDecoder | None = None
-        self._encoder_agg = EncoderAggregator(window_s=0.05)
+        self._encoder_agg = EncoderAggregator()
 
         self._timer_thread: threading.Thread | None = None
         self._rfid_thread: threading.Thread | None = None
@@ -100,9 +101,9 @@ class RpiInputBackend(InputBackend):
             GPIO.remove_event_detect(pin)
 
         if self._timer_thread is not None:
-            self._timer_thread.join(timeout=2.0)
+            self._timer_thread.join(timeout=THREAD_STOP_TIMEOUT_S)
         if self._rfid_thread is not None:
-            self._rfid_thread.join(timeout=2.0)
+            self._rfid_thread.join(timeout=THREAD_STOP_TIMEOUT_S)
 
     def _on_encoder_edge(self, _pin: int) -> None:
         now = time.monotonic()

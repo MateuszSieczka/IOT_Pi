@@ -1,6 +1,7 @@
 import math
 from collections.abc import Sequence
-from datetime import datetime
+from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Final
 
 from pi_device.climate import Climate
@@ -13,17 +14,27 @@ RECOMMENDED_COUNT: Final[int] = 6
 # New playlists always have a place, also when a lot has been learned.
 MIN_DISCOVERED_COUNT: Final[int] = 2
 
-# Similarity kernel widths and recency decay for learned playlist ranking.
-_SIGMA_TEMP_C: Final[float] = 3.5
-_SIGMA_PRESSURE_HPA: Final[float] = 10.0
-_SIGMA_HUMIDITY_PCT: Final[float] = 18.0
-_SIGMA_HOUR: Final[float] = 3.5
-_RECENCY_HALF_LIFE_DAYS: Final[float] = 45.0
+_RECENCY_HALF_LIFE: Final[timedelta] = timedelta(days=45)
 _MIN_LEARNED_SIMILARITY: Final[float] = 0.35
 
 
-def _gaussian(delta: float, sigma: float) -> float:
-    return math.exp(-0.5 * (delta / sigma) ** 2)
+@dataclass(frozen=True, slots=True)
+class _Condition:
+    """How much a condition matters and how big a difference already counts as a lot."""
+
+    weight: float
+    tolerance: float
+
+    def similarity(self, difference: float) -> float:
+        """Return the whole weight for no difference and ever less for a bigger one."""
+        return self.weight * math.exp(-0.5 * (difference / self.tolerance) ** 2)
+
+
+# The weights add up to 1, so identical conditions have a similarity of 1.
+_TEMPERATURE_C: Final[_Condition] = _Condition(weight=0.40, tolerance=3.5)
+_PRESSURE_HPA: Final[_Condition] = _Condition(weight=0.25, tolerance=10.0)
+_HUMIDITY_PCT: Final[_Condition] = _Condition(weight=0.15, tolerance=18.0)
+_HOUR: Final[_Condition] = _Condition(weight=0.20, tolerance=3.5)
 
 
 def _circular_hour_diff(h1: float, h2: float) -> float:
@@ -38,11 +49,12 @@ def _local_hour(dt: datetime) -> float:
 
 def _similarity(play: SpotifyPlay, environment: EnvironmentPayload, now_hour: float) -> float:
     then = play.environment
-    temp_sim = _gaussian(then.temperature_c - environment.temperature_c, _SIGMA_TEMP_C)
-    press_sim = _gaussian(then.pressure_hpa - environment.pressure_hpa, _SIGMA_PRESSURE_HPA)
-    hum_sim = _gaussian(then.humidity_pct - environment.humidity_pct, _SIGMA_HUMIDITY_PCT)
-    hour_sim = _gaussian(_circular_hour_diff(_local_hour(play.played_at), now_hour), _SIGMA_HOUR)
-    return 0.40 * temp_sim + 0.25 * press_sim + 0.15 * hum_sim + 0.20 * hour_sim
+    return (
+        _TEMPERATURE_C.similarity(then.temperature_c - environment.temperature_c)
+        + _PRESSURE_HPA.similarity(then.pressure_hpa - environment.pressure_hpa)
+        + _HUMIDITY_PCT.similarity(then.humidity_pct - environment.humidity_pct)
+        + _HOUR.similarity(_circular_hour_diff(_local_hour(play.played_at), now_hour))
+    )
 
 
 def rank_learned_playlists(
@@ -64,8 +76,8 @@ def rank_learned_playlists(
 
     for play in plays:
         sim = _similarity(play, environment, ref_hour)
-        age_days = max(0.0, (ref_utc - play.played_at).total_seconds() / 86400.0)
-        recency = 0.5 ** (age_days / _RECENCY_HALF_LIFE_DAYS)
+        age = max(timedelta(0), ref_utc - play.played_at)
+        recency = 0.5 ** (age / _RECENCY_HALF_LIFE)
 
         uri = play.playlist_uri
         agg_score[uri] = agg_score.get(uri, 0.0) + sim * recency
