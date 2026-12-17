@@ -39,7 +39,7 @@ flowchart LR
 3. **Brak blokującego I/O w głównych pętlach:** makra z opóźnieniami lecą w `ActionDispatcher` (asyncio + pula wątków), COM/audio w dedykowanym wątku `AudioPlugin`, a na Gizmo czujniki i Spotify mają własne wątki. Wyniki wracają do pętli urządzenia jako zdarzenia.
 4. **Każda dana ma jednego właściciela.** Druga strona tylko ją pokazuje i prosi o zmiany.
    - PC: konfiguracja (`gizmo.toml`), profile, makra i automatyzacje (`gizmo.db`), logi; w `default_data_dir()` (`%LOCALAPPDATA%/Gizmo/` w buildzie spakowanym, bieżący katalog w devie).
-   - Gizmo: konto Spotify, historia słuchania (`gizmo.db`) i ustawienia; w katalogu z `--data-dir`.
+   - Gizmo: konto Spotify i historia słuchania (`gizmo.db`); w katalogu z `--data-dir`.
    - Nową migrację tworzy `alembic -c pc_daemon/alembic.ini revision` albo `-c pi_device/alembic.ini`; oba programy stosują migracje same przy starcie.
 5. **Enkapsulacja aplikacji na RPi:** każdy tryb (`APP`, `HOME`, `SPOTIFY`, `POMODORO`) to osobna klasa `GizmoApp` rejestrowana w `pi_device/apps/registry.py`, posiadająca własne `routes()`, `on_input()` i `compose()` — bez rozlewania `if mode == ...` po `GizmoDevice`.
    - **Aplikacja opisuje ekran, system go rysuje.** `compose()` zwraca element z `pi_device/ui/layout/` (`Column`, `Text`, `Label`, `StatusLine`, `ListBox`, `Carousel`, `message()`). Pozycje, ucinanie, przewijanie i odświeżanie należą do systemu. `Overflow.SCROLL` oznacza tekst, który ma się przewijać, gdy się nie mieści.

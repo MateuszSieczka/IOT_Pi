@@ -46,10 +46,6 @@ class PiConfig:
         return self.data_dir / "gizmo.db"
 
     @property
-    def settings_path(self) -> Path:
-        return self.data_dir / "settings.json"
-
-    @property
     def spotify_login_path(self) -> Path:
         return self.data_dir / "spotify_login.json"
 
@@ -77,7 +73,7 @@ def parse_args(argv: list[str] | None = None) -> PiConfig:
         "--data-dir",
         type=Path,
         default=default_data_dir(),
-        help="Directory for the database, settings and the Spotify login",
+        help="Directory for the database and the Spotify login",
     )
     parser.add_argument(
         "--spotify-mock",

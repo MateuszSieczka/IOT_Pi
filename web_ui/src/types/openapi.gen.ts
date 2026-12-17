@@ -182,23 +182,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/spotify/client-id": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Update Spotify Client Id */
-        put: operations["update_spotify_client_id_api_spotify_client_id_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/spotify/login": {
         parameters: {
             query?: never;
@@ -653,19 +636,12 @@ export interface components {
          * @enum {string}
          */
         SpecialKey: "ctrl" | "shift" | "alt" | "win" | "tab" | "enter" | "esc" | "space" | "backspace" | "delete" | "up" | "down" | "left" | "right" | "media_play_pause" | "media_next" | "media_previous" | "media_volume_up" | "media_volume_down" | "media_volume_mute" | "f1" | "f2" | "f3" | "f4" | "f5" | "f6" | "f7" | "f8" | "f9" | "f10" | "f11" | "f12";
-        /**
-         * SpotifyAccountDTO
-         * @description Account announced by Gizmo, with the address that its Spotify application must allow.
-         */
-        SpotifyAccountDTO: {
-            /** Client Id */
-            client_id?: string | null;
+        /** SpotifyAccountPayload */
+        SpotifyAccountPayload: {
             /** Display Name */
             display_name?: string | null;
             /** Login Valid Until */
             login_valid_until?: string | null;
-            /** Redirect Uri */
-            redirect_uri: string;
             /**
              * Simulated
              * @default false
@@ -677,12 +653,7 @@ export interface components {
          * SpotifyAccountState
          * @enum {string}
          */
-        SpotifyAccountState: "not_configured" | "disconnected" | "login_expired" | "connected";
-        /** SpotifyClientIdDTO */
-        SpotifyClientIdDTO: {
-            /** Client Id */
-            client_id?: string | null;
-        };
+        SpotifyAccountState: "disconnected" | "login_expired" | "connected";
         /** StatusDTO */
         StatusDTO: {
             /** Active App */
@@ -1237,7 +1208,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SpotifyAccountDTO"] | null;
+                    "application/json": components["schemas"]["SpotifyAccountPayload"] | null;
                 };
             };
         };
@@ -1257,37 +1228,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-        };
-    };
-    update_spotify_client_id_api_spotify_client_id_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SpotifyClientIdDTO"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
             };
         };
     };

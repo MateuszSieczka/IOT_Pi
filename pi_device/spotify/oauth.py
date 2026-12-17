@@ -13,6 +13,9 @@ from pydantic import BaseModel, Field, ValidationError
 from pi_device.spotify.client import SpotifyClientError, SpotifyUnreachableError
 from shared.spotify_protocol import SpotifyLoginPagePayload
 
+# Gizmo in the Spotify Developer Dashboard. It is public: every login page has it in its address.
+# Logins made with another Client ID stop working.
+CLIENT_ID: Final[str] = "e986b6c3400d4736b18946cd3140a9a4"
 TOKEN_URL: Final[str] = "https://accounts.spotify.com/api/token"
 SCOPES: Final[tuple[str, ...]] = (
     "user-read-playback-state",
@@ -28,7 +31,6 @@ LOGIN_LIFETIME: Final[timedelta] = timedelta(days=180)
 class LoginAttempt:
     """One-time secrets tying a login in the browser to the Gizmo that started it."""
 
-    client_id: str
     state: str = field(default_factory=lambda: secrets.token_urlsafe(32), repr=False)
     verifier: str = field(default_factory=lambda: secrets.token_urlsafe(64), repr=False)
 
@@ -36,7 +38,7 @@ class LoginAttempt:
         """Return what may leave Gizmo: everything except the verifier."""
         digest = hashlib.sha256(self.verifier.encode("ascii")).digest()
         return SpotifyLoginPagePayload(
-            client_id=self.client_id,
+            client_id=CLIENT_ID,
             state=self.state,
             code_challenge=base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii"),
             scopes=SCOPES,
@@ -83,7 +85,7 @@ class SpotifyAuthApi:
                 "grant_type": "authorization_code",
                 "code": code,
                 "redirect_uri": redirect_uri,
-                "client_id": attempt.client_id,
+                "client_id": CLIENT_ID,
                 "code_verifier": attempt.verifier,
             }
         )
@@ -95,12 +97,12 @@ class SpotifyAuthApi:
             case TryLater(error=error):
                 raise error
 
-    def refresh(self, client_id: str, refresh_token: str) -> RefreshResult:
+    def refresh(self, refresh_token: str) -> RefreshResult:
         return self._request(
             {
                 "grant_type": "refresh_token",
                 "refresh_token": refresh_token,
-                "client_id": client_id,
+                "client_id": CLIENT_ID,
             }
         )
 

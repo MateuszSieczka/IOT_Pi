@@ -1094,20 +1094,8 @@
         "title": "SpecialKey",
         "type": "string"
       },
-      "SpotifyAccountDTO": {
-        "description": "Account announced by Gizmo, with the address that its Spotify application must allow.",
+      "SpotifyAccountPayload": {
         "properties": {
-          "client_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Client Id"
-          },
           "display_name": {
             "anyOf": [
               {
@@ -1131,10 +1119,6 @@
             ],
             "title": "Login Valid Until"
           },
-          "redirect_uri": {
-            "title": "Redirect Uri",
-            "type": "string"
-          },
           "simulated": {
             "default": false,
             "title": "Simulated",
@@ -1145,40 +1129,19 @@
           }
         },
         "required": [
-          "state",
-          "redirect_uri"
+          "state"
         ],
-        "title": "SpotifyAccountDTO",
+        "title": "SpotifyAccountPayload",
         "type": "object"
       },
       "SpotifyAccountState": {
         "enum": [
-          "not_configured",
           "disconnected",
           "login_expired",
           "connected"
         ],
         "title": "SpotifyAccountState",
         "type": "string"
-      },
-      "SpotifyClientIdDTO": {
-        "properties": {
-          "client_id": {
-            "anyOf": [
-              {
-                "maxLength": 128,
-                "pattern": "^[A-Za-z0-9]*$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Client Id"
-          }
-        },
-        "title": "SpotifyClientIdDTO",
-        "type": "object"
       },
       "StatusDTO": {
         "properties": {
@@ -1958,7 +1921,7 @@
                 "schema": {
                   "anyOf": [
                     {
-                      "$ref": "#/components/schemas/SpotifyAccountDTO"
+                      "$ref": "#/components/schemas/SpotifyAccountPayload"
                     },
                     {
                       "type": "null"
@@ -1972,37 +1935,6 @@
           }
         },
         "summary": "Get Spotify Account"
-      }
-    },
-    "/api/spotify/client-id": {
-      "put": {
-        "operationId": "update_spotify_client_id_api_spotify_client_id_put",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SpotifyClientIdDTO"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Update Spotify Client Id"
       }
     },
     "/api/spotify/login": {

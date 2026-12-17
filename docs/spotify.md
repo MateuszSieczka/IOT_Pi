@@ -2,10 +2,10 @@
 
 Spotify działa w całości na Gizmo (`pi_device/`), także przy wyłączonym komputerze. PC służy do logowania w przeglądarce i do zarządzania kontem na stronie.
 
-Potrzebne są aplikacja w **Spotify Developer Dashboard** i konto, którym użytkownik loguje się w Gizmo:
+Użytkownik tylko loguje się na swoje konto. Aplikacja Gizmo w **Spotify Developer Dashboard** jest jedna, a jej `Client ID` to stała `CLIENT_ID` w `pi_device/spotify/oauth.py`. Nie jest tajny, a `Client Secret` nie jest używany.
 
-- Aplikację zakłada osoba ze **Spotify Premium** i dodaje w User Management najwyżej 5 innych kont. Jej `Client ID` wpisuje się w zakładce `Spotify` na stronie; nie jest tajny, a `Client Secret` nie jest używany.
-- Adres powrotu w aplikacji (Spotify nie przyjmuje `localhost`):
+- Aplikacja należy do osoby ze **Spotify Premium**, która dodaje w User Management najwyżej 5 innych kont. Konto spoza listy Spotify odrzuci przy logowaniu.
+- Adres powrotu ustawiony w aplikacji (Spotify nie przyjmuje `localhost`):
 
   ```text
   http://127.0.0.1:8765/api/spotify/callback
@@ -18,7 +18,7 @@ Potrzebne są aplikacja w **Spotify Developer Dashboard** i konto, którym użyt
 
 | Gizmo (`pi_device/`) | PC (`pc_daemon/spotify/`) |
 |---|---|
-| konto, `Client ID` i token | otwarcie strony logowania i odebranie odpowiedzi Spotify |
+| konto i token | otwarcie strony logowania i odebranie odpowiedzi Spotify |
 | odtwarzanie, urządzenia, playlisty | podgląd i zmiana konta przez stronę |
 | historia słuchania, rekomendacje, nastrój | uruchomienie aplikacji Spotify na komputerze |
 
@@ -53,7 +53,7 @@ Ekrany są osobno, w `pi_device/apps/spotify/`. Rozmawiają z odtwarzaczem bezpo
 
 Link działa raz i 10 minut. Logowanie jest ważne 180 dni i odnawianie tego nie przedłuża; gdy Spotify odpowie `invalid_grant`, Gizmo usuwa token i prosi o ponowne połączenie. Przy chwilowej awarii token zostaje.
 
-**Disconnect** wylogowuje i zostawia historię uczenia. **Remove account** usuwa także historię tego konta. Zmiana `Client ID` wylogowuje.
+**Disconnect** wylogowuje i zostawia historię uczenia. **Remove account** usuwa także historię tego konta.
 
 ## Dane na Gizmo
 
@@ -62,10 +62,9 @@ Katalog: `$XDG_DATA_HOME/gizmo` lub `~/.local/share/gizmo`, w symulatorze `%LOCA
 | Plik | Zawartość |
 |---|---|
 | `gizmo.db` | SQLite z tabelą `spotify_plays`; migracje w `pi_device/storage/migrations/` |
-| `settings.json` | `Client ID` |
 | `spotify_login.json` | token odświeżania, nazwa konta, data logowania |
 
-- Pliki JSON może odczytać tylko konto systemowe, na którym działa Gizmo, i są zapisywane w całości albo wcale, bo urządzenie można w każdej chwili odłączyć od prądu.
+- `spotify_login.json` może odczytać tylko konto systemowe, na którym działa Gizmo, i jest zapisywany w całości albo wcale, bo urządzenie można w każdej chwili odłączyć od prądu.
 - Token nie jest szyfrowany: Gizmo startuje bez hasła, więc klucz musiałby leżeć obok niego. Token dostępu (godzina) jest tylko w pamięci.
 - **Na wspólnym urządzeniu** warto na koniec kliknąć **Disconnect**, bo każdy z dostępem do tego samego konta systemowego może odczytać token.
 
@@ -107,11 +106,11 @@ Domyślne sterowanie wszystkich widoków jest w `apps/spotify/controls.py`:
 
 | Temat | Kierunek | Treść |
 |---|---|---|
-| `gizmo/in/spotify/account` (retain) | Gizmo → PC | stan konta, `Client ID`, nazwa, ważność logowania |
+| `gizmo/in/spotify/account` (retain) | Gizmo → PC | stan konta, nazwa, ważność logowania |
 | `gizmo/in/spotify/login_page` | Gizmo → PC | publiczna część logowania |
 | `gizmo/in/spotify/login_result` | Gizmo → PC | wynik logowania dla danego `state` |
 | `gizmo/in/spotify/launch` | Gizmo → PC | prośba o uruchomienie Spotify |
-| `gizmo/out/spotify/account_cmd` | PC → Gizmo | `set_client_id`, `connect`, `finish_login`, `disconnect`, `remove` |
+| `gizmo/out/spotify/account_cmd` | PC → Gizmo | `connect`, `finish_login`, `disconnect`, `remove` |
 
 Modele są w `shared/spotify_protocol.py`.
 

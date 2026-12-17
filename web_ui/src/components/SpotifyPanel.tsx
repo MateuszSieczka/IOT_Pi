@@ -1,9 +1,8 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import type { SpotifyAccount, SpotifyAccountState } from "../types/api";
 
 const STATE_LABELS: Record<SpotifyAccountState, string> = {
-  not_configured: "Client ID needed",
   disconnected: "Not connected",
   login_expired: "Login expired, connect again",
   connected: "Connected",
@@ -12,7 +11,6 @@ const STATE_LABELS: Record<SpotifyAccountState, string> = {
 interface Props {
   gizmoOnline: boolean;
   account: SpotifyAccount | null;
-  onSaveClientId: (clientId: string) => Promise<boolean>;
   onConnect: () => Promise<boolean>;
   onDisconnect: () => Promise<boolean>;
   onRemove: () => Promise<boolean>;
@@ -21,7 +19,6 @@ interface Props {
 export function SpotifyPanel({
   gizmoOnline,
   account,
-  onSaveClientId,
   onConnect,
   onDisconnect,
   onRemove,
@@ -38,17 +35,12 @@ export function SpotifyPanel({
     );
   }
   return (
-    <>
-      <AccountSection
-        account={account}
-        onConnect={onConnect}
-        onDisconnect={onDisconnect}
-        onRemove={onRemove}
-      />
-      {!account.simulated && (
-        <ApplicationSection account={account} onSaveClientId={onSaveClientId} />
-      )}
-    </>
+    <AccountSection
+      account={account}
+      onConnect={onConnect}
+      onDisconnect={onDisconnect}
+      onRemove={onRemove}
+    />
   );
 }
 
@@ -57,7 +49,7 @@ function AccountSection({
   onConnect,
   onDisconnect,
   onRemove,
-}: Omit<Props, "gizmoOnline" | "account" | "onSaveClientId"> & { account: SpotifyAccount }) {
+}: Omit<Props, "gizmoOnline" | "account"> & { account: SpotifyAccount }) {
   const [confirmingRemoval, setConfirmingRemoval] = useState(false);
   const connected = account.state === "connected";
 
@@ -98,14 +90,12 @@ function AccountSection({
         </div>
       ) : (
         <div className="row">
-          <button
-            type="button"
-            disabled={account.state === "not_configured"}
-            onClick={() => void onConnect()}
-          >
+          <button type="button" onClick={() => void onConnect()}>
             Connect
           </button>
-          <span>The login page opens in your web browser.</span>
+          <span>
+            The login page opens in your web browser. Controlling the music needs Spotify Premium.
+          </span>
         </div>
       )}
 
@@ -125,58 +115,6 @@ function AccountSection({
           </div>
         </div>
       )}
-    </section>
-  );
-}
-
-function ApplicationSection({ account, onSaveClientId }: Pick<Props, "onSaveClientId"> & {
-  account: SpotifyAccount;
-}) {
-  const savedClientId = account.client_id ?? "";
-  const [clientId, setClientId] = useState(savedClientId);
-
-  useEffect(() => setClientId(savedClientId), [savedClientId]);
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    void onSaveClientId(clientId.trim());
-  };
-
-  return (
-    <section>
-      <h2>Spotify application</h2>
-      <form className="row" onSubmit={handleSubmit}>
-        <label>
-          Client ID:{" "}
-          <input
-            value={clientId}
-            onChange={(e) => setClientId(e.target.value)}
-            size={36}
-            spellCheck={false}
-          />
-        </label>
-        <button type="submit" disabled={clientId.trim() === savedClientId}>
-          Save
-        </button>
-        {account.state === "connected" && clientId.trim() !== savedClientId && (
-          <span>Saving another Client ID logs you out.</span>
-        )}
-      </form>
-      <p>To get a Client ID, someone with Spotify Premium has to:</p>
-      <ol>
-        <li>
-          create an application in the{" "}
-          <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noreferrer">
-            Spotify Developer Dashboard
-          </a>
-          ,
-        </li>
-        <li>
-          add this Redirect URI: <code>{account.redirect_uri}</code>,
-        </li>
-        <li>add your Spotify account in User Management (up to 5 people).</li>
-      </ol>
-      <p>Controlling the music also needs Premium on the account you connect.</p>
     </section>
   );
 }

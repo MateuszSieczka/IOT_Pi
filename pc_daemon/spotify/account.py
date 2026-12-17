@@ -10,7 +10,6 @@ from shared.mqtt_topics import PcOwner, PcTopics, PiTopics
 from shared.spotify_protocol import (
     SpotifyAccountCommand,
     SpotifyAccountPayload,
-    SpotifyAccountState,
     SpotifyConnectCmd,
     SpotifyDisconnectCmd,
     SpotifyFinishLoginCmd,
@@ -18,7 +17,6 @@ from shared.spotify_protocol import (
     SpotifyLoginPagePayload,
     SpotifyLoginResultPayload,
     SpotifyRemoveAccountCmd,
-    SpotifySetClientIdCmd,
 )
 
 CALLBACK_PATH: Final[str] = "/api/spotify/callback"
@@ -48,11 +46,11 @@ class RemoteSpotifyAccount:
     ) -> None:
         self._publisher = publisher
         self._is_gizmo_online = is_gizmo_online
+        self._redirect_uri = redirect_uri
         self._open_browser = open_browser
         self._launch_spotify = launch_spotify
         self._on_change = on_change
         self._login_result_timeout_s = login_result_timeout_s
-        self.redirect_uri = redirect_uri
 
         self._lock = threading.Lock()
         self._account: SpotifyAccountPayload | None = None
@@ -72,14 +70,8 @@ class RemoteSpotifyAccount:
         with self._lock:
             return self._account
 
-    def set_client_id(self, client_id: str | None) -> None:
-        if self._require_account().simulated:
-            raise SpotifyAccountError("The simulated account does not use a Client ID")
-        self._send(SpotifySetClientIdCmd(client_id=client_id))
-
     def connect(self) -> None:
-        if self._require_account().state == SpotifyAccountState.NOT_CONFIGURED:
-            raise SpotifyAccountError("Enter the Client ID first")
+        self._require_account()
         self._send(SpotifyConnectCmd())
 
     def finish_login(self, *, state: str, code: str | None, error: str | None) -> None:
@@ -91,7 +83,7 @@ class RemoteSpotifyAccount:
         try:
             self._send(
                 SpotifyFinishLoginCmd(
-                    state=state, redirect_uri=self.redirect_uri, code=code, error=error
+                    state=state, redirect_uri=self._redirect_uri, code=code, error=error
                 )
             )
             refusal = result.result(timeout=self._login_result_timeout_s)
@@ -126,7 +118,7 @@ class RemoteSpotifyAccount:
         self._on_change(account)
 
     def _handle_login_page(self, page: SpotifyLoginPagePayload) -> None:
-        self._open_browser(login_page_url(page, self.redirect_uri))
+        self._open_browser(login_page_url(page, self._redirect_uri))
 
     def _handle_login_result(self, message: SpotifyLoginResultPayload) -> None:
         with self._lock:

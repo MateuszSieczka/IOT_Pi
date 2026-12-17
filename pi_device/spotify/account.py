@@ -22,9 +22,6 @@ class SpotifyAccount(Protocol):
     def restore(self) -> None:
         """Log in with what was stored before the restart, if anything."""
 
-    def set_client_id(self, client_id: str | None) -> None:
-        """Use another Spotify application; the current login does not work with it."""
-
     def connect(self) -> None:
         """Start a login, which the user finishes in the browser on the PC."""
 

@@ -42,9 +42,6 @@ class MockSpotifyAccount:
     def restore(self) -> None:
         self._set_client(self._client if self._is_linked else None)
 
-    def set_client_id(self, client_id: str | None) -> None:
-        raise SpotifyAccountError("The simulated account does not use a Client ID")
-
     def connect(self) -> None:
         if not self._is_pc_online():
             raise PcOfflineError

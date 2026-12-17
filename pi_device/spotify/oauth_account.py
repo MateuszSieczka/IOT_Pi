@@ -50,22 +50,18 @@ class OAuthSpotifyAccount:
     def __init__(
         self,
         *,
-        client_id: str | None,
         http: httpx.Client,
         store: CredentialStore,
         database: PiDatabase,
-        save_client_id: Callable[[str | None], None],
         set_client: Callable[[SpotifyClient | None], None],
         open_login_page: Callable[[SpotifyLoginPagePayload], bool],
         on_change: Callable[[], None],
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
-        self._client_id = client_id
         self._http = http
         self._auth = SpotifyAuthApi(http)
         self._store = store
         self._database = database
-        self._save_client_id = save_client_id
         self._set_client = set_client
         self._open_login_page = open_login_page
         self._on_change = on_change
@@ -79,7 +75,6 @@ class OAuthSpotifyAccount:
         login = self._active.credentials if self._active is not None else None
         return SpotifyAccountPayload(
             state=self._state(),
-            client_id=self._client_id,
             display_name=login.display_name if login is not None else None,
             login_valid_until=login.authorized_at + LOGIN_LIFETIME if login is not None else None,
         )
@@ -87,29 +82,17 @@ class OAuthSpotifyAccount:
     def _state(self) -> SpotifyAccountState:
         if self._active is not None:
             return SpotifyAccountState.CONNECTED
-        if self._client_id is None:
-            return SpotifyAccountState.NOT_CONFIGURED
         if self._login_expired:
             return SpotifyAccountState.LOGIN_EXPIRED
         return SpotifyAccountState.DISCONNECTED
 
     def restore(self) -> None:
         credentials = self._store.load()
-        if credentials is not None and credentials.client_id == self._client_id:
+        if credentials is not None:
             self._activate(credentials, grant=None)
 
-    def set_client_id(self, client_id: str | None) -> None:
-        if client_id == self._client_id:
-            return
-        self._log_out()
-        self._save_client_id(client_id)
-        self._client_id = client_id
-        self._on_change()
-
     def connect(self) -> None:
-        if self._client_id is None:
-            raise SpotifyAccountError("Set up on PC")
-        attempt = LoginAttempt(self._client_id)
+        attempt = LoginAttempt()
         self._pending = _PendingLogin(attempt, expires_at=self._clock() + LOGIN_TIMEOUT_S)
         if not self._open_login_page(attempt.page()):
             raise PcOfflineError
@@ -127,7 +110,7 @@ class OAuthSpotifyAccount:
         except SpotifyClientError as exc:
             logger.warning("Spotify login failed: %s", exc)
             raise SpotifyAccountError(_explain_login_error(exc)) from exc
-        self._log_in(attempt.client_id, grant, user)
+        self._log_in(grant, user)
 
     def disconnect(self) -> None:
         self._log_out()
@@ -153,11 +136,10 @@ class OAuthSpotifyAccount:
         self._pending = None
         return pending.attempt
 
-    def _log_in(self, client_id: str, grant: AccessGrant, user: SpotifyUser) -> None:
+    def _log_in(self, grant: AccessGrant, user: SpotifyUser) -> None:
         if grant.refresh_token is None:
             raise SpotifyAccountError("Spotify login failed")
         credentials = SpotifyCredentials(
-            client_id=client_id,
             refresh_token=grant.refresh_token,
             authorized_at=datetime.now(UTC),
             user_id=user.id,
@@ -206,5 +188,5 @@ def _explain_login_error(error: SpotifyClientError) -> str:
     if isinstance(error, SpotifyUnreachableError):
         return "Gizmo has no internet connection"
     if error.status_code == httpx.codes.FORBIDDEN:
-        return "Spotify refused this account; add it in User Management of the application"
+        return "Spotify refused this account; Gizmo's developer must add it in User Management"
     return "Spotify login failed, try again"

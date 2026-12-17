@@ -29,7 +29,6 @@ from shared.spotify_protocol import (
     SpotifyDisconnectCmd,
     SpotifyFinishLoginCmd,
     SpotifyRemoveAccountCmd,
-    SpotifySetClientIdCmd,
 )
 
 
@@ -123,7 +122,6 @@ def test_environment_and_mood_roundtrips() -> None:
 def test_spotify_account_messages_roundtrip() -> None:
     account = SpotifyAccountPayload(
         state=SpotifyAccountState.CONNECTED,
-        client_id="app1",
         display_name="Ola",
         login_valid_until=datetime(2027, 6, 1, tzinfo=UTC),
     )
@@ -131,8 +129,6 @@ def test_spotify_account_messages_roundtrip() -> None:
     finish = SpotifyFinishLoginCmd(state="s", redirect_uri="http://127.0.0.1:8765", code="secret")
     assert "secret" not in repr(finish)
     for command in (
-        SpotifySetClientIdCmd(client_id="app1"),
-        SpotifySetClientIdCmd(client_id=None),
         SpotifyConnectCmd(),
         finish,
         SpotifyDisconnectCmd(),
@@ -154,9 +150,8 @@ def test_environment_payload_requires_all_bme280_fields() -> None:
 
 def test_spotify_account_command_rejects_missing_or_extra_fields() -> None:
     for raw in (
-        '{"action": "set_client_id"}',
         '{"action": "finish_login", "state": "s"}',
-        '{"action": "connect", "client_id": "app1"}',
+        '{"action": "connect", "state": "s"}',
         '{"action": "unknown"}',
     ):
         with pytest.raises(ValidationError):

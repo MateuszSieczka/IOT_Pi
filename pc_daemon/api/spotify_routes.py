@@ -6,9 +6,9 @@ from fastapi import APIRouter, status
 from fastapi.responses import HTMLResponse
 
 from pc_daemon.api.deps import ApiDeps
-from pc_daemon.api.schemas import SpotifyAccountDTO, SpotifyClientIdDTO
 from pc_daemon.paths import templates_dir
 from pc_daemon.spotify.account import SpotifyAccountError
+from shared.spotify_protocol import SpotifyAccountPayload
 
 # Read at startup, so a page missing from a packaged build is noticed immediately.
 _RESULT_PAGE: Final[Template] = Template(
@@ -17,16 +17,9 @@ _RESULT_PAGE: Final[Template] = Template(
 
 
 def register_spotify_routes(router: APIRouter, deps: ApiDeps) -> None:
-    @router.get("/spotify/account", response_model=SpotifyAccountDTO | None)
-    def get_spotify_account() -> SpotifyAccountDTO | None:
-        account = deps.spotify.get()
-        if account is None:
-            return None
-        return SpotifyAccountDTO.of(account, deps.spotify.redirect_uri)
-
-    @router.put("/spotify/client-id", status_code=status.HTTP_204_NO_CONTENT)
-    def update_spotify_client_id(body: SpotifyClientIdDTO) -> None:
-        deps.spotify.set_client_id(body.client_id)
+    @router.get("/spotify/account", response_model=SpotifyAccountPayload | None)
+    def get_spotify_account() -> SpotifyAccountPayload | None:
+        return deps.spotify.get()
 
     @router.post("/spotify/login", status_code=status.HTTP_204_NO_CONTENT)
     def open_spotify_login() -> None:

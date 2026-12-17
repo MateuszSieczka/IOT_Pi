@@ -15,7 +15,6 @@ class SpotifyCredentials(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    client_id: str
     refresh_token: str = Field(repr=False)
     authorized_at: datetime
     user_id: str

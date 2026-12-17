@@ -21,7 +21,6 @@ from shared.spotify_protocol import (
 
 REDIRECT_URI: Final[str] = "http://127.0.0.1:8765/api/spotify/callback"
 STORED: Final[SpotifyCredentials] = SpotifyCredentials(
-    client_id="app1",
     refresh_token="refresh-0",
     authorized_at=datetime(2026, 12, 1, tzinfo=UTC),
     user_id="acc-1",
@@ -34,23 +33,19 @@ class AccountHarness:
         self,
         database: PiDatabase,
         *,
-        client_id: str | None = "app1",
         stored: SpotifyCredentials | None = None,
     ) -> None:
         self.now = 0.0
         self.spotify = FakeSpotify()
         self.store = MemoryCredentialStore(stored)
-        self.saved_client_ids: list[str | None] = []
         self.client: SpotifyClient | None = None
         self.pages: list[SpotifyLoginPagePayload] = []
         self.has_pc = True
         self.changes = 0
         self.account = OAuthSpotifyAccount(
-            client_id=client_id,
             http=self.spotify.http,
             store=self.store,
             database=database,
-            save_client_id=self.saved_client_ids.append,
             set_client=self._set_client,
             open_login_page=self._open_page,
             on_change=self._count_change,
@@ -95,11 +90,11 @@ def db(tmp_path: Path) -> Iterator[PiDatabase]:
 
 
 def test_only_public_login_data_leaves_gizmo() -> None:
-    attempt = LoginAttempt("app1")
+    attempt = LoginAttempt()
     assert attempt.verifier not in attempt.page().model_dump_json()
     assert 43 <= len(attempt.verifier) <= 128
     assert attempt.verifier not in repr(attempt)
-    assert LoginAttempt("app1").state != attempt.state
+    assert LoginAttempt().state != attempt.state
 
 
 def test_login_connects_account_and_survives_restart(db: PiDatabase) -> None:
@@ -151,31 +146,11 @@ def test_refused_logins_are_explained(db: PiDatabase) -> None:
     assert harness.store.credentials is None
 
 
-def test_connecting_needs_client_id_and_pc(db: PiDatabase) -> None:
-    harness = AccountHarness(db, client_id=None)
-    assert harness.state() == SpotifyAccountState.NOT_CONFIGURED
-    with pytest.raises(SpotifyAccountError, match="Set up on PC"):
-        harness.account.connect()
-
-    harness.account.set_client_id("app2")
-    assert harness.saved_client_ids == ["app2"]
-    harness.account.connect()
-    assert harness.pages[-1].client_id == "app2"
-
+def test_connecting_needs_the_pc(db: PiDatabase) -> None:
+    harness = AccountHarness(db)
     harness.has_pc = False
     with pytest.raises(SpotifyAccountError, match="PC offline"):
         harness.account.connect()
-
-
-def test_changing_client_id_drops_login_made_with_the_old_one(db: PiDatabase) -> None:
-    harness = AccountHarness(db, stored=STORED)
-    harness.account.set_client_id("app1")
-    assert harness.state() == SpotifyAccountState.CONNECTED
-
-    harness.account.set_client_id("app2")
-    assert harness.state() == SpotifyAccountState.DISCONNECTED
-    assert (harness.store.credentials, harness.client) == (None, None)
-    assert AccountHarness(db, client_id="app2", stored=STORED).client is None
 
 
 @pytest.mark.parametrize(

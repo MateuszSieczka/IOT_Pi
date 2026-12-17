@@ -1,4 +1,4 @@
-from typing import Annotated, Literal, Self, TypeAlias
+from typing import Annotated, Literal, TypeAlias
 
 from pydantic import BaseModel, ConfigDict, Field, WithJsonSchema, field_validator
 
@@ -45,25 +45,6 @@ class StatusDTO(BaseModel):
     last_rfid_uid: str | None
     environment: EnvironmentPayload | None = None
     vibe: MoodPayload | None = None
-
-
-class SpotifyClientIdDTO(_ApiInput):
-    client_id: str | None = Field(default=None, max_length=128, pattern=r"^[A-Za-z0-9]*$")
-
-    @field_validator("client_id")
-    @classmethod
-    def _empty_client_id_to_none(cls, value: str | None) -> str | None:
-        return value or None
-
-
-class SpotifyAccountDTO(SpotifyAccountPayload):
-    """Account announced by Gizmo, with the address that its Spotify application must allow."""
-
-    redirect_uri: str
-
-    @classmethod
-    def of(cls, account: SpotifyAccountPayload, redirect_uri: str) -> Self:
-        return cls(redirect_uri=redirect_uri, **account.model_dump())
 
 
 class ProfileIn(_ApiInput):
@@ -182,7 +163,7 @@ class RfidWsMessage(BaseModel):
 
 class SpotifyAccountWsMessage(BaseModel):
     event: Literal[WsEventType.SPOTIFY_ACCOUNT] = WsEventType.SPOTIFY_ACCOUNT
-    data: SpotifyAccountDTO
+    data: SpotifyAccountPayload
 
 
 WsMessage: TypeAlias = StatusWsMessage | RfidWsMessage | SpotifyAccountWsMessage

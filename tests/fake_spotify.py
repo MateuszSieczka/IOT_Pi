@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 import httpx
 
 from pi_device.spotify.credentials import SpotifyCredentials
-from pi_device.spotify.oauth import TOKEN_URL
+from pi_device.spotify.oauth import CLIENT_ID, TOKEN_URL
 
 LOGIN_CODE: Final[str] = "login-code"
 Handler = Callable[[httpx.Request], httpx.Response]
@@ -65,6 +65,7 @@ class FakeSpotify:
     def approve_login(self, login_url: str) -> dict[str, str]:
         """Act as the user accepting access; return the query of the login redirect."""
         query = _first_values(urlsplit(login_url).query)
+        assert query["client_id"] == CLIENT_ID
         self.challenge = query["code_challenge"]
         self.redirect_uri = query["redirect_uri"]
         return {"state": query["state"], "code": LOGIN_CODE}
@@ -87,6 +88,8 @@ class FakeSpotify:
         if self.token_failure is not None:
             return self.token_failure
         form = _first_values(request.content.decode())
+        if form["client_id"] != CLIENT_ID:
+            return httpx.Response(400, json={"error": "invalid_client"})
         if not self._is_valid(form):
             return httpx.Response(400, json={"error": "invalid_grant"})
         self.issued += 1

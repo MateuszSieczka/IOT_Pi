@@ -7,7 +7,6 @@ import httpx
 
 from pi_device.climate import Climate
 from pi_device.config import PiConfig
-from pi_device.settings import SettingsFile
 from pi_device.spotify.account import SpotifyAccount, SpotifyAccountError
 from pi_device.spotify.credentials import FileCredentialStore
 from pi_device.spotify.http_client import create_http
@@ -29,7 +28,6 @@ from shared.spotify_protocol import (
     SpotifyFinishLoginCmd,
     SpotifyLoginResultPayload,
     SpotifyRemoveAccountCmd,
-    SpotifySetClientIdCmd,
 )
 
 logger = logging.getLogger(__name__)
@@ -87,8 +85,6 @@ class SpotifySystem:
             case SpotifyFinishLoginCmd():
                 error = _try(partial(self._account.finish_login, command))
                 self._pc.report_login(SpotifyLoginResultPayload(state=command.state, error=error))
-            case SpotifySetClientIdCmd(client_id=client_id):
-                _try(partial(self._account.set_client_id, client_id))
             case SpotifyConnectCmd():
                 _try(self._account.connect)
             case SpotifyDisconnectCmd():
@@ -154,18 +150,10 @@ def create_spotify(
 
     http = create_http()
     player = create_player(pc.launch_spotify)
-    settings = SettingsFile(cfg.settings_path)
-
-    def save_client_id(client_id: str | None) -> None:
-        update = {"spotify_client_id": client_id}
-        settings.save(settings.load().model_copy(update=update))
-
     account = OAuthSpotifyAccount(
-        client_id=settings.load().spotify_client_id,
         http=http,
         store=FileCredentialStore(cfg.spotify_login_path),
         database=database,
-        save_client_id=save_client_id,
         set_client=player.set_client,
         open_login_page=pc.open_login_page,
         on_change=announce_account,

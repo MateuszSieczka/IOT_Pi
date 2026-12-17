@@ -19,7 +19,6 @@ from pc_daemon.api.routes import build_status_dto
 from pc_daemon.api.schemas import (
     RfidEventDTO,
     RfidWsMessage,
-    SpotifyAccountDTO,
     SpotifyAccountWsMessage,
     StatusWsMessage,
 )
@@ -242,8 +241,7 @@ class DaemonApplication:
         self._ws_hub.publish_threadsafe(StatusWsMessage(data=build_status_dto(self._api_deps)))
 
     def _on_spotify_account_change(self, account: SpotifyAccountPayload) -> None:
-        data = SpotifyAccountDTO.of(account, self._spotify.redirect_uri)
-        self._ws_hub.publish_threadsafe(SpotifyAccountWsMessage(data=data))
+        self._ws_hub.publish_threadsafe(SpotifyAccountWsMessage(data=account))
 
     def _on_rfid_scan(self, uid: str) -> None:
         self._ws_hub.publish_threadsafe(RfidWsMessage(data=RfidEventDTO(uid=uid)))

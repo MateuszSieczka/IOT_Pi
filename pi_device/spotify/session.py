@@ -58,7 +58,7 @@ class SpotifySession:
     def _renew(self) -> str:
         if self._clock() < self._retry_at:
             raise SpotifyClientError("Waiting before the next Spotify login renewal")
-        match self._auth.refresh(self._credentials.client_id, self._credentials.refresh_token):
+        match self._auth.refresh(self._credentials.refresh_token):
             case AccessGrant() as grant:
                 return self._keep(grant)
             case LoginRequired():

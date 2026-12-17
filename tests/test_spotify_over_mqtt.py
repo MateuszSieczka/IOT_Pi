@@ -127,8 +127,6 @@ class Devices:
         eventually(lambda: self.account()["state"] == state)
 
     def open_login_page(self) -> None:
-        self.http.put("/api/spotify/client-id", json={"client_id": "app1"})
-        self.wait_for_state("disconnected")
         self.http.post("/api/spotify/login")
         eventually(lambda: len(self.opened) == 1)
 
@@ -149,23 +147,14 @@ class Devices:
 @pytest.fixture
 def devices(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Devices]:
     pair = Devices(tmp_path, monkeypatch)
-    pair.wait_for_state("not_configured")
+    pair.wait_for_state("disconnected")
     yield pair
     pair.close()
 
 
-def test_account_from_client_id_to_removal(
+def test_account_from_login_to_removal(
     devices: Devices, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert devices.account()["redirect_uri"] == REDIRECT_URI
-    refused = devices.http.post("/api/spotify/login")
-    assert (refused.status_code, refused.json()["detail"]) == (409, "Enter the Client ID first")
-
-    saved = devices.http.put("/api/spotify/client-id", json={"client_id": "  app1 "})
-    assert saved.status_code == 204
-    devices.wait_for_state("disconnected")
-    assert devices.account()["client_id"] == "app1"
-
     assert devices.http.post("/api/spotify/login").status_code == 204
     eventually(lambda: len(devices.opened) == 1)
     page = devices.log_in()
@@ -185,7 +174,6 @@ def test_account_from_client_id_to_removal(
     devices.wait_for_state("disconnected")
     eventually(lambda: devices.status == SpotifyStatus.UNLINKED)
     assert devices.http.delete("/api/spotify/account").status_code == 204
-    assert devices.account()["client_id"] == "app1"
 
 
 def test_tokens_and_the_login_secret_never_go_through_mqtt(devices: Devices) -> None:
@@ -221,24 +209,9 @@ def test_callback_never_echoes_markup(devices: Devices) -> None:
     assert "<script>" not in page.text and "<b>" not in page.text
 
 
-@pytest.mark.parametrize("client_id", ["with space inside", "a/b", "x" * 129])
-def test_malformed_client_id_is_rejected(devices: Devices, client_id: str) -> None:
-    response = devices.http.put("/api/spotify/client-id", json={"client_id": client_id})
-    assert response.status_code == 422
-    assert devices.account()["client_id"] is None
-
-
-def test_empty_client_id_clears_the_setting(devices: Devices) -> None:
-    devices.http.put("/api/spotify/client-id", json={"client_id": "app1"})
-    devices.wait_for_state("disconnected")
-    devices.http.put("/api/spotify/client-id", json={"client_id": ""})
-    devices.wait_for_state("not_configured")
-
-
 def test_account_cannot_be_managed_while_gizmo_is_offline(devices: Devices) -> None:
     devices.is_gizmo_online = False
     for response in (
-        devices.http.put("/api/spotify/client-id", json={"client_id": "app1"}),
         devices.http.post("/api/spotify/login"),
         devices.http.delete("/api/spotify/login"),
         devices.http.delete("/api/spotify/account"),
@@ -247,13 +220,10 @@ def test_account_cannot_be_managed_while_gizmo_is_offline(devices: Devices) -> N
     assert devices.http.get(CALLBACK_PATH, params={"state": "s"}).status_code == 409
 
 
-def test_login_from_gizmo_needs_client_id_and_the_pc(devices: Devices) -> None:
-    devices.execute(SpotifyRequestLoginCmd())
-    eventually(lambda: [t.text for t in devices.toasts] == ["Set up on PC"])
-    devices.http.put("/api/spotify/client-id", json={"client_id": "app1"})
+def test_login_from_gizmo_needs_the_pc(devices: Devices) -> None:
     devices.is_pc_online = False
     devices.execute(SpotifyRequestLoginCmd())
-    eventually(lambda: devices.toasts[-1].text == "PC offline")
+    eventually(lambda: [t.text for t in devices.toasts] == ["PC offline"])
     assert devices.opened == []
 
     devices.is_pc_online = True
@@ -273,7 +243,6 @@ def test_simulated_account(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     devices = Devices(tmp_path, monkeypatch, mock=SpotifyMockScenario.UNLINKED)
     devices.wait_for_state("disconnected")
     assert devices.account()["simulated"] is True
-    assert devices.http.put("/api/spotify/client-id", json={"client_id": "a"}).status_code == 409
 
     devices.is_pc_online = False
     devices.execute(SpotifyRequestLoginCmd())
@@ -316,7 +285,7 @@ def test_silent_gizmo_does_not_block_the_browser_forever() -> None:
         on_change=lambda _account: None,
         login_result_timeout_s=0.05,
     )
-    announced = SpotifyAccountPayload(state=SpotifyAccountState.DISCONNECTED, client_id="app1")
+    announced = SpotifyAccountPayload(state=SpotifyAccountState.DISCONNECTED)
     MqttRouter(account.routes()).dispatch(
         PiTopics.SPOTIFY_ACCOUNT.name, announced.model_dump_json()
     )

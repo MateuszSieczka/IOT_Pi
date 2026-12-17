@@ -9,7 +9,6 @@ from shared.protocol import PayloadModel, StrictPayloadModel
 
 
 class SpotifyAccountState(StrEnum):
-    NOT_CONFIGURED = "not_configured"
     DISCONNECTED = "disconnected"
     LOGIN_EXPIRED = "login_expired"
     CONNECTED = "connected"
@@ -17,7 +16,6 @@ class SpotifyAccountState(StrEnum):
 
 class SpotifyAccountPayload(PayloadModel):
     state: SpotifyAccountState
-    client_id: str | None = None
     display_name: str | None = None
     login_valid_until: AwareDatetime | None = None
     simulated: bool = False
@@ -48,18 +46,10 @@ class SpotifyLaunchPayload(PayloadModel):
 
 
 class SpotifyAccountAction(StrEnum):
-    SET_CLIENT_ID = "set_client_id"
     CONNECT = "connect"
     FINISH_LOGIN = "finish_login"
     DISCONNECT = "disconnect"
     REMOVE = "remove"
-
-
-class SpotifySetClientIdCmd(StrictPayloadModel):
-    """Use another Spotify application; the current login does not work with it."""
-
-    action: Literal[SpotifyAccountAction.SET_CLIENT_ID] = SpotifyAccountAction.SET_CLIENT_ID
-    client_id: str | None
 
 
 class SpotifyConnectCmd(StrictPayloadModel):
@@ -89,8 +79,7 @@ class SpotifyRemoveAccountCmd(StrictPayloadModel):
 
 
 SpotifyAccountCommand: TypeAlias = Annotated[
-    SpotifySetClientIdCmd
-    | SpotifyConnectCmd
+    SpotifyConnectCmd
     | SpotifyFinishLoginCmd
     | SpotifyDisconnectCmd
     | SpotifyRemoveAccountCmd,

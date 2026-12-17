@@ -7,22 +7,12 @@ from test_spotify_account import STORED
 
 from pi_device.config import PiConfig, parse_args
 from pi_device.files import write_private_file
-from pi_device.settings import PiSettings, SettingsFile
 from pi_device.spotify.credentials import FileCredentialStore
 from pi_device.spotify.mock_client import SpotifyMockScenario
 
 
-def test_settings_survive_restart_and_damage(tmp_path: Path) -> None:
-    path = tmp_path / "new" / "settings.json"
-    assert SettingsFile(path).load() == PiSettings()
-    SettingsFile(path).save(PiSettings(spotify_client_id="app1"))
-    assert SettingsFile(path).load() == PiSettings(spotify_client_id="app1")
-    path.write_text("{", encoding="utf-8")
-    assert SettingsFile(path).load() == PiSettings()
-
-
 def test_login_survives_restart_until_it_is_deleted(tmp_path: Path) -> None:
-    path = tmp_path / "spotify_login.json"
+    path = tmp_path / "new" / "spotify_login.json"
     store = FileCredentialStore(path)
     assert store.load() is None
     store.save(STORED)

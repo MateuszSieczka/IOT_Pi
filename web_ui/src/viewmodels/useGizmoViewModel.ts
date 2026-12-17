@@ -119,8 +119,6 @@ export function useGizmoViewModel() {
     updateAutomation: (id: number, input: AutomationInput) =>
       runCommand(() => apiClient.updateAutomation(id, input)),
     deleteAutomation: (id: number) => runCommand(() => apiClient.deleteAutomation(id)),
-    saveSpotifyClientId: (clientId: string) =>
-      attempt(() => apiClient.updateSpotifyClientId(clientId)),
     connectSpotify: () => attempt(() => apiClient.openSpotifyLogin()),
     disconnectSpotify: () => attempt(() => apiClient.disconnectSpotify()),
     removeSpotifyAccount: () => attempt(() => apiClient.removeSpotifyAccount()),
