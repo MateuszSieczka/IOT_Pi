@@ -117,6 +117,11 @@ class SpotifyOpenPlaylistsCmd:
     """The user looks at the playlists, so old ones should be replaced."""
 
 
+@dataclass(frozen=True, slots=True)
+class SpotifyRefreshPlaylistsCmd:
+    """The user wants other playlists now, however recent the current ones are."""
+
+
 SpotifyCommand: TypeAlias = (
     SpotifyPlayPauseCmd
     | SpotifyNextCmd
@@ -128,4 +133,5 @@ SpotifyCommand: TypeAlias = (
     | SpotifyLaunchOnPcCmd
     | SpotifyRequestLoginCmd
     | SpotifyOpenPlaylistsCmd
+    | SpotifyRefreshPlaylistsCmd
 )

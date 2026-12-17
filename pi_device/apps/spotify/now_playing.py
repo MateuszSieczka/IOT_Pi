@@ -1,6 +1,12 @@
 from pi_device.apps.spotify.controls import NOW_PLAYING_CONTROLS, NowPlayingAction
-from pi_device.apps.spotify.view import OPEN_PLAYLISTS, SpotifyReaction, SpotifyView, ViewId
-from pi_device.apps.views import Open
+from pi_device.apps.spotify.view import (
+    OPEN_PLAYLISTS,
+    SpotifyActions,
+    SpotifyReaction,
+    SpotifyView,
+    ViewId,
+)
+from pi_device.apps.views import Action, Open, react
 from pi_device.spotify.models import (
     VOLUME_STEP_PCT,
     SpotifyNextCmd,
@@ -43,41 +49,27 @@ class NowPlayingView(SpotifyView[NowPlayingAction]):
         change = self._unconfirmed_volume_delta * VOLUME_STEP_PCT
         return max(0, min(100, self._state.volume_percent + change))
 
-    def perform(self, action: NowPlayingAction, delta: int) -> SpotifyReaction:
-        match action:
-            case NowPlayingAction.PLAY_PAUSE:
-                return SpotifyReaction(command=SpotifyPlayPauseCmd())
-            case NowPlayingAction.NEXT:
-                return SpotifyReaction(command=SpotifyNextCmd())
-            case NowPlayingAction.PREVIOUS:
-                return SpotifyReaction(command=SpotifyPreviousCmd())
-            case NowPlayingAction.CHANGE_VOLUME:
-                return self._change_volume(delta)
-            case NowPlayingAction.OPEN_PLAYLISTS:
-                return OPEN_PLAYLISTS
-            case NowPlayingAction.OPEN_DEVICES:
-                return SpotifyReaction(navigate=Open(ViewId.DEVICES))
+    def actions(self) -> SpotifyActions[NowPlayingAction]:
+        is_playing = self._state.status == SpotifyStatus.PLAYING
+        has_volume = self._state.volume_percent is not None
+        return {
+            NowPlayingAction.PLAY_PAUSE: Action(
+                "Pause" if is_playing else "Play", react(SpotifyPlayPauseCmd())
+            ),
+            NowPlayingAction.NEXT: Action("Next", react(SpotifyNextCmd())),
+            NowPlayingAction.PREVIOUS: Action("Previous", react(SpotifyPreviousCmd())),
+            NowPlayingAction.CHANGE_VOLUME: Action(
+                "Volume", self._change_volume, enabled=has_volume
+            ),
+            NowPlayingAction.OPEN_PLAYLISTS: Action("Lists", OPEN_PLAYLISTS),
+            NowPlayingAction.OPEN_DEVICES: Action("Devices", react(navigate=Open(ViewId.DEVICES))),
+        }
 
-    def _change_volume(self, delta: int) -> SpotifyReaction:
-        if self._state.volume_percent is None or delta == 0:
+    def _change_volume(self, movement: int) -> SpotifyReaction:
+        if movement == 0:
             return SpotifyReaction()
-        self._unconfirmed_volume_delta += delta
-        return SpotifyReaction(command=SpotifyVolumeDeltaCmd(delta=delta))
-
-    def label(self, action: NowPlayingAction) -> str:
-        match action:
-            case NowPlayingAction.PLAY_PAUSE:
-                return "Pause" if self._state.status == SpotifyStatus.PLAYING else "Play"
-            case NowPlayingAction.NEXT:
-                return "Next"
-            case NowPlayingAction.PREVIOUS:
-                return "Previous"
-            case NowPlayingAction.CHANGE_VOLUME:
-                return "Volume" if self._state.volume_percent is not None else ""
-            case NowPlayingAction.OPEN_PLAYLISTS:
-                return "Lists"
-            case NowPlayingAction.OPEN_DEVICES:
-                return "Devices"
+        self._unconfirmed_volume_delta += movement
+        return SpotifyReaction(command=SpotifyVolumeDeltaCmd(delta=movement))
 
     def compose(self) -> Element:
         artist = self._state.artist_name or "Spotify"

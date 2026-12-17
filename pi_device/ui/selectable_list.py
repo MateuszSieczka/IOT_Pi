@@ -5,7 +5,10 @@ ItemT = TypeVar("ItemT")
 
 
 class SelectableList(Generic[ItemT]):
-    """List that keeps its selection on the same item when the content changes."""
+    """List that keeps its selection on the same item when the content changes.
+
+    An empty list has no selected item, so ask for it only when is_empty is false.
+    """
 
     def __init__(self, key: Callable[[ItemT], str]) -> None:
         self._key = key
@@ -21,15 +24,18 @@ class SelectableList(Generic[ItemT]):
         return self._index
 
     @property
-    def selected(self) -> ItemT | None:
-        return self._items[self._index] if self._items else None
+    def is_empty(self) -> bool:
+        return not self._items
+
+    @property
+    def selected(self) -> ItemT:
+        return self._items[self._index]
 
     def replace_items(self, items: tuple[ItemT, ...]) -> None:
-        previous = self.selected
+        previous = None if self.is_empty else self._key(self.selected)
         self._items = items
         self._index = max(0, min(self._index, len(items) - 1))
-        if previous is not None:
-            self.select_first(lambda item: self._key(item) == self._key(previous))
+        self.select_first(lambda item: self._key(item) == previous)
 
     def select_first(self, matches: Callable[[ItemT], bool]) -> bool:
         """Select the first matching item; leave the selection unchanged when there is none."""

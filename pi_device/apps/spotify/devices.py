@@ -1,6 +1,6 @@
 from pi_device.apps.spotify.controls import DEVICES_CONTROLS, DevicesAction
-from pi_device.apps.spotify.view import SpotifyReaction, SpotifyView
-from pi_device.apps.views import Back, GoHome
+from pi_device.apps.spotify.view import SpotifyActions, SpotifyReaction, SpotifyView
+from pi_device.apps.views import Action, Back, GoHome, react
 from pi_device.spotify.models import (
     SpotifyCancelPendingCmd,
     SpotifyDevice,
@@ -31,38 +31,32 @@ class DevicesView(SpotifyView[DevicesAction]):
         self._devices.select_top()
         self._devices.select_first(lambda device: device.is_active)
 
-    def perform(self, action: DevicesAction, delta: int) -> SpotifyReaction:
-        match action:
-            case DevicesAction.SCROLL:
-                self._devices.move(delta)
-                return SpotifyReaction()
-            case DevicesAction.SELECT:
-                return self._use_selected()
-            case DevicesAction.BACK:
-                command = SpotifyCancelPendingCmd() if self._playback_waits else None
-                return SpotifyReaction(command=command, navigate=Back())
+    def actions(self) -> SpotifyActions[DevicesAction]:
+        waits = self._playback_waits
+        return {
+            DevicesAction.SELECT: Action(
+                "Select", self._use_selected, enabled=not self._devices.is_empty
+            ),
+            DevicesAction.BACK: Action(
+                "Cancel" if waits else "Back",
+                react(SpotifyCancelPendingCmd() if waits else None, Back()),
+            ),
+            DevicesAction.SCROLL: Action("Scroll", self._scroll),
+        }
 
-    def _use_selected(self) -> SpotifyReaction:
-        selected = self._devices.selected
-        if selected is None:
-            return SpotifyReaction()
+    def _use_selected(self, _movement: int) -> SpotifyReaction:
         # While playback waits, the app closes this view once the player reports the new state.
         return SpotifyReaction(
-            command=SpotifySelectDeviceCmd(device_id=selected.id),
+            command=SpotifySelectDeviceCmd(self._devices.selected.id),
             navigate=None if self._playback_waits else GoHome(),
         )
 
-    def label(self, action: DevicesAction) -> str:
-        match action:
-            case DevicesAction.SCROLL:
-                return "Scroll"
-            case DevicesAction.SELECT:
-                return "Select" if self._devices.selected is not None else ""
-            case DevicesAction.BACK:
-                return "Cancel" if self._playback_waits else "Back"
+    def _scroll(self, movement: int) -> SpotifyReaction:
+        self._devices.move(movement)
+        return SpotifyReaction()
 
     def compose(self) -> Element:
-        if self._devices.selected is None:
+        if self._devices.is_empty:
             return message("No devices", "Open Spotify", COLOR_MUTED)
         return ListBox(
             title="Choose device" if self._playback_waits else "Devices",

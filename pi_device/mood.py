@@ -5,6 +5,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Final
 
+from pi_device.completeness import require_all
 from pi_device.time_utils import to_local_time
 from shared.protocol import EnvironmentPayload, Mood, MoodPayload, PressureTrend
 
@@ -81,9 +82,7 @@ class MoodRegistry:
         self._profiles[profile.mood] = profile
 
     def require_all(self, moods: Iterable[Mood]) -> None:
-        missing = [mood.value for mood in moods if mood not in self._profiles]
-        if missing:
-            raise ValueError(f"Missing mood profiles: {', '.join(missing)}")
+        require_all(self._profiles, moods, "mood profiles")
 
     def evaluate_all(
         self, signals: Mapping[SignalKey, Signal]

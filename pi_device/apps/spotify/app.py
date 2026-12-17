@@ -1,3 +1,5 @@
+from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Final, Protocol
 
 from pi_device.apps.base import AppContext, StatusBadge
@@ -12,6 +14,7 @@ from pi_device.apps.spotify.setup import (
 )
 from pi_device.apps.spotify.view import ViewId
 from pi_device.apps.views import ViewApp
+from pi_device.completeness import require_all
 from pi_device.spotify.models import (
     SpotifyCancelPendingCmd,
     SpotifyCommand,
@@ -26,23 +29,27 @@ from pi_device.ui.theme import COLOR_GREEN
 from shared.protocol import AppMode
 
 _PLAYING_BADGE: Final[StatusBadge] = StatusBadge("♪", color=COLOR_GREEN)
-_DISCONNECTED: Final[frozenset[SpotifyStatus]] = frozenset(
-    {SpotifyStatus.CONNECTING, SpotifyStatus.OFFLINE, SpotifyStatus.UNLINKED}
-)
 
 
-def _home_view(status: SpotifyStatus) -> ViewId:
-    match status:
-        case SpotifyStatus.CONNECTING:
-            return ViewId.CONNECTING
-        case SpotifyStatus.OFFLINE:
-            return ViewId.OFFLINE
-        case SpotifyStatus.UNLINKED:
-            return ViewId.LINK_ACCOUNT
-        case SpotifyStatus.NO_DEVICES:
-            return ViewId.NO_DEVICE
-        case _:
-            return ViewId.NOW_PLAYING
+@dataclass(frozen=True, slots=True)
+class _Situation:
+    """What a status means for the app: the view under all others and the connection."""
+
+    home: ViewId
+    is_connected: bool = True
+
+
+_SITUATIONS: Final[Mapping[SpotifyStatus, _Situation]] = {
+    SpotifyStatus.CONNECTING: _Situation(ViewId.CONNECTING, is_connected=False),
+    SpotifyStatus.OFFLINE: _Situation(ViewId.OFFLINE, is_connected=False),
+    SpotifyStatus.UNLINKED: _Situation(ViewId.LINK_ACCOUNT, is_connected=False),
+    SpotifyStatus.NO_DEVICES: _Situation(ViewId.NO_DEVICE),
+    SpotifyStatus.CHOOSE_DEVICE: _Situation(ViewId.NOW_PLAYING),
+    SpotifyStatus.IDLE: _Situation(ViewId.NOW_PLAYING),
+    SpotifyStatus.PLAYING: _Situation(ViewId.NOW_PLAYING),
+    SpotifyStatus.PAUSED: _Situation(ViewId.NOW_PLAYING),
+}
+require_all(_SITUATIONS, SpotifyStatus, "situations for Spotify statuses")
 
 
 class SpotifyControl(Protocol):
@@ -78,7 +85,7 @@ class SpotifyApp(ViewApp[ViewId, SpotifyCommand]):
                 ViewId.PLAYLISTS: self._playlists,
                 ViewId.DEVICES: self._devices,
             },
-            home=_home_view(self._state.status),
+            home=_SITUATIONS[self._state.status].home,
         )
 
     def show(self, update: SpotifyUpdate, ctx: AppContext) -> None:
@@ -108,7 +115,7 @@ class SpotifyApp(ViewApp[ViewId, SpotifyCommand]):
             self._spotify.execute(SpotifyCancelPendingCmd())
 
     def is_connected(self, ctx: AppContext) -> bool:
-        return self._state.status not in _DISCONNECTED
+        return _SITUATIONS[self._state.status].is_connected
 
     def get_status_text(self, ctx: AppContext) -> str:
         return self._state.device_name
@@ -122,13 +129,14 @@ class SpotifyApp(ViewApp[ViewId, SpotifyCommand]):
         self._state = state
         self._now_playing.update(state)
         self._devices.set_playback_waits(waits_for_device)
-        self._navigator.set_home(_home_view(state.status))
+        situation = _SITUATIONS[state.status]
+        self._navigator.set_home(situation.home)
 
         choice_started = waits_for_device and not waited_for_device
         choice_ended = waited_for_device and not waits_for_device
         if choice_started or (waits_for_device and self._navigator.at_home):
             self.open_view(ViewId.DEVICES)
-        elif state.status in _DISCONNECTED or (
+        elif not situation.is_connected or (
             choice_ended and self.current_view == ViewId.DEVICES
         ):
             self._navigator.go_home()

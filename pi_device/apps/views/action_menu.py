@@ -1,9 +1,12 @@
 from collections.abc import Mapping
+from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any, Final
+from typing import Any, Final, Generic
 
+from pi_device.apps.views.action import Action, ActionIdT, Actions, CommandT, Reaction
+from pi_device.apps.views.menu import MenuAction
 from pi_device.apps.views.navigation import ChooseApp, ViewIdT
-from pi_device.apps.views.view import AvailableAction, CommandT, Controls, Reaction, View
+from pi_device.apps.views.view import Controls, View
 from pi_device.ui.icons import InlineIcon
 from pi_device.ui.layout import Element, ListBox, ListRow, Symbol
 from pi_device.ui.selectable_list import SelectableList
@@ -12,12 +15,6 @@ from shared.controls import APP_MENU_SLOT, MappingSlot
 
 # Opens the menu in every app made of views, so views cannot use this input themselves.
 ACTION_MENU_SLOT: Final[MappingSlot] = MappingSlot.GREEN_LONG
-
-
-class MenuAction(StrEnum):
-    CONFIRM = "confirm"
-    SCROLL = "scroll"
-    CLOSE = "close"
 
 
 _CONTROLS: Final[Controls[MenuAction]] = {
@@ -47,9 +44,11 @@ class SystemAction(StrEnum):
     CHOOSE_APP = "choose_app"
 
 
-_CHOOSE_APP: Final[AvailableAction[SystemAction]] = AvailableAction(
-    SystemAction.CHOOSE_APP, "Apps", APP_MENU_SLOT
-)
+@dataclass(frozen=True, slots=True)
+class _MenuItem(Generic[ActionIdT]):
+    action_id: ActionIdT | SystemAction
+    label: str
+    slot: MappingSlot | None
 
 
 class ActionMenu(View[MenuAction, ViewIdT, CommandT]):
@@ -58,8 +57,8 @@ class ActionMenu(View[MenuAction, ViewIdT, CommandT]):
     def __init__(self) -> None:
         super().__init__(MenuAction, _CONTROLS)
         self._view: View[Any, ViewIdT, CommandT] | None = None
-        self._items: SelectableList[AvailableAction[Any]] = SelectableList(
-            key=lambda item: item.action
+        self._items: SelectableList[_MenuItem[Any]] = SelectableList(
+            key=lambda item: item.action_id
         )
 
     @property
@@ -68,47 +67,38 @@ class ActionMenu(View[MenuAction, ViewIdT, CommandT]):
 
     def open(self, view: View[Any, ViewIdT, CommandT]) -> None:
         self._view = view
-        self._list_actions(view)
+        self._items.replace_items(_list_items(view))
         self._items.select_top()
 
     def close(self) -> None:
         self._view = None
 
-    def _list_actions(self, view: View[Any, ViewIdT, CommandT]) -> None:
-        self._items.replace_items((*view.available_actions(), _CHOOSE_APP))
+    def actions(self) -> Actions[MenuAction, ViewIdT, CommandT]:
+        return {
+            MenuAction.CONFIRM: Action("OK", self._perform_selected),
+            MenuAction.SCROLL: Action("Scroll", self._scroll),
+            MenuAction.CLOSE: Action("Back", self._close),
+        }
 
-    def perform(self, action: MenuAction, delta: int) -> Reaction[ViewIdT, CommandT]:
-        match action:
-            case MenuAction.CONFIRM:
-                return self._perform_selected()
-            case MenuAction.SCROLL:
-                self._items.move(delta)
-            case MenuAction.CLOSE:
-                self.close()
-        return Reaction()
-
-    def _perform_selected(self) -> Reaction[ViewIdT, CommandT]:
+    def _perform_selected(self, _movement: int) -> Reaction[ViewIdT, CommandT]:
         view, selected = self._view, self._items.selected
         self.close()
-        if view is None or selected is None:
-            return Reaction()
-        if selected.action is SystemAction.CHOOSE_APP:
+        if selected.action_id is SystemAction.CHOOSE_APP:
             return Reaction(navigate=ChooseApp())
-        return view.perform(selected.action, 0)
+        return view.perform(selected.action_id) if view is not None else Reaction()
 
-    def label(self, action: MenuAction) -> str:
-        match action:
-            case MenuAction.CONFIRM:
-                return "OK"
-            case MenuAction.SCROLL:
-                return "Scroll"
-            case MenuAction.CLOSE:
-                return "Back"
+    def _scroll(self, movement: int) -> Reaction[ViewIdT, CommandT]:
+        self._items.move(movement)
+        return Reaction()
+
+    def _close(self, _movement: int) -> Reaction[ViewIdT, CommandT]:
+        self.close()
+        return Reaction()
 
     def compose(self) -> Element:
         if self._view is not None:
             # The view may have changed meanwhile, e.g. Pause became Play.
-            self._list_actions(self._view)
+            self._items.replace_items(_list_items(self._view))
         return ListBox(
             title="Actions",
             rows=tuple(
@@ -117,3 +107,15 @@ class ActionMenu(View[MenuAction, ViewIdT, CommandT]):
             ),
             selected_index=self._items.selected_index,
         )
+
+
+def _list_items(view: View[ActionIdT, Any, Any]) -> tuple[_MenuItem[ActionIdT], ...]:
+    """Return what is possible in the order of inputs, then without an input, then the apps."""
+    slots = tuple(MappingSlot)
+    own = [
+        _MenuItem(action_id, action.label, view.input_of(action_id))
+        for action_id, action in view.actions().items()
+        if action.enabled
+    ]
+    own.sort(key=lambda item: slots.index(item.slot) if item.slot is not None else len(slots))
+    return (*own, _MenuItem(SystemAction.CHOOSE_APP, "Apps", APP_MENU_SLOT))

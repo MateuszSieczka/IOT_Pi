@@ -34,7 +34,7 @@ def test_menu_shows_every_app_and_follows_the_encoder() -> None:
     switcher = AppSwitcher(apps)
     switcher.open(AppMode.POMODORO)
     assert switcher.compose() == menu(1, "Pomodoro")
-    switcher.handle_input(EncoderEvent(delta=1))
+    switcher.on_input(EncoderEvent(delta=1))
     assert switcher.compose() == menu(0, "Home")
 
 

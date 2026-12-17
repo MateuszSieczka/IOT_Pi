@@ -34,9 +34,10 @@ class PlaylistFeed:
         is_recent = (
             self._recommended_at is not None and now - self._recommended_at < PLAYLISTS_MAX_AGE_S
         )
-        if is_recent and self._playlists.mood == climate.mood:
-            return
+        if not is_recent or self._playlists.mood != climate.mood:
+            self.refresh(client, climate, now=now)
 
+    def refresh(self, client: SpotifyClient, climate: Climate, *, now: float) -> None:
         playlists = self._playlists
         self._show(SpotifyPlaylists(mood=climate.mood, loading=True))
         try:

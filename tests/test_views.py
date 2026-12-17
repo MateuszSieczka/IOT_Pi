@@ -4,7 +4,20 @@ from typing import Any, Final
 import pytest
 
 from pi_device.apps.base import APP_MENU_HINT, AppContext, Hints
-from pi_device.apps.views import Back, Controls, GoHome, Navigator, Open, Reaction, View, ViewApp
+from pi_device.apps.views import (
+    Action,
+    Actions,
+    Back,
+    Controls,
+    Effect,
+    GoHome,
+    Navigator,
+    Open,
+    Reaction,
+    View,
+    ViewApp,
+    react,
+)
 from pi_device.input_events import ButtonEvent, EncoderEvent, InputEvent, RfidEvent
 from pi_device.ui.icons import InlineIcon
 from pi_device.ui.layout import Element, ListBox, Symbol, message
@@ -22,7 +35,7 @@ class Page(StrEnum):
     DETAILS = "details"
 
 
-class Action(StrEnum):
+class ActionId(StrEnum):
     OPEN_LIST = "open_list"
     OPEN_DETAILS = "open_details"
     BACK = "back"
@@ -30,30 +43,27 @@ class Action(StrEnum):
     TURN = "turn"
 
 
-class RecordingView(View[Action, Page, str]):
-    def __init__(self, controls: Controls[Action]) -> None:
-        super().__init__(Action, controls)
+class RecordingView(View[ActionId, Page, str]):
+    def __init__(self, controls: Controls[ActionId]) -> None:
+        super().__init__(ActionId, controls)
         self.opened = 0
-        self.impossible: set[Action] = set()
+        self.impossible: set[ActionId] = set()
 
     def on_open(self) -> None:
         self.opened += 1
 
-    def perform(self, action: Action, delta: int) -> Reaction[Page, str]:
-        match action:
-            case Action.OPEN_LIST:
-                return Reaction(navigate=Open(Page.LIST))
-            case Action.OPEN_DETAILS:
-                return Reaction(navigate=Open(Page.DETAILS))
-            case Action.BACK:
-                return Reaction(navigate=Back())
-            case Action.GO_HOME:
-                return Reaction(command="left", navigate=GoHome())
-            case Action.TURN:
-                return Reaction(command=f"turn {delta}")
-
-    def label(self, action: Action) -> str:
-        return "" if action in self.impossible else action.value
+    def actions(self) -> Actions[ActionId, Page, str]:
+        effects: dict[ActionId, Effect[Page, str]] = {
+            ActionId.OPEN_LIST: react(navigate=Open(Page.LIST)),
+            ActionId.OPEN_DETAILS: react(navigate=Open(Page.DETAILS)),
+            ActionId.BACK: react(navigate=Back()),
+            ActionId.GO_HOME: react("left", GoHome()),
+            ActionId.TURN: lambda movement: Reaction(command=f"turn {movement}"),
+        }
+        return {
+            action_id: Action(action_id.value, effect, enabled=action_id not in self.impossible)
+            for action_id, effect in effects.items()
+        }
 
     def compose(self) -> Element:
         return message("", "")
@@ -124,15 +134,32 @@ def test_controls_bind_inputs_to_actions(event: InputEvent, command: str | None)
     # The binding for one direction wins over the one for any rotation
     view = RecordingView(
         {
-            MappingSlot.ENCODER_ROTATE: Action.TURN,
-            MappingSlot.ENCODER_ROTATE_CCW: Action.GO_HOME,
+            MappingSlot.ENCODER_ROTATE: ActionId.TURN,
+            MappingSlot.ENCODER_ROTATE_CCW: ActionId.GO_HOME,
         }
     )
     assert view.on_input(event).command == command
 
 
+def test_disabled_action_has_no_hint_and_does_nothing() -> None:
+    view = RecordingView({MappingSlot.GREEN_SHORT: ActionId.GO_HOME})
+    assert view.on_input(GREEN) == Reaction("left", GoHome())
+    view.impossible = {ActionId.GO_HOME}
+    assert view.get_hints().green == ""
+    assert view.on_input(GREEN) == Reaction()
+
+
+def test_app_does_not_start_with_a_forgotten_action() -> None:
+    class ForgetfulView(RecordingView):
+        def actions(self) -> Actions[ActionId, Page, str]:
+            return {ActionId.BACK: Action("Back", react(navigate=Back()))}
+
+    with pytest.raises(ValueError, match="actions in ForgetfulView: open_list, open_details"):
+        SampleApp({Page.HOME: ForgetfulView({})})
+
+
 def test_hints_follow_controls() -> None:
-    controls = {MappingSlot.GREEN_SHORT: Action.OPEN_LIST, MappingSlot.RED_SHORT: Action.BACK}
+    controls = {MappingSlot.GREEN_SHORT: ActionId.OPEN_LIST, MappingSlot.RED_SHORT: ActionId.BACK}
     assert RecordingView(controls).get_hints() == Hints(green="open_list", red="back")
     assert RecordingView({}).get_hints() == Hints(green="", red=APP_MENU_HINT)
 
@@ -144,12 +171,12 @@ def test_view_app_navigates_sends_commands_and_prepares_only_new_views() -> None
         request_redraw=lambda: redraws.append(None),
         open_app_menu=lambda: None,
     )
-    home = RecordingView({MappingSlot.GREEN_SHORT: Action.OPEN_LIST})
+    home = RecordingView({MappingSlot.GREEN_SHORT: ActionId.OPEN_LIST})
     items = RecordingView(
-        {MappingSlot.GREEN_SHORT: Action.OPEN_DETAILS, MappingSlot.RED_SHORT: Action.BACK}
+        {MappingSlot.GREEN_SHORT: ActionId.OPEN_DETAILS, MappingSlot.RED_SHORT: ActionId.BACK}
     )
     details = RecordingView(
-        {MappingSlot.RED_SHORT: Action.BACK, MappingSlot.GREEN_DOUBLE: Action.GO_HOME}
+        {MappingSlot.RED_SHORT: ActionId.BACK, MappingSlot.GREEN_DOUBLE: ActionId.GO_HOME}
     )
     app = SampleApp({Page.HOME: home, Page.LIST: items, Page.DETAILS: details})
 
@@ -179,9 +206,9 @@ class MenuHarness:
         )
         self.home = RecordingView(
             {
-                MappingSlot.ENCODER_ROTATE: Action.TURN,
-                MappingSlot.GREEN_SHORT: Action.OPEN_LIST,
-                MappingSlot.RED_DOUBLE: Action.BACK,
+                MappingSlot.ENCODER_ROTATE: ActionId.TURN,
+                MappingSlot.GREEN_SHORT: ActionId.OPEN_LIST,
+                MappingSlot.RED_DOUBLE: ActionId.BACK,
             }
         )
         self.app = SampleApp(
@@ -247,7 +274,7 @@ def test_menu_leads_to_the_app_menu(menu: MenuHarness) -> None:
 
 def test_menu_follows_view_and_keeps_selected_action(menu: MenuHarness) -> None:
     menu.send(GREEN_LONG, EncoderEvent(delta=4))
-    menu.home.impossible = {Action.OPEN_DETAILS}
+    menu.home.impossible = {ActionId.OPEN_DETAILS}
     rows = menu.rows()
     assert rows is not None and rows[3] == ("go_home", None)
     menu.send(GREEN)

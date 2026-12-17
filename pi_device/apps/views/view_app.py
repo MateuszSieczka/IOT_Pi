@@ -3,9 +3,10 @@ from collections.abc import Mapping
 from typing import Any, Generic
 
 from pi_device.apps.base import AppContext, GizmoApp, Hints
+from pi_device.apps.views.action import CommandT, Reaction
 from pi_device.apps.views.action_menu import ACTION_MENU_SLOT, ActionMenu
 from pi_device.apps.views.navigation import Back, ChooseApp, GoHome, Navigator, Open, ViewIdT
-from pi_device.apps.views.view import CommandT, Reaction, View
+from pi_device.apps.views.view import View
 from pi_device.input_events import ButtonEvent, InputEvent
 from pi_device.ui.layout import Element
 from shared.controls import MappingSlot
@@ -21,10 +22,12 @@ class ViewApp(GizmoApp, Generic[ViewIdT, CommandT]):
         self._menu: ActionMenu[ViewIdT, CommandT] = ActionMenu()
         # The menu describes one view, so it must not stay above another.
         self._navigator = Navigator(home, on_change=self._menu.close)
+        for view in (*views.values(), self._menu):
+            view.require_all_actions()
 
     @abstractmethod
     def send(self, command: CommandT, ctx: AppContext) -> None:
-        """Carry out a command requested by a view."""
+        """Carry out a command requested by an action."""
 
     @property
     def current_view(self) -> ViewIdT:

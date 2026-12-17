@@ -22,7 +22,7 @@ from pi_device.hardware import (
 )
 from pi_device.hardware.base import OLED_HEIGHT, OLED_WIDTH, InputCallback
 from pi_device.input_events import ButtonEvent, EncoderEvent, RfidEvent
-from pi_device.shell import AppSwitcher, SwitcherAction
+from pi_device.shell import AppSwitcher
 from pi_device.shell.renderer import FONT_BADGE
 from pi_device.spotify.models import SpotifyState, SpotifyStatus
 from pi_device.ui.fonts import FontFamily, load_font
@@ -171,18 +171,15 @@ def test_pi_device_app_control_switcher_and_rendering() -> None:
 
 def test_switcher_accepts_any_green_or_red_gesture() -> None:
     switcher = AppSwitcher(create_test_registry().all())
-    for gesture in (ButtonGesture.SHORT, ButtonGesture.DOUBLE, ButtonGesture.LONG):
+    for gesture in ButtonGesture:
         switcher.open(AppMode.APP)
-        assert switcher.handle_input(ButtonEvent(ButtonControl.GREEN, gesture)) == (
-            SwitcherAction.SELECT
-        )
-        assert switcher.is_open is False
+        switcher.on_input(EncoderEvent(delta=1))
+        chosen = switcher.on_input(ButtonEvent(ButtonControl.GREEN, gesture)).command
+        assert (chosen, switcher.is_open) == (AppMode.HOME, False)
 
         switcher.open(AppMode.APP)
-        assert switcher.handle_input(ButtonEvent(ButtonControl.RED, gesture)) == (
-            SwitcherAction.CANCEL
-        )
-        assert switcher.is_open is False
+        chosen = switcher.on_input(ButtonEvent(ButtonControl.RED, gesture)).command
+        assert (chosen, switcher.is_open) == (None, False)
 
 
 @dataclass(frozen=True)

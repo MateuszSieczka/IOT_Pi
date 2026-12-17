@@ -26,6 +26,7 @@ from pi_device.spotify.models import (
     SpotifyPlayPauseCmd,
     SpotifyPlayPlaylistCmd,
     SpotifyPreviousCmd,
+    SpotifyRefreshPlaylistsCmd,
     SpotifyRequestLoginCmd,
     SpotifySelectDeviceCmd,
     SpotifyState,
@@ -192,6 +193,9 @@ class SpotifyPlayer:
             case SpotifyOpenPlaylistsCmd():
                 if self._climate is not None:
                     self._playlists.refresh_old(client, self._climate, now=self._clock())
+            case SpotifyRefreshPlaylistsCmd():
+                if self._climate is not None:
+                    self._playlists.refresh(client, self._climate, now=self._clock())
 
     def poll(self) -> None:
         """Ask Spotify what is playing and where, and show it."""

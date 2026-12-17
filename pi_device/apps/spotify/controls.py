@@ -19,6 +19,7 @@ class NowPlayingAction(StrEnum):
 class PlaylistsAction(StrEnum):
     PLAY = "play"
     SCROLL = "scroll"
+    REFRESH = "refresh"
     BACK = "back"
 
 
@@ -29,7 +30,8 @@ class DevicesAction(StrEnum):
 
 
 class SetupAction(StrEnum):
-    CONTINUE = "continue"
+    LOG_IN = "log_in"
+    LAUNCH_ON_PC = "launch_on_pc"
     OPEN_PLAYLISTS = "open_playlists"
 
 
@@ -59,10 +61,10 @@ DEVICES_CONTROLS: Final[Controls[DevicesAction]] = {
 
 # Setup controls must stay fixed: rebinding them could lock the user out of logging in.
 LINK_ACCOUNT_CONTROLS: Final[Controls[SetupAction]] = {
-    MappingSlot.GREEN_SHORT: SetupAction.CONTINUE,
+    MappingSlot.GREEN_SHORT: SetupAction.LOG_IN,
 }
 
 NO_DEVICE_CONTROLS: Final[Controls[SetupAction]] = {
-    MappingSlot.GREEN_SHORT: SetupAction.CONTINUE,
+    MappingSlot.GREEN_SHORT: SetupAction.LAUNCH_ON_PC,
     MappingSlot.RED_SHORT: SetupAction.OPEN_PLAYLISTS,
 }

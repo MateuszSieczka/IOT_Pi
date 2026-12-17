@@ -22,6 +22,7 @@ from pi_device.spotify.models import (
     SpotifyPlayPauseCmd,
     SpotifyPlayPlaylistCmd,
     SpotifyPreviousCmd,
+    SpotifyRefreshPlaylistsCmd,
     SpotifyRequestLoginCmd,
     SpotifySelectDeviceCmd,
     SpotifyState,
@@ -270,6 +271,17 @@ def test_nothing_can_be_played_while_playlists_are_loading(spotify: SpotifyHarne
 
     spotify.receive(SpotifyPlaylists())
     assert spotify.texts[0] == "No playlists"
+
+
+def test_playlists_can_be_refreshed_from_the_menu(spotify: SpotifyHarness) -> None:
+    spotify.send(RED, GREEN_LONG)
+    assert spotify.texts == ["Actions", "1/5", "Play", "Back", "Scroll", "Refresh", "Apps"]
+    assert spotify.send(EncoderEvent(delta=3), GREEN) == [SpotifyRefreshPlaylistsCmd()]
+    assert spotify.view() == ViewId.PLAYLISTS
+
+    spotify.receive(SpotifyPlaylists(loading=True))
+    spotify.send(GREEN_LONG)
+    assert "Refresh" not in spotify.texts
 
 
 def test_now_playing_menu_lists_everything_the_view_can_do(spotify: SpotifyHarness) -> None:

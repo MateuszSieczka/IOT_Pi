@@ -1,6 +1,7 @@
 from collections.abc import Callable, Iterable, Sequence
 from typing import Final, TypeAlias
 
+from pi_device.completeness import require_all
 from pi_device.spotify.models import SpotifyPlaylist
 from shared.protocol import Mood
 
@@ -26,9 +27,7 @@ class MoodQueryRegistry:
         return self._queries[mood]
 
     def require_all(self, moods: Iterable[Mood]) -> None:
-        missing = [mood.value for mood in moods if mood not in self._queries]
-        if missing:
-            raise ValueError(f"Missing discovery queries for moods: {', '.join(missing)}")
+        require_all(self._queries, moods, "discovery queries for moods")
 
     def __call__(self, mood: Mood) -> tuple[str, ...]:
         return self.get(mood)

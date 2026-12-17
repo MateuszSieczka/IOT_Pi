@@ -1,24 +1,31 @@
-from enum import StrEnum
+from typing import Any, Final
 
-from pi_device.apps.base import GizmoApp, Hints
-from pi_device.input_events import ButtonEvent, EncoderEvent, InputEvent
+from pi_device.apps.base import GizmoApp
+from pi_device.apps.views import Action, Actions, Controls, MenuAction, Reaction, View
 from pi_device.ui.layout import Align, Carousel, Column, Element, Overflow, Text, Tile
-from shared.protocol import AppMode, ButtonControl
+from shared.controls import MappingSlot
+from shared.protocol import AppMode
+
+_CONTROLS: Final[Controls[MenuAction]] = {
+    MappingSlot.ENCODER_ROTATE: MenuAction.SCROLL,
+    MappingSlot.GREEN_SHORT: MenuAction.CONFIRM,
+    MappingSlot.GREEN_LONG: MenuAction.CONFIRM,
+    MappingSlot.GREEN_DOUBLE: MenuAction.CONFIRM,
+    MappingSlot.RED_SHORT: MenuAction.CLOSE,
+    MappingSlot.RED_LONG: MenuAction.CLOSE,
+    MappingSlot.RED_DOUBLE: MenuAction.CLOSE,
+}
 
 
-class SwitcherAction(StrEnum):
-    NONE = "none"
-    CANCEL = "cancel"
-    SELECT = "select"
-
-
-class AppSwitcher:
-    """Modal overlay for switching between registered Gizmo apps."""
+class AppSwitcher(View[MenuAction, Any, AppMode]):
+    """Menu of all apps, drawn over the active one; its command is the app to switch to."""
 
     def __init__(self, apps: tuple[GizmoApp, ...]) -> None:
+        super().__init__(MenuAction, _CONTROLS)
         self._apps = apps
         self._open = False
         self._selected_index = 0
+        self.require_all_actions()
 
     @property
     def is_open(self) -> bool:
@@ -29,14 +36,29 @@ class AppSwitcher:
         return self._apps[self._selected_index].mode
 
     def open(self, current_mode: AppMode) -> None:
-        for idx, app in enumerate(self._apps):
-            if app.mode == current_mode:
-                self._selected_index = idx
-                break
+        self._selected_index = [app.mode for app in self._apps].index(current_mode)
         self._open = True
 
-    def close(self) -> None:
+    def actions(self) -> Actions[MenuAction, Any, AppMode]:
+        return {
+            MenuAction.CONFIRM: Action("OK", self._choose_selected),
+            MenuAction.SCROLL: Action("Scroll", self._scroll),
+            MenuAction.CLOSE: Action("Back", self._close),
+        }
+
+    def _choose_selected(self, _movement: int) -> Reaction[Any, AppMode]:
         self._open = False
+        return Reaction(command=self.selected_mode)
+
+    def _scroll(self, movement: int) -> Reaction[Any, AppMode]:
+        """Move by one app, however fast the encoder turns, and go round at both ends."""
+        step = (movement > 0) - (movement < 0)
+        self._selected_index = (self._selected_index + step) % len(self._apps)
+        return Reaction()
+
+    def _close(self, _movement: int) -> Reaction[Any, AppMode]:
+        self._open = False
+        return Reaction()
 
     def compose(self) -> Element:
         tiles = tuple(Tile(app.icon, app.accent) for app in self._apps)
@@ -44,21 +66,3 @@ class AppSwitcher:
             self._apps[self._selected_index].title, overflow=Overflow.SCROLL, align=Align.CENTER
         )
         return Column((Carousel(tiles, self._selected_index), name), top=0, bottom=2)
-
-    def get_hints(self) -> Hints:
-        return Hints(green="OK", red="Back")
-
-    def handle_input(self, event: InputEvent) -> SwitcherAction:
-        match event:
-            case EncoderEvent(delta=delta) if delta != 0:
-                step = 1 if delta > 0 else -1
-                self._selected_index = (self._selected_index + step) % len(self._apps)
-                return SwitcherAction.NONE
-            case ButtonEvent(button=ButtonControl.GREEN):
-                self._open = False
-                return SwitcherAction.SELECT
-            case ButtonEvent(button=ButtonControl.RED):
-                self._open = False
-                return SwitcherAction.CANCEL
-            case _:
-                return SwitcherAction.NONE

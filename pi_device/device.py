@@ -9,7 +9,7 @@ from typing import Any, Final, TypeAlias
 from pi_device.apps import AppContext, AppRegistry, GizmoApp
 from pi_device.hardware.base import DisplayBackend, InputBackend, LedBackend
 from pi_device.input_events import ButtonEvent, InputEvent, RfidEvent
-from pi_device.shell import AppSwitcher, OledRenderer, SwitcherAction
+from pi_device.shell import AppSwitcher, OledRenderer
 from shared.controls import RESERVED_SYSTEM_SLOTS, MappingSlot
 from shared.mqtt_client import MqttPublisher, MqttRoute
 from shared.mqtt_topics import PcTopics, PiOwner, PiTopics
@@ -207,9 +207,9 @@ class GizmoDevice:
             return
 
         if self._switcher.is_open:
-            action = self._switcher.handle_input(event)
-            if action == SwitcherAction.SELECT:
-                self._switch_to(self._switcher.selected_mode)
+            chosen_mode = self._switcher.on_input(event).command
+            if chosen_mode is not None:
+                self._switch_to(chosen_mode)
             self._dirty = True
             return
 

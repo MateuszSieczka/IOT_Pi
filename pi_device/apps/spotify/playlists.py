@@ -1,10 +1,11 @@
 from pi_device.apps.spotify.controls import PLAYLISTS_CONTROLS, PlaylistsAction
-from pi_device.apps.spotify.view import SpotifyReaction, SpotifyView
-from pi_device.apps.views import Back, GoHome
+from pi_device.apps.spotify.view import SpotifyActions, SpotifyReaction, SpotifyView
+from pi_device.apps.views import Action, Back, GoHome, react
 from pi_device.spotify.models import (
     SpotifyPlaylist,
     SpotifyPlaylists,
     SpotifyPlayPlaylistCmd,
+    SpotifyRefreshPlaylistsCmd,
 )
 from pi_device.ui.layout import Element, ListBox, ListRow, message
 from pi_device.ui.selectable_list import SelectableList
@@ -28,37 +29,31 @@ class PlaylistsView(SpotifyView[PlaylistsAction]):
     def on_open(self) -> None:
         self._playlists.select_top()
 
-    def perform(self, action: PlaylistsAction, delta: int) -> SpotifyReaction:
-        match action:
-            case PlaylistsAction.SCROLL:
-                self._playlists.move(delta)
-                return SpotifyReaction()
-            case PlaylistsAction.PLAY:
-                return self._play_selected()
-            case PlaylistsAction.BACK:
-                return SpotifyReaction(navigate=Back())
+    def actions(self) -> SpotifyActions[PlaylistsAction]:
+        return {
+            PlaylistsAction.PLAY: Action(
+                "Play", self._play_selected, enabled=not self._playlists.is_empty
+            ),
+            PlaylistsAction.BACK: Action("Back", react(navigate=Back())),
+            PlaylistsAction.SCROLL: Action("Scroll", self._scroll),
+            PlaylistsAction.REFRESH: Action(
+                "Refresh", react(SpotifyRefreshPlaylistsCmd()), enabled=not self._content.loading
+            ),
+        }
 
-    def _play_selected(self) -> SpotifyReaction:
-        selected = self._playlists.selected
-        if selected is None:
-            return SpotifyReaction()
+    def _play_selected(self, _movement: int) -> SpotifyReaction:
         return SpotifyReaction(
-            command=SpotifyPlayPlaylistCmd(playlist_uri=selected.uri), navigate=GoHome()
+            command=SpotifyPlayPlaylistCmd(self._playlists.selected.uri), navigate=GoHome()
         )
 
-    def label(self, action: PlaylistsAction) -> str:
-        match action:
-            case PlaylistsAction.SCROLL:
-                return "Scroll"
-            case PlaylistsAction.PLAY:
-                return "Play" if self._playlists.selected is not None else ""
-            case PlaylistsAction.BACK:
-                return "Back"
+    def _scroll(self, movement: int) -> SpotifyReaction:
+        self._playlists.move(movement)
+        return SpotifyReaction()
 
     def compose(self) -> Element:
         if self._content.loading:
             return message("Playlists", "Loading...", COLOR_MUTED)
-        if self._playlists.selected is None:
+        if self._playlists.is_empty:
             return message("No playlists", "Try again later", COLOR_MUTED)
         return ListBox(
             title=self._section_title(),

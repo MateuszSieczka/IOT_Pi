@@ -18,10 +18,10 @@ def test_move_stops_at_both_ends() -> None:
 def test_empty_list_has_no_selection() -> None:
     items = _list()
     items.move(1)
-    assert (items.selected, items.selected_index, items.items) == (None, 0, ())
+    assert (items.is_empty, items.selected_index, items.items) == (True, 0, ())
 
     items.replace_items(("a",))
-    assert items.selected == "a"
+    assert (items.is_empty, items.selected) == (False, "a")
 
 
 def test_selection_follows_item_or_stays_in_range() -> None:

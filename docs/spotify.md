@@ -77,7 +77,7 @@ Wątek czujników co 30 s czyta **BME280**. `ClimateMonitor` (`climate.py`) klas
 
 - **Wyuczone (`For you`), do 4:** playlista grająca ponad 30 s, skądkolwiek włączona, trafia do historii razem z temperaturą, ciśnieniem, wilgotnością i porą. Ranking liczy podobieństwo do bieżących warunków i jak dawno to było.
 - **Nowe (np. `Chill picks`), dopełniają do 6, co najmniej 2:** wyszukiwanie w Spotify dla nastroju. Każdy nastrój ma kilka zapytań; kolejne odświeżenia biorą następne i zaczynają od dalszego wyniku.
-- **Kiedy lista się zmienia:** tylko w chwili wejścia w playlisty, jeśli ostatnie odświeżenie było ponad 15 minut temu (`PLAYLISTS_MAX_AGE_S`) albo zmienił się nastrój. Szybki powrót pokazuje tę samą listę, żeby playlistę widzianą przed chwilą dało się jeszcze wybrać. Na czas szukania widać `Loading...`; po błędzie wraca poprzednia lista.
+- **Kiedy lista się zmienia:** tylko w chwili wejścia w playlisty, jeśli ostatnie odświeżenie było ponad 15 minut temu (`PLAYLISTS_MAX_AGE_S`) albo zmienił się nastrój. Szybki powrót pokazuje tę samą listę, żeby playlistę widzianą przed chwilą dało się jeszcze wybrać. *Refresh* w menu akcji wymienia listę od razu i liczy 15 minut od nowa. Na czas szukania widać `Loading...`; po błędzie wraca poprzednia lista.
 - Własne playlisty użytkownika nie mają osobnej listy. Trafiają do polecanych, gdy słuchał ich w podobnych warunkach.
 
 ## Odtwarzanie
@@ -98,7 +98,7 @@ Domyślne sterowanie wszystkich widoków jest w `apps/spotify/controls.py`:
 | *Playlists* | przewijanie | graj | graj | wstecz | wstecz |
 | *Devices* | przewijanie | wybierz | wybierz | wstecz | wstecz |
 
-- **Menu akcji (zielony `long`)** pokazuje, co da się zrobić w bieżącym widoku i czym: kolor to przycisk, kropka to kliknięcie, dwie kropki to dwa kliknięcia, kapsułka to przytrzymanie, strzałki to enkoder. *Devices* otwiera się tylko stąd.
+- **Menu akcji (zielony `long`)** pokazuje, co da się zrobić w bieżącym widoku i czym: kolor to przycisk, kropka to kliknięcie, dwie kropki to dwa kliknięcia, kapsułka to przytrzymanie, strzałki to enkoder. Tylko stąd otwiera się *Devices* i odświeża playlisty (*Refresh*).
 - **Widok główny zależy od statusu:** *Now Playing*, a gdy muzyka nie może grać, ekran z powodem: `Connecting...`, `No internet`, `Not linked` (`Login`), `No device` (`Open PC`). Sterowania tych ekranów nie należy udostępniać do zmiany.
 - Głośność widać od razu po obrocie enkodera, zanim Spotify ją potwierdzi.
 - Górny pasek: logo w kolorze połączenia **ze Spotify** (nie z PC), nazwa aktywnego urządzenia i znak `♪` podczas odtwarzania.

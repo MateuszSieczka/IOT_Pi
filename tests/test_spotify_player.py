@@ -25,6 +25,7 @@ from pi_device.spotify.models import (
     SpotifyPlayPauseCmd,
     SpotifyPlayPlaylistCmd,
     SpotifyPreviousCmd,
+    SpotifyRefreshPlaylistsCmd,
     SpotifyRequestLoginCmd,
     SpotifySelectDeviceCmd,
     SpotifyState,
@@ -373,6 +374,22 @@ def test_playlists_are_replaced_only_when_opened_after_a_break(harness: PlayerHa
 
     # Time passes from the last replacement, not from the last visit
     assert harness.open_playlists(at=10.0 + PLAYLISTS_MAX_AGE_S) != first
+    assert client.searches == 2
+
+
+def test_user_can_ask_for_other_playlists_before_the_break_is_over(
+    harness: PlayerHarness,
+) -> None:
+    client = SearchClient()
+    harness.use(client)
+    first = harness.open_playlists(at=10.0)
+    harness.execute(SpotifyRefreshPlaylistsCmd(), at=20.0)
+    refreshed = harness.playlists
+    assert refreshed != first and not refreshed.loading
+
+    # The break is counted anew
+    almost = 20.0 + PLAYLISTS_MAX_AGE_S - 1.0
+    assert harness.open_playlists(at=almost) == refreshed
     assert client.searches == 2
 
 
