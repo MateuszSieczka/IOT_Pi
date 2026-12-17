@@ -29,6 +29,7 @@ from pc_daemon.plugins import AudioPlugin, KeyboardPlugin, PluginRegistry
 from pc_daemon.spotify import (
     MockSpotifyClient,
     SpotifyClient,
+    SpotifyContext,
     SpotifyService,
 )
 from pc_daemon.storage import Database
@@ -87,6 +88,17 @@ def _activate_running_instance(dashboard_url: str) -> None:
     except (OSError, ValueError, urllib.error.URLError):
         pass
     webbrowser.open(dashboard_url)
+
+
+def _to_spotify_context(status: RuntimeStatus) -> SpotifyContext:
+    return SpotifyContext(
+        mqtt_connected=status.mqtt_connected,
+        pi_online=status.pi_online,
+        pi_mode=status.pi_mode,
+        profile_id=status.active_profile_id,
+        environment=status.environment,
+        mood=status.vibe.mood if status.vibe is not None else None,
+    )
 
 
 class DaemonApplication:
@@ -164,7 +176,7 @@ class DaemonApplication:
             on_feedback=self._publish_feedback,
             launch_pc_app=launch_pc_app,
         )
-        self._spotify.update_context(self._engine.get_status())
+        self._spotify.update_context(_to_spotify_context(self._engine.get_status()))
         self._router = MqttRouter((*self._engine.routes(), *self._spotify.routes()))
         self._api_deps = ApiDeps(
             database=self._database,
@@ -235,7 +247,7 @@ class DaemonApplication:
         self._engine.post(MqttConnectionEvent(connected))
 
     def _on_status_change(self, status: RuntimeStatus) -> None:
-        self._spotify.update_context(status)
+        self._spotify.update_context(_to_spotify_context(status))
         if self._tray is not None:
             self._tray.update_status(status)
         self._ws_hub.publish_threadsafe(StatusWsMessage(data=build_status_dto(self._api_deps)))

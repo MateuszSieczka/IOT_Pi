@@ -110,6 +110,7 @@ class SpotifyAction(StrEnum):
     VOLUME_DELTA = "volume_delta"
     PLAY_PLAYLIST = "play_playlist"
     SELECT_DEVICE = "select_device"
+    CANCEL_PENDING = "cancel_pending"
     OPEN_PC_APP = "open_pc_app"
     REQUEST_LOGIN = "request_login"
     REFRESH = "refresh"
@@ -142,6 +143,12 @@ class SpotifySelectDeviceCmd(_StrictPayloadModel):
     device_id: str = Field(min_length=1)
 
 
+class SpotifyCancelPendingCmd(_StrictPayloadModel):
+    """Abandon playback that is still waiting for a device choice."""
+
+    action: Literal[SpotifyAction.CANCEL_PENDING] = SpotifyAction.CANCEL_PENDING
+
+
 class SpotifyOpenPcAppCmd(_StrictPayloadModel):
     action: Literal[SpotifyAction.OPEN_PC_APP] = SpotifyAction.OPEN_PC_APP
 
@@ -161,6 +168,7 @@ SpotifyCommand: TypeAlias = Annotated[
     | SpotifyVolumeDeltaCmd
     | SpotifyPlayPlaylistCmd
     | SpotifySelectDeviceCmd
+    | SpotifyCancelPendingCmd
     | SpotifyOpenPcAppCmd
     | SpotifyRequestLoginCmd
     | SpotifyRefreshCmd,

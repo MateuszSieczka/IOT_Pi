@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import pytest
-from PIL import Image
+from PIL import Image, ImageDraw
 from pydantic import BaseModel
 
 from pi_device.apps import create_default_registry
@@ -19,6 +19,7 @@ from pi_device.hardware import (
 from pi_device.hardware.base import InputCallback
 from pi_device.input_events import ButtonEvent, EncoderEvent, RfidEvent
 from pi_device.ui import OLED_HEIGHT, OLED_WIDTH
+from pi_device.ui.fonts import FontFamily, load_font
 from shared.mqtt_client import MqttPublisher, MqttRouter
 from shared.mqtt_topics import PayloadT, PcTopics, PiOwner, PiTopics, TopicSpec
 from shared.protocol import (
@@ -27,6 +28,7 @@ from shared.protocol import (
     ButtonControl,
     ButtonGesture,
     ButtonInputPayload,
+    DeviceStatus,
     EncoderInputPayload,
     EnvironmentPayload,
     FeedbackPayload,
@@ -38,6 +40,7 @@ from shared.protocol import (
     SpotifyRequestLoginCmd,
     SpotifyStatePayload,
     SpotifyStatus,
+    StatusPayload,
 )
 
 
@@ -352,6 +355,27 @@ def test_spotify_app_skeleton_routes_commands_and_rendering() -> None:
             now=now,
         )
 
+    # Retained app payloads outlive the PC daemon, so only gizmo/status/pc marks it online
+    deliver(
+        PcTopics.APP_STATE.name,
+        AppStatePayload(
+            profile="Default", app_name="Chrome", process_name="chrome.exe"
+        ).model_dump_json(),
+        now=0.1,
+    )
+    deliver(
+        PcTopics.SPOTIFY_STATE.name,
+        SpotifyStatePayload(status=SpotifyStatus.PLAYING).model_dump_json(),
+        now=0.2,
+    )
+    assert device.context.pc_online is False
+    deliver(
+        PcTopics.STATUS.name,
+        StatusPayload(status=DeviceStatus.ONLINE).model_dump_json(),
+        now=0.3,
+    )
+    assert device.context.pc_online is True
+
     # Unlinked state: GREEN short requests login on PC
     deliver(
         PcTopics.SPOTIFY_STATE.name,
@@ -395,3 +419,16 @@ def test_spotify_app_skeleton_routes_commands_and_rendering() -> None:
         HardwareInputEvent(ButtonEvent(ButtonControl.GREEN, ButtonGesture.SHORT)), now=1.4
     )
     assert (PiTopics.SPOTIFY_CMD, SpotifyPlayPauseCmd()) in pub.messages
+
+
+@pytest.mark.parametrize("family", list(FontFamily))
+def test_bundled_fonts_render_polish_and_accented_letters(family: FontFamily) -> None:
+    font = load_font(11, family)
+
+    def glyph(char: str) -> bytes:
+        image = Image.new("L", (24, 24))
+        ImageDraw.Draw(image).text((2, 2), char, font=font, fill=255)
+        return image.tobytes()
+
+    missing = glyph("\U0010fffe")
+    assert [c for c in "ąćęłńóśźżĄĆĘŁŃÓŚŹŻéüñö—’°" if glyph(c) == missing] == []

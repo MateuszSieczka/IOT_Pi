@@ -33,7 +33,7 @@ from pc_daemon.spotify.recommender import (
     create_default_query_registry,
     rank_learned_playlists,
 )
-from pc_daemon.spotify.service import SpotifyService
+from pc_daemon.spotify.service import SpotifyContext, SpotifyService
 
 __all__ = [
     "DEFAULT_DISCOVERY_TTL_S",
@@ -58,6 +58,7 @@ __all__ = [
     "SignalKey",
     "SpotifyClient",
     "SpotifyClientError",
+    "SpotifyContext",
     "SpotifyPlayback",
     "SpotifyService",
     "SpotifyUser",

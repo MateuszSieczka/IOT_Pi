@@ -72,6 +72,12 @@ def test_playback_history_tracker_counts_active_play_across_pauses_and_emits_onc
     now = 310.0
     assert tracker.observe("spotify:playlist:a", "Focus Mix", is_playing=True) is None
 
+    # Rearming (the session could not be stored) emits it once more
+    tracker.rearm()
+    now = 312.0
+    assert tracker.observe("spotify:playlist:a", "Focus Mix", is_playing=True) == session
+    assert tracker.observe("spotify:playlist:a", "Focus Mix", is_playing=True) is None
+
     # Switching playlists resets timer cleanly
     now = 315.0
     assert tracker.observe("spotify:playlist:b", "Cozy Jazz", is_playing=True) is None
@@ -267,6 +273,18 @@ def test_recommender_cold_start_mix_rotation_and_sqlite_integration(tmp_path: Pa
         # learned-0 was already recommended, so user section only contains user-only
         assert [i.uri for i in mixed_a.items[6:]] == ["spotify:playlist:user-only"]
         assert mixed_a.items[6].source == SpotifyPlaylistSource.USER
+        # Without sensors history cannot be matched: no learned items, user lists stay
+        no_env = recommender.recommend(
+            mood=None,
+            environment=None,
+            history=history,
+            discovered_pool=(),
+            user_playlists=user_lists,
+            now=now,
+        )
+        assert no_env.mood is None
+        assert [i.uri for i in no_env.items] == [i.uri for i in user_lists]
+
         # Rotation changes the discovered mix items
         assert [i.uri for i in mixed_a.items[4:6]] != [i.uri for i in mixed_b.items[4:6]]
     finally:

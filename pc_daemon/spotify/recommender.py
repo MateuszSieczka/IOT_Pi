@@ -117,6 +117,10 @@ class PlaybackHistoryTracker:
         self._resumed_at = None
         self._recorded = False
 
+    def rearm(self) -> None:
+        """Emit the completed session again on the next observation (it could not be stored)."""
+        self._recorded = False
+
     def observe(
         self,
         playlist_uri: str | None,
@@ -337,8 +341,8 @@ class PlaylistRecommender:
     def recommend(
         self,
         *,
-        mood: SpotifyMood,
-        environment: EnvironmentPayload,
+        mood: SpotifyMood | None,
+        environment: EnvironmentPayload | None,
         history: Sequence[SpotifyPlayEvent],
         discovered_pool: Sequence[SpotifyPlaylistItem],
         user_playlists: Sequence[SpotifyPlaylistItem] = (),
@@ -346,15 +350,20 @@ class PlaylistRecommender:
         now: datetime | None = None,
         rotation_step: int = 0,
     ) -> SpotifyPlaylistsPayload:
-        """Build the final OLED/WebUI playlist payload: top recommended mix followed by user lists."""
-        learned_cap = self._recommended_limit - self._min_discovered_mix
-        learned = rank_learned_playlists(
-            history,
-            environment,
-            now=now,
-            profile_id=profile_id,
-            limit=learned_cap,
-        )
+        """Build the final OLED/WebUI playlist payload: top recommended mix followed by user lists.
+
+        Without a sensor reading there is nothing to compare history against, so learned
+        playlists are skipped and only discovered and user playlists remain.
+        """
+        learned: tuple[SpotifyPlaylistItem, ...] = ()
+        if environment is not None:
+            learned = rank_learned_playlists(
+                history,
+                environment,
+                now=now,
+                profile_id=profile_id,
+                limit=self._recommended_limit - self._min_discovered_mix,
+            )
 
         recommended: list[SpotifyPlaylistItem] = list(learned)
         seen_uris: set[str] = {item.uri for item in recommended}

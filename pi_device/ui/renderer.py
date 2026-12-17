@@ -1,6 +1,7 @@
 from PIL import Image, ImageDraw, ImageFont
 
 from pi_device.apps.base import AppContext, GizmoApp, Hints, StatusBadge
+from pi_device.ui.fonts import load_font
 from pi_device.ui.switcher import AppSwitcher
 
 OLED_WIDTH = 96
@@ -10,8 +11,8 @@ TOP_BAR_HEIGHT = 12
 BOTTOM_BAR_Y = 51
 BODY_BOX = (0, TOP_BAR_HEIGHT + 1, OLED_WIDTH, BOTTOM_BAR_Y)
 
-FONT_TINY = ImageFont.load_default(size=8)
-FONT_SMALL = ImageFont.load_default(size=9)
+FONT_TINY = load_font(8)
+FONT_SMALL = load_font(9)
 
 BG_MAIN = (10, 12, 18)
 BG_BAR = (20, 26, 38)
@@ -35,20 +36,6 @@ def _clip(
     while text and draw.textlength(text, font=font) > max_w:
         text = text[:-1]
     return text
-
-
-def truncate_text(
-    draw: ImageDraw.ImageDraw,
-    text: str,
-    font: ImageFont.FreeTypeFont | ImageFont.ImageFont,
-    max_w: int,
-) -> str:
-    """Truncate text with a '..' suffix so it fits within max_w pixels."""
-    if draw.textlength(text, font=font) <= max_w:
-        return text
-    while text and draw.textlength(text + "..", font=font) > max_w:
-        text = text[:-1]
-    return text + ".."
 
 
 class OledRenderer:

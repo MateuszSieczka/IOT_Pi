@@ -1,17 +1,16 @@
 from typing import Any
 
-from PIL import ImageFont
 from PIL.ImageDraw import ImageDraw
 
 from pi_device.apps.base import AppContext, GizmoApp, Hints, Rect
 from pi_device.input_events import ButtonEvent, EncoderEvent, InputEvent
-from pi_device.ui import truncate_text
+from pi_device.ui.fonts import load_font, truncate_text
 from shared.mqtt_client import MqttRoute
 from shared.mqtt_topics import PcTopics, PiTopics
 from shared.protocol import AppMode, AppStatePayload, ButtonInputPayload, EncoderInputPayload
 
-FONT_SMALL = ImageFont.load_default(size=9)
-FONT_MAIN = ImageFont.load_default(size=12)
+FONT_SMALL = load_font(9)
+FONT_MAIN = load_font(12)
 
 COLOR_PROFILE = (100, 210, 255)
 COLOR_APP = (255, 255, 255)
@@ -38,7 +37,6 @@ class AppControlApp(GizmoApp):
 
     def _handle_app_state(self, state: AppStatePayload, ctx: AppContext) -> None:
         self._state = state
-        ctx.pc_online = True
         ctx.request_redraw()
 
     def on_input(self, event: InputEvent, ctx: AppContext) -> None:

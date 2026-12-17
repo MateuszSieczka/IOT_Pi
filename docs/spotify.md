@@ -42,13 +42,13 @@ Bez ręcznego przypisywania playlist i bez dopasowywania po słowach kluczowych 
 1. **Polling:** gdy `pi_mode == AppMode.SPOTIFY`, `pc_daemon` co 2–3 s pyta `GET /v1/me/player` i publikuje zmiany na `PcTopics.SPOTIFY_STATE`. Poza trybem `SPOTIFY` polling jest spowolniony lub ograniczony do wykrywania kontekstu uczenia.
 2. **Wykonanie `play` / `play_playlist`:** `pc_daemon` sprawdza `GET /v1/me/player/devices`:
    - **Jest aktywne urządzenie (`is_active=True`)** → od razu `PUT /v1/me/player/play?device_id=...`.
-   - **Brak aktywnego, ale są widoczne urządzenia** → `pc_daemon` zapisuje `pending_action` i otwiera na RPi wybór urządzenia; po zatwierdzeniu Zielonym natychmiast uruchamia oczekującą playlistę.
+   - **Brak aktywnego, ale są widoczne urządzenia** → `pc_daemon` zapisuje `pending_action` i otwiera na RPi wybór urządzenia; po zatwierdzeniu Zielonym natychmiast uruchamia oczekującą playlistę. Oczekująca akcja przepada po `cancel_pending` albo gdy urządzenie stanie się aktywne w inny sposób.
    - **Lista urządzeń pusta** → RPi pokazuje `No device` + hint `Open PC`; kliknięcie uruchamia aplikację Spotify na Windows, czeka aż pojawi się w `/me/player/devices` i startuje odtwarzanie.
 
 ### 5. Kontrakt MQTT i UI na RPi (OLED 96×64)
 - **Tematy MQTT:**
   - `PiTopics.ENVIRONMENT` (`gizmo/in/environment`, `retain=True`) — `temperature_c`, `pressure_hpa`, `humidity_pct`.
-  - `PiTopics.SPOTIFY_CMD` (`gizmo/in/spotify/cmd`) — unia komend (`play_pause`, `next`, `previous`, `volume_delta`, `play_playlist`, `select_device`, `open_pc_app`, `request_login`, `refresh`).
+  - `PiTopics.SPOTIFY_CMD` (`gizmo/in/spotify/cmd`) — unia komend (`play_pause`, `next`, `previous`, `volume_delta`, `play_playlist`, `select_device`, `cancel_pending`, `open_pc_app`, `request_login`, `refresh`).
   - `PcTopics.SPOTIFY_STATE` (`gizmo/out/spotify/state`, `retain=True`) — `status` (`unlinked` / `no_devices` / `choose_device` / `idle` / `playing` / `paused`), utwór, artysta, głośność, aktywne urządzenie, nastrój + temperatura.
   - `PcTopics.SPOTIFY_PLAYLISTS` (`gizmo/out/spotify/playlists`, `retain=True`) — krótka lista polecanych + własnych `(uri, name, source)`.
   - `PcTopics.SPOTIFY_DEVICES` (`gizmo/out/spotify/devices`, `retain=True`) — lista `(id, name, is_active)`.

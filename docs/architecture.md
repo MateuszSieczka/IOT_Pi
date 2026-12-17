@@ -37,3 +37,4 @@ flowchart LR
 3. **Brak blokującego I/O w głównych pętlach:** makra z opóźnieniami lecą w `ActionDispatcher` (asyncio + pula wątków), COM/audio w dedykowanym wątku `AudioPlugin`, a czujniki (np. I2C BME280) w osobnych wątkach tła.
 4. **Jedno źródło prawdy i danych na PC:** konfiguracja (`gizmo.toml`), baza (`gizmo.db`), logi i tokeny OAuth żyją w `default_data_dir()` (`%LOCALAPPDATA%/Gizmo/` w buildzie spakowanym, bieżący katalog w devie).
 5. **Enkapsulacja aplikacji na RPi:** każdy tryb (`APP`, `HOME`, `SPOTIFY`, `POMODORO`) to osobna klasa `GizmoApp` rejestrowana w `pi_device/apps/registry.py`, posiadająca własne `routes()`, `on_input()` i `render_body()` — bez rozlewania `if mode == ...` po `GizmoDevice`.
+6. **Jeden font dla całego UI OLED:** krój wybiera stała `ACTIVE_FONT` w `pi_device/ui/fonts.py`; pliki `.ttf` i licencje leżą w `pi_device/assets/fonts/`.

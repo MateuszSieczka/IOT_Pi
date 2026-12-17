@@ -1,11 +1,10 @@
 from typing import Any
 
-from PIL import ImageFont
 from PIL.ImageDraw import ImageDraw
 
 from pi_device.apps.base import AppContext, GizmoApp, Hints, Rect, StatusBadge
 from pi_device.input_events import ButtonEvent, InputEvent
-from pi_device.ui import truncate_text
+from pi_device.ui.fonts import load_font, truncate_text
 from shared.mqtt_client import MqttRoute
 from shared.mqtt_topics import PcTopics, PiTopics
 from shared.protocol import (
@@ -25,8 +24,8 @@ from shared.protocol import (
     SpotifyStatus,
 )
 
-FONT_SMALL = ImageFont.load_default(size=9)
-FONT_MAIN = ImageFont.load_default(size=11)
+FONT_SMALL = load_font(9)
+FONT_MAIN = load_font(11)
 
 COLOR_ACCENT = (46, 213, 115)
 COLOR_TEXT = (245, 248, 255)
@@ -133,7 +132,6 @@ class SpotifyApp(GizmoApp):
 
     def _on_state(self, state: SpotifyStatePayload, ctx: AppContext) -> None:
         self._state = state
-        ctx.pc_online = True
         ctx.request_redraw()
 
     def _on_playlists(self, playlists: SpotifyPlaylistsPayload, ctx: AppContext) -> None:

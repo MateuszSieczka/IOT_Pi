@@ -1,11 +1,11 @@
-from PIL import ImageFont
 from PIL.ImageDraw import ImageDraw
 
 from pi_device.apps.base import AppContext, GizmoApp, Hints, Rect
+from pi_device.ui.fonts import load_font
 from shared.protocol import AppMode
 
-FONT_TITLE = ImageFont.load_default(size=11)
-FONT_BODY = ImageFont.load_default(size=9)
+FONT_TITLE = load_font(11)
+FONT_BODY = load_font(9)
 
 
 class PlaceholderApp(GizmoApp):

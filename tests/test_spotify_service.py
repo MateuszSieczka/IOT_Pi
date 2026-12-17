@@ -1,13 +1,19 @@
+import threading
+from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+import pytest
 from pydantic import BaseModel
 
+from pc_daemon.__main__ import _to_spotify_context
 from pc_daemon.engine import RuntimeStatus
 from pc_daemon.spotify import (
     MockSpotifyClient,
     MoodAssessment,
     PressureTrend,
+    SpotifyContext,
     SpotifyService,
     SpotifyUser,
 )
@@ -18,9 +24,11 @@ from shared.protocol import (
     AppMode,
     EnvironmentPayload,
     FeedbackPayload,
+    SpotifyCancelPendingCmd,
     SpotifyDeviceItem,
     SpotifyNextCmd,
     SpotifyOpenPcAppCmd,
+    SpotifyPlaylistItem,
     SpotifyPlaylistSource,
     SpotifyPlayPauseCmd,
     SpotifyPlayPlaylistCmd,
@@ -28,6 +36,7 @@ from shared.protocol import (
     SpotifyRefreshCmd,
     SpotifyRequestLoginCmd,
     SpotifySelectDeviceCmd,
+    SpotifyStatePayload,
     SpotifyStatus,
     SpotifyVolumeDeltaCmd,
 )
@@ -42,30 +51,28 @@ class FakePublisher(MqttPublisher[PcOwner]):
         self.messages.append((topic, payload))
 
 
-def _status(
+def _context(
     *,
     mode: AppMode = AppMode.SPOTIFY,
     profile_id: int = 1,
     mood: Mood = Mood.FOCUS,
-    temp: float = 21.0,
-) -> RuntimeStatus:
-    return RuntimeStatus(
+) -> SpotifyContext:
+    return SpotifyContext(
         mqtt_connected=True,
         pi_online=True,
         pi_mode=mode,
-        active_profile_id=profile_id,
-        active_profile="Default",
-        active_app="Desktop",
-        active_process="*",
-        last_rfid_uid=None,
-        environment=EnvironmentPayload(temperature_c=temp, pressure_hpa=1013.0, humidity_pct=50.0),
-        vibe=MoodAssessment(
-            mood=mood,
-            pressure_trend=PressureTrend.STABLE,
-            pressure_delta_hpa=0.0,
-            reason="workday",
-        ),
+        profile_id=profile_id,
+        environment=EnvironmentPayload(temperature_c=21.0, pressure_hpa=1013.0, humidity_pct=50.0),
+        mood=mood,
     )
+
+
+@pytest.fixture
+def db(tmp_path: Path) -> Iterator[Database]:
+    database = Database(f"sqlite:///{(tmp_path / 'spotify.db').as_posix()}")
+    database.initialize()
+    yield database
+    database.close()
 
 
 def _drain(service: SpotifyService, *, now: float) -> None:
@@ -114,7 +121,7 @@ def test_mock_service_playback_debounced_volume_and_sqlite_learning(tmp_path: Pa
     )
 
     try:
-        service.update_context(_status(profile_id=snapshot.default_profile.id, mood=Mood.FOCUS))
+        service.update_context(_context(profile_id=snapshot.default_profile.id, mood=Mood.FOCUS))
         _drain(service, now=now)
 
         # Playlists generated for FOCUS mood (discovered + user)
@@ -234,3 +241,162 @@ def test_choose_device_and_open_pc_app_pending_action_flows(tmp_path: Path) -> N
         assert svc_empty.get_state().device_name == "Desktop PC"
     finally:
         db.close()
+
+
+def _inactive_devices_client() -> MockSpotifyClient:
+    return MockSpotifyClient(
+        devices=(
+            SpotifyDeviceItem(id="dev-pc", name="Desktop PC"),
+            SpotifyDeviceItem(id="dev-phone", name="Phone"),
+        )
+    )
+
+
+def test_cancel_pending_leaves_device_choice_and_drops_postponed_playlist(db: Database) -> None:
+    client = _inactive_devices_client()
+    service = SpotifyService(client=client, database=db, publisher=FakePublisher())
+    service.execute_command(
+        SpotifyPlayPlaylistCmd(playlist_uri="spotify:playlist:mock-cozy-1"), now=1.0
+    )
+    assert service.get_state().status == SpotifyStatus.CHOOSE_DEVICE
+
+    service.execute_command(SpotifyCancelPendingCmd(), now=2.0)
+    assert service.get_state().status == SpotifyStatus.IDLE
+
+    service.execute_command(SpotifySelectDeviceCmd(device_id="dev-pc"), now=3.0)
+    assert client.get_playback() is None
+
+
+def test_playback_started_elsewhere_drops_postponed_playlist(db: Database) -> None:
+    client = _inactive_devices_client()
+    service = SpotifyService(client=client, database=db, publisher=FakePublisher())
+    service.execute_command(
+        SpotifyPlayPlaylistCmd(playlist_uri="spotify:playlist:mock-cozy-1"), now=1.0
+    )
+
+    client.play("dev-phone", "spotify:playlist:mock-night-1")
+    service.poll_once(now=5.0)
+    service.execute_command(SpotifySelectDeviceCmd(device_id="dev-pc"), now=6.0)
+
+    playback = client.get_playback()
+    assert playback is not None
+    assert playback.device_name == "Desktop PC"
+    assert playback.playlist_uri == "spotify:playlist:mock-night-1"
+
+
+def test_user_playlists_are_available_without_sensor_readings(db: Database) -> None:
+    service = SpotifyService(client=MockSpotifyClient(), database=db, publisher=FakePublisher())
+    service.poll_once(now=1.0)
+    playlists = service.get_playlists()
+    assert playlists.mood is None
+    assert playlists.items
+    assert all(p.source == SpotifyPlaylistSource.USER for p in playlists.items)
+
+    # The first sensor reading adds mood-based recommendations
+    service.update_context(_context(mood=Mood.COZY))
+    _drain(service, now=2.0)
+    assert service.get_playlists().mood == Mood.COZY
+    assert any(p.source == SpotifyPlaylistSource.DISCOVERED for p in service.get_playlists().items)
+
+
+def test_account_without_playlists_is_not_refetched_on_every_poll(db: Database) -> None:
+    class EmptyAccountClient(MockSpotifyClient):
+        fetches = 0
+
+        def get_user_playlists(self) -> tuple[SpotifyPlaylistItem, ...]:
+            self.fetches += 1
+            return ()
+
+    client = EmptyAccountClient()
+    service = SpotifyService(client=client, database=db, publisher=FakePublisher())
+    for now in (1.0, 2.0, 3.0):
+        service.poll_once(now=now)
+    assert client.fetches == 1
+
+
+def test_play_is_recorded_once_sensor_reading_arrives_after_threshold(db: Database) -> None:
+    client = MockSpotifyClient()
+    service = SpotifyService(client=client, database=db, publisher=FakePublisher())
+    client.play("mock-pc", "spotify:playlist:mock-cozy-1")
+
+    def recorded() -> int:
+        with db.session() as session:
+            return len(list_spotify_play_history(session))
+
+    for now in (0.0, 31.0, 40.0):
+        service.poll_once(now=now)
+    assert recorded() == 0
+
+    service.update_context(_context(mode=AppMode.APP))
+    _drain(service, now=41.0)
+    for now in (45.0, 50.0):
+        service.poll_once(now=now)
+    assert recorded() == 1
+
+
+def test_worker_survives_unexpected_errors_and_reports_failed_command(db: Database) -> None:
+    class BrokenNextClient(MockSpotifyClient):
+        def next_track(self, device_id: str | None = None) -> None:
+            raise ValueError("unexpected payload")
+
+    feedbacks: list[FeedbackPayload] = []
+    failed = threading.Event()
+    paused = threading.Event()
+
+    def on_feedback(feedback: FeedbackPayload) -> None:
+        feedbacks.append(feedback)
+        failed.set()
+
+    def on_state(state: SpotifyStatePayload) -> None:
+        if state.status == SpotifyStatus.PAUSED:
+            paused.set()
+
+    client = BrokenNextClient()
+    client.play("mock-pc", "spotify:playlist:mock-cozy-1")
+    service = SpotifyService(
+        client=client,
+        database=db,
+        publisher=FakePublisher(),
+        on_feedback=on_feedback,
+        on_state_change=on_state,
+    )
+    service.start()
+    try:
+        service.post_command(SpotifyNextCmd())
+        assert failed.wait(timeout=5.0)
+        assert feedbacks == [FeedbackPayload(text="Spotify error", ok=False)]
+
+        service.post_command(SpotifyPlayPauseCmd())
+        assert paused.wait(timeout=5.0)
+    finally:
+        service.stop()
+
+
+def test_engine_status_is_translated_to_spotify_context() -> None:
+    environment = EnvironmentPayload(temperature_c=18.5, pressure_hpa=998.0, humidity_pct=70.0)
+    status = RuntimeStatus(
+        mqtt_connected=True,
+        pi_online=True,
+        pi_mode=AppMode.SPOTIFY,
+        active_profile_id=7,
+        active_profile="Work",
+        active_app="Desktop",
+        active_process="*",
+        last_rfid_uid=None,
+        environment=environment,
+        vibe=MoodAssessment(
+            mood=Mood.COZY,
+            pressure_trend=PressureTrend.FALLING,
+            pressure_delta_hpa=-2.0,
+            reason="low pressure",
+        ),
+    )
+    assert _to_spotify_context(status) == SpotifyContext(
+        mqtt_connected=True,
+        pi_online=True,
+        pi_mode=AppMode.SPOTIFY,
+        profile_id=7,
+        environment=environment,
+        mood=Mood.COZY,
+    )
+    assert _to_spotify_context(replace(status, vibe=None)).mood is None

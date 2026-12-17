@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import cast
@@ -321,7 +322,9 @@ def test_broker_config_roundtrip_and_escaping(tmp_path: Path) -> None:
     assert load_broker_config(cfg_path) == ("192.168.1.50", 1884)
 
     # Saving Spotify settings preserves [broker] and vice versa
-    save_spotify_config(cfg_path, client_id="spot-client-123", mock=True)
+    save_spotify_config(cfg_path, SpotifyConfig(client_id="spot-client-123"))
+    # Toggling one setting keeps the other
+    save_spotify_config(cfg_path, replace(load_spotify_config(cfg_path), mock=True))
     assert load_spotify_config(cfg_path) == SpotifyConfig(client_id="spot-client-123", mock=True)
     assert load_broker_config(cfg_path) == ("192.168.1.50", 1884)
 

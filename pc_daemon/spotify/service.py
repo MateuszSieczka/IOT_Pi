@@ -6,9 +6,9 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from typing import Any, Final, TypeAlias
 
-from pc_daemon.engine import RuntimeStatus
 from pc_daemon.spotify.client import (
     SpotifyClient,
     SpotifyClientError,
@@ -27,6 +27,7 @@ from shared.protocol import (
     AppMode,
     EnvironmentPayload,
     FeedbackPayload,
+    SpotifyCancelPendingCmd,
     SpotifyCommand,
     SpotifyDeviceItem,
     SpotifyDevicesPayload,
@@ -63,7 +64,9 @@ class _PendingPlayAction:
 
 
 @dataclass(frozen=True, slots=True)
-class _ServiceContext:
+class SpotifyContext:
+    """Daemon state that SpotifyService reacts to, supplied by the application."""
+
     mqtt_connected: bool = False
     pi_online: bool = False
     pi_mode: AppMode = AppMode.APP
@@ -79,7 +82,7 @@ class _CommandEvent:
 
 @dataclass(frozen=True, slots=True)
 class _ContextEvent:
-    context: _ServiceContext
+    context: SpotifyContext
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,14 +152,15 @@ class SpotifyService:
         self._clock = clock
         self._sleep = sleep
 
-        self._context = _ServiceContext()
+        self._context = SpotifyContext()
         self._pending_action: _PendingPlayAction | None = None
         self._pending_volume_delta: int = 0
         self._volume_flush_at: float | None = None
         self._rotation_step: int = 0
         self._last_poll_at: float = -1e9
         self._user: SpotifyUser | None = None
-        self._user_playlists_cache: tuple[SpotifyPlaylistItem, ...] = ()
+        # None means "not fetched yet", as opposed to an account without any playlists.
+        self._user_playlists_cache: tuple[SpotifyPlaylistItem, ...] | None = None
 
         self._state = SpotifyStatePayload()
         self._playlists = SpotifyPlaylistsPayload()
@@ -185,16 +189,8 @@ class SpotifyService:
     def post_command(self, cmd: SpotifyCommand) -> None:
         self._queue.put(_CommandEvent(cmd))
 
-    def update_context(self, status: RuntimeStatus) -> None:
-        ctx = _ServiceContext(
-            mqtt_connected=status.mqtt_connected,
-            pi_online=status.pi_online,
-            pi_mode=status.pi_mode,
-            profile_id=status.active_profile_id,
-            environment=status.environment,
-            mood=status.vibe.mood if status.vibe is not None else None,
-        )
-        self._queue.put(_ContextEvent(ctx))
+    def update_context(self, context: SpotifyContext) -> None:
+        self._queue.put(_ContextEvent(context))
 
     def set_client(self, client: SpotifyClient | None) -> None:
         self._queue.put(_SetClientEvent(client))
@@ -230,8 +226,7 @@ class SpotifyService:
                 self._volume_flush_at = None
                 self._tracker.reset()
                 self._discovery_cache.invalidate()
-                self._set_user(None)
-                self._user_playlists_cache = ()
+                self._forget_account()
                 self.poll_once(now=ts, refresh_playlists=True, force_publish=True)
 
     def tick(self, *, now: float | None = None) -> None:
@@ -277,12 +272,15 @@ class SpotifyService:
                     self._play_or_choose_device(client, context_uri=uri, now=ts)
                 case SpotifySelectDeviceCmd(device_id=device_id):
                     self._handle_select_device(client, device_id, now=ts)
+                case SpotifyCancelPendingCmd():
+                    self._pending_action = None
+                    self.poll_once(now=ts)
                 case SpotifyOpenPcAppCmd():
                     self._handle_open_pc_app(client, now=ts)
                 case SpotifyRefreshCmd():
                     self._discovery_cache.invalidate()
                     self._rotation_step += 1
-                    self._user_playlists_cache = ()
+                    self._user_playlists_cache = None
                     self.poll_once(now=ts, refresh_playlists=True, force_publish=True)
         except SpotifyClientError as exc:
             logger.warning("Spotify command %s failed: %s", cmd.action.value, exc)
@@ -312,6 +310,10 @@ class SpotifyService:
             logger.warning("Spotify poll failed: %s", exc)
             return
 
+        if any(d.is_active for d in devices):
+            # The user already started playback elsewhere, so the postponed request is obsolete.
+            self._pending_action = None
+
         recorded = self._track_listening_history(client, playback, now=ts)
         self._update_devices(SpotifyDevicesPayload(items=devices), force_publish=force_publish)
         self._update_state(
@@ -322,26 +324,37 @@ class SpotifyService:
         should_refresh_lists = (
             refresh_playlists
             or recorded
-            or (self._playlists.mood != self._context.mood and self._context.mood is not None)
-            or (not self._playlists.items and self._context.mood is not None)
+            or self._playlists.mood != self._context.mood
+            or self._user_playlists_cache is None
         )
         if should_refresh_lists:
             self._refresh_playlists(force_publish=force_publish)
 
     def _run(self) -> None:
-        self.poll_once(refresh_playlists=True, force_publish=True)
+        self._run_guarded(lambda: self.poll_once(refresh_playlists=True, force_publish=True))
         while True:
             try:
                 event = self._queue.get(timeout=WORKER_TICK_S)
             except queue.Empty:
-                self.tick()
+                self._run_guarded(self.tick)
                 continue
             if isinstance(event, _StopEvent):
                 return
-            self.handle_event(event)
-            self.tick()
+            handled = self._run_guarded(partial(self.handle_event, event))
+            if not handled and isinstance(event, _CommandEvent):
+                self._emit_feedback(FeedbackPayload(text="Spotify error", ok=False))
+            self._run_guarded(self.tick)
 
-    def _apply_context(self, ctx: _ServiceContext, *, now: float) -> None:
+    def _run_guarded(self, step: Callable[[], None]) -> bool:
+        """Run one worker step; an unexpected error is logged instead of ending the thread."""
+        try:
+            step()
+        except Exception:
+            logger.exception("Unexpected error in Spotify worker")
+            return False
+        return True
+
+    def _apply_context(self, ctx: SpotifyContext, *, now: float) -> None:
         prev = self._context
         self._context = ctx
 
@@ -490,6 +503,10 @@ class SpotifyService:
         with self._snapshot_lock:
             self._user = user
 
+    def _forget_account(self) -> None:
+        self._set_user(None)
+        self._user_playlists_cache = None
+
     def _resolve_user(self, client: SpotifyClient) -> SpotifyUser:
         user = self._user
         if user is None:
@@ -510,16 +527,21 @@ class SpotifyService:
             is_playing=playback.is_playing,
             now=now,
         )
-        if completed is None or self._context.environment is None:
+        if completed is None:
+            return False
+
+        env = self._context.environment
+        if env is None:
+            self._tracker.rearm()
             return False
 
         try:
             user = self._resolve_user(client)
         except SpotifyClientError as exc:
             logger.warning("Failed to resolve Spotify user: %s", exc)
+            self._tracker.rearm()
             return False
 
-        env = self._context.environment
         with self._database.session() as session:
             record_spotify_play(
                 session,
@@ -537,37 +559,36 @@ class SpotifyService:
     def _refresh_playlists(self, *, force_publish: bool = False) -> None:
         client = self._active_client()
         mood = self._context.mood
-        if client is None or mood is None:
+        if client is None:
             return
 
         try:
             user = self._resolve_user(client)
-            discovered = self._discovery_cache.get_or_fetch(mood, client.search_playlists)
-            if not self._user_playlists_cache:
-                self._user_playlists_cache = client.get_user_playlists()
+            user_playlists = self._user_playlists_cache
+            if user_playlists is None:
+                user_playlists = client.get_user_playlists()
+                self._user_playlists_cache = user_playlists
+            # Discovery queries are mood-specific, so without sensors only user playlists remain.
+            discovered = (
+                self._discovery_cache.get_or_fetch(mood, client.search_playlists)
+                if mood is not None
+                else ()
+            )
         except SpotifyClientError as exc:
             logger.warning("Spotify playlist refresh failed: %s", exc)
             return
 
-        env = self._context.environment
-        if env is None:
-            payload = SpotifyPlaylistsPayload(
-                mood=mood,
-                items=(*discovered[:6], *self._user_playlists_cache),
-            )
-        else:
-            with self._database.session() as session:
-                history = list_spotify_play_history(session, spotify_user_id=user.id)
-            payload = self._recommender.recommend(
-                mood=mood,
-                environment=env,
-                history=history,
-                discovered_pool=discovered,
-                user_playlists=self._user_playlists_cache,
-                profile_id=self._context.profile_id,
-                rotation_step=self._rotation_step,
-            )
-
+        with self._database.session() as session:
+            history = list_spotify_play_history(session, spotify_user_id=user.id)
+        payload = self._recommender.recommend(
+            mood=mood,
+            environment=self._context.environment,
+            history=history,
+            discovered_pool=discovered,
+            user_playlists=user_playlists,
+            profile_id=self._context.profile_id,
+            rotation_step=self._rotation_step,
+        )
         self._update_playlists(payload, force_publish=force_publish)
 
     def _build_state_payload(
@@ -614,7 +635,7 @@ class SpotifyService:
         )
 
     def _set_unlinked_state(self, *, force_publish: bool = False) -> None:
-        self._set_user(None)
+        self._forget_account()
         temp_c = (
             self._context.environment.temperature_c
             if self._context.environment is not None

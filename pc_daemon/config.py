@@ -119,16 +119,14 @@ def load_spotify_config(path: Path) -> SpotifyConfig:
     return SpotifyConfig(client_id=cfg.spotify.client_id, mock=cfg.spotify.mock)
 
 
-def save_spotify_config(
-    path: Path,
-    *,
-    client_id: str | None = None,
-    mock: bool = False,
-) -> None:
-    """Persist Spotify settings to gizmo.toml while preserving other sections."""
+def save_spotify_config(path: Path, config: SpotifyConfig) -> None:
+    """Persist the whole [spotify] section to gizmo.toml while preserving other sections.
+
+    To change a single setting, apply dataclasses.replace() to load_spotify_config().
+    """
     existing = _load_toml_config(path)
     updated = existing.model_copy(
-        update={"spotify": _SpotifySection(client_id=client_id, mock=mock)}
+        update={"spotify": _SpotifySection(client_id=config.client_id, mock=config.mock)}
     )
     _write_toml_config(path, updated)
 

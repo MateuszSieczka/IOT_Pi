@@ -15,6 +15,7 @@ from shared.protocol import (
     FeedbackPayload,
     ModePayload,
     RfidPayload,
+    SpotifyCancelPendingCmd,
     SpotifyDeviceItem,
     SpotifyDevicesPayload,
     SpotifyMood,
@@ -115,6 +116,7 @@ def test_environment_and_spotify_payload_roundtrips() -> None:
         SpotifyVolumeDeltaCmd(delta=-2),
         SpotifyPlayPlaylistCmd(playlist_uri="spotify:playlist:abc123"),
         SpotifySelectDeviceCmd(device_id="dev-1"),
+        SpotifyCancelPendingCmd(),
     ):
         assert PiTopics.SPOTIFY_CMD.parse(cmd.model_dump_json()) == cmd
 

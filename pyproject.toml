@@ -64,6 +64,9 @@ gizmo-sim = "pi_device.__main__:main_sim"
 [tool.setuptools.packages.find]
 include = ["shared*", "pc_daemon*", "pi_device*"]
 
+[tool.setuptools.package-data]
+"pi_device.assets.fonts" = ["*.ttf", "*.txt"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
