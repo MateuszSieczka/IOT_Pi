@@ -17,7 +17,7 @@ from pi_device.device import MqttLinkEvent
 from pi_device.input_events import RfidEvent
 from pi_device.storage import PiDatabase
 from shared.mqtt_topics import PiOwner, PiTopics
-from shared.profile_protocol import DEFAULT_PROFILE_ID, WORK_PROFILE_ID
+from shared.profile_seed import DEFAULT_SEED_PROFILE_ID, WORK_SEED_PROFILE_ID
 from shared.protocol import DeviceStatus, StatusPayload
 
 TAP_X = KeyboardTapStep(params=TapParams(key="x"))
@@ -100,18 +100,18 @@ def test_profile_from_creation_to_deletion(devices: Devices) -> None:
     assert devices.pc.keyboard.steps == [TAP_X, TAP_X]
 
     # The card of the active profile is given back to Default
-    devices.save_profile(str(DEFAULT_PROFILE_ID), "Default", card="AA-BB")
+    devices.save_profile(str(DEFAULT_SEED_PROFILE_ID), "Default", card="AA-BB")
     devices.gizmo.use(RfidEvent("AA-BB"))
     assert devices.gizmo.profile() == "Default"
     devices.save_profile(gaming, "Gaming", card="CC-DD")
     devices.gizmo.use(RfidEvent("CC-DD"))
     assert devices.gizmo.profile() == "Gaming"
 
-    others = devices.macros_of(str(WORK_PROFILE_ID))
+    others = devices.macros_of(str(WORK_SEED_PROFILE_ID))
     assert devices.pc.api.delete(f"/api/profiles/{gaming}").status_code == 204
     assert devices.profiles() == ["Default", "Work"]
     assert devices.macros_of(gaming) == (0, 0)
-    assert devices.macros_of(str(WORK_PROFILE_ID)) == others
+    assert devices.macros_of(str(WORK_SEED_PROFILE_ID)) == others
     assert devices.gizmo.profile() == devices.pc.get("/api/status")["active_profile"] == "Default"
 
 
@@ -139,10 +139,12 @@ def test_macros_outlive_gizmo_and_work_again_with_a_restored_profile(devices: De
 
 
 def test_default_profile_cannot_be_deleted(devices: Devices) -> None:
-    before = devices.macros_of(str(DEFAULT_PROFILE_ID))
-    refused = devices.pc.api.delete(f"/api/profiles/{DEFAULT_PROFILE_ID}")
+    default_id = devices.pc.get("/api/profiles")["default_id"]
+    assert default_id == str(DEFAULT_SEED_PROFILE_ID)
+    before = devices.macros_of(default_id)
+    refused = devices.pc.api.delete(f"/api/profiles/{default_id}")
     assert _refusal(refused) == (400, "Cannot delete the default profile")
-    assert devices.macros_of(str(DEFAULT_PROFILE_ID)) == before
+    assert devices.macros_of(default_id) == before
 
 
 def test_profile_requires_an_rfid_card(devices: Devices) -> None:
@@ -152,7 +154,7 @@ def test_profile_requires_an_rfid_card(devices: Devices) -> None:
 
 def test_nothing_changes_when_gizmo_does_not_answer(tmp_path: Path) -> None:
     pc = Pc(tmp_path, publisher=RecordingPublisher())
-    url = f"/api/profiles/{WORK_PROFILE_ID}"
+    url = f"/api/profiles/{uuid4()}"
     with pc.api:
         macros = pc.get("/api/mappings")
         assert pc.get("/api/profiles") is None

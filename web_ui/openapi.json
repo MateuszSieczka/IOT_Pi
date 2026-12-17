@@ -970,6 +970,11 @@
             "title": "Active Id",
             "type": "string"
           },
+          "default_id": {
+            "format": "uuid",
+            "title": "Default Id",
+            "type": "string"
+          },
           "profiles": {
             "items": {
               "$ref": "#/components/schemas/Profile"
@@ -980,7 +985,8 @@
         },
         "required": [
           "profiles",
-          "active_id"
+          "active_id",
+          "default_id"
         ],
         "title": "ProfilesPayload",
         "type": "object"

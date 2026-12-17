@@ -8,10 +8,6 @@ from pydantic import Field, TypeAdapter
 
 from shared.protocol import PayloadModel, StrictPayloadModel
 
-# Profiles of a new Gizmo. Their ids are known in advance, so the PC can have macros for them.
-DEFAULT_PROFILE_ID: Final[UUID] = UUID("97794510-20a5-4d6d-af43-f883a6479073")
-WORK_PROFILE_ID: Final[UUID] = UUID("4410cee1-2b4a-4dab-bfee-75b0cd385af7")
-
 PROFILE_NAME_MAX_LENGTH: Final[int] = 64
 RFID_UID_MAX_LENGTH: Final[int] = 64
 
@@ -32,10 +28,15 @@ class ProfilesPayload(PayloadModel):
 
     profiles: tuple[Profile, ...]
     active_id: UUID
+    default_id: UUID
 
     @property
     def active(self) -> Profile:
         return next(profile for profile in self.profiles if profile.id == self.active_id)
+
+    @property
+    def default(self) -> Profile:
+        return next(profile for profile in self.profiles if profile.id == self.default_id)
 
 
 class ProfileAction(StrEnum):

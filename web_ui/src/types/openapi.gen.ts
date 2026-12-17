@@ -626,6 +626,11 @@ export interface components {
              * Format: uuid
              */
             active_id: string;
+            /**
+             * Default Id
+             * Format: uuid
+             */
+            default_id: string;
             /** Profiles */
             profiles: components["schemas"]["Profile"][];
         };

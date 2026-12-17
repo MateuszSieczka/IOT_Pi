@@ -1,6 +1,7 @@
 """Rules of the configuration as the web UI sees them: answers of the API and what is stored."""
 
 from typing import Any, Final
+from uuid import uuid4
 
 import pytest
 from fake_pc import Pc
@@ -11,7 +12,6 @@ from pc_daemon.models import AppData
 from pc_daemon.services.apps import AppService
 from pc_daemon.services.config_store import ConfigStore
 from pc_daemon.storage.repositories import apps
-from shared.profile_protocol import DEFAULT_PROFILE_ID, WORK_PROFILE_ID
 
 MUTE_STEP: Final[dict[str, Any]] = {
     "plugin": "audio",
@@ -73,7 +73,8 @@ def test_mapping_crud_filters_and_conflicts(pc: Pc) -> None:
     app_id = pc.api.post(
         "/api/apps", json={"process_name": "blender.exe", "display_name": "Blender"}
     ).json()["id"]
-    profile_id = str(WORK_PROFILE_ID)
+    profile_id = str(uuid4())
+    other_profile_id = str(uuid4())
     body = {
         "profile_id": profile_id,
         "app_id": app_id,
@@ -93,7 +94,7 @@ def test_mapping_crud_filters_and_conflicts(pc: Pc) -> None:
     updated = pc.api.put(f"/api/mappings/{mapping_id}", json=changed)
     assert updated.json() == {"id": mapping_id, **changed}
     assert pc.get(f"/api/mappings?app_id={app_id}") == [updated.json(), second]
-    assert pc.get(f"/api/mappings?app_id={app_id}&profile_id={DEFAULT_PROFILE_ID}") == []
+    assert pc.get(f"/api/mappings?app_id={app_id}&profile_id={other_profile_id}") == []
     assert pc.take_config_changes() == 3
 
     _assert_error(
@@ -143,7 +144,7 @@ def test_automation_crud(pc: Pc) -> None:
 
 def test_missing_entities_return_404_and_change_nothing(pc: Pc) -> None:
     mapping = {
-        "profile_id": str(WORK_PROFILE_ID),
+        "profile_id": str(uuid4()),
         "app_id": 1,
         "slot": "green:short",
         "steps": [MUTE_STEP],

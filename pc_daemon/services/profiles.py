@@ -4,7 +4,7 @@ from pc_daemon.profiles import RemoteProfiles
 from pc_daemon.services.config_store import ConfigStore
 from pc_daemon.services.errors import ConfigRuleError
 from pc_daemon.storage.repositories import automations, mappings
-from shared.profile_protocol import DEFAULT_PROFILE_ID, Profile, ProfilesPayload
+from shared.profile_protocol import Profile, ProfilesPayload
 
 
 class ProfileService:
@@ -27,7 +27,8 @@ class ProfileService:
         Gizmo goes first. If anything fails later, the macros that stay never run, because
         their profile cannot be active, and deleting can be repeated.
         """
-        if profile_id == DEFAULT_PROFILE_ID:
+        current = self._remote.get()
+        if current is not None and profile_id == current.default_id:
             raise ConfigRuleError("Cannot delete the default profile")
         self._remote.delete(profile_id)
         with self._store.write() as session:

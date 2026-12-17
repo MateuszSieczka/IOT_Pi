@@ -5,9 +5,6 @@ import { DeleteButton, describeCounts } from "./DeleteButton";
 import { GizmoOffline } from "./GizmoOffline";
 import "./ProfilesPanel.css";
 
-/** Every Gizmo has this profile and goes back to it when the active one is deleted. */
-const DEFAULT_PROFILE_ID = "97794510-20a5-4d6d-af43-f883a6479073";
-
 interface Props {
   profiles: Profiles | null;
   mappings: Mapping[];
@@ -64,7 +61,7 @@ interface ContentProps {
 }
 
 function ProfilesContent({
-  profiles: { profiles, active_id: activeId },
+  profiles: { profiles, active_id: activeId, default_id: defaultId },
   mappings,
   automations,
   lastRfidUid,
@@ -123,7 +120,7 @@ function ProfilesContent({
         <div className="profile-list">
           {profiles.map((p) => {
             const isActive = p.id === activeId;
-            const isDefault = p.id === DEFAULT_PROFILE_ID;
+            const isDefault = p.id === defaultId;
             const macroSummary = countMacros(p.id);
             return (
               <div className={`profile-row ${isActive ? "is-active" : ""}`} key={p.id}>

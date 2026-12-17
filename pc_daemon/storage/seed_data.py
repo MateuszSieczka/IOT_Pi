@@ -24,14 +24,14 @@ from pc_daemon.steps import (
     TapParams,
 )
 from shared.controls import MappingSlot
-from shared.profile_protocol import DEFAULT_PROFILE_ID, WORK_PROFILE_ID
+from shared.profile_seed import DEFAULT_SEED_PROFILE_ID, WORK_SEED_PROFILE_ID
 
 _CTRL: Final[SpecialKey] = SpecialKey.CTRL
 _SHIFT: Final[SpecialKey] = SpecialKey.SHIFT
 _TAB: Final[SpecialKey] = SpecialKey.TAB
 
-_DEFAULT: Final[UUID] = DEFAULT_PROFILE_ID
-_WORK: Final[UUID] = WORK_PROFILE_ID
+_DEFAULT: Final[UUID] = DEFAULT_SEED_PROFILE_ID
+_WORK: Final[UUID] = WORK_SEED_PROFILE_ID
 
 _ANY_APP: Final[str] = GLOBAL_APP_PROCESS
 _CHROME: Final[str] = "chrome.exe"

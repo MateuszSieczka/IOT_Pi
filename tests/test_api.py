@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 from typing import Any, cast
+from uuid import uuid4
 
 import pytest
 from fake_pc import EVENTS_URL, Pc
@@ -10,7 +11,6 @@ from pc_daemon.api import create_app
 from pc_daemon.api.deps import ApiDeps
 from pc_daemon.config import load_broker_config, parse_args, save_broker_config
 from shared.mqtt_topics import PiTopics
-from shared.profile_protocol import DEFAULT_PROFILE_ID
 from shared.protocol import EnvironmentPayload, Mood, MoodPayload, PressureTrend
 
 
@@ -97,7 +97,7 @@ def test_only_macros_that_can_work_are_stored(
 ) -> None:
     app = pc.api.post("/api/apps", json={"process_name": "vlc.exe", "display_name": "VLC"}).json()
     mapping = {
-        "profile_id": str(DEFAULT_PROFILE_ID),
+        "profile_id": str(uuid4()),
         "app_id": app["id"],
         "slot": slot,
         "steps": [step],

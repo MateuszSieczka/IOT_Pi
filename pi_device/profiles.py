@@ -5,7 +5,6 @@ from pi_device.services import ProfileService
 from shared.mqtt_client import MqttPublisher
 from shared.mqtt_topics import PiOwner, PiTopics
 from shared.profile_protocol import (
-    DEFAULT_PROFILE_ID,
     DeleteProfileCmd,
     Profile,
     ProfileCommand,
@@ -27,7 +26,8 @@ class ProfileManager:
     def __init__(self, service: ProfileService, publisher: MqttPublisher[PiOwner]) -> None:
         self._service = service
         self._publisher = publisher
-        self._state = self._reload(active_id=DEFAULT_PROFILE_ID)
+        items, default_id = self._service.load()
+        self._state = ProfilesPayload(profiles=items, active_id=default_id, default_id=default_id)
 
     @property
     def active(self) -> Profile:
@@ -65,7 +65,7 @@ class ProfileManager:
             return
         was_active = profile_id == self._state.active_id
         self._state = self._reload(
-            active_id=DEFAULT_PROFILE_ID if was_active else self._state.active_id
+            active_id=self._state.default_id if was_active else self._state.active_id
         )
 
     def _activate(self, profile_id: UUID) -> None:
@@ -76,4 +76,5 @@ class ProfileManager:
             logger.warning("There is no profile %s", profile_id)
 
     def _reload(self, *, active_id: UUID) -> ProfilesPayload:
-        return ProfilesPayload(profiles=self._service.list_all(), active_id=active_id)
+        items, default_id = self._service.load()
+        return ProfilesPayload(profiles=items, active_id=active_id, default_id=default_id)

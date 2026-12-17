@@ -8,7 +8,7 @@ from pc_daemon.paths import migrations_dir
 from pc_daemon.storage import Database
 from shared.controls import MappingSlot
 from shared.database import alembic_config
-from shared.profile_protocol import DEFAULT_PROFILE_ID, WORK_PROFILE_ID
+from shared.profile_seed import DEFAULT_SEED_PROFILE_ID, WORK_SEED_PROFILE_ID
 
 
 def test_alembic_migrate_seed_and_snapshot(tmp_path: Path) -> None:
@@ -23,11 +23,11 @@ def test_alembic_migrate_seed_and_snapshot(tmp_path: Path) -> None:
         chrome = snapshot.resolve_app("CHROME.EXE")
         assert chrome.display_name == "Chrome"
         cw_mapping = snapshot.resolve_encoder_mapping(
-            DEFAULT_PROFILE_ID, chrome.id, delta=1
+            DEFAULT_SEED_PROFILE_ID, chrome.id, delta=1
         )
         assert cw_mapping is not None
         assert cw_mapping.slot == MappingSlot.ENCODER_ROTATE_CW
-        assert snapshot.resolve_hints(DEFAULT_PROFILE_ID, chrome.id) == (
+        assert snapshot.resolve_hints(DEFAULT_SEED_PROFILE_ID, chrome.id) == (
             "NewTab",
             "Close",
             "Tabs",
@@ -37,7 +37,7 @@ def test_alembic_migrate_seed_and_snapshot(tmp_path: Path) -> None:
         unknown = snapshot.resolve_app("notepad.exe")
         assert unknown.process_name == GLOBAL_APP_PROCESS
         vol_mapping = snapshot.resolve_encoder_mapping(
-            DEFAULT_PROFILE_ID, unknown.id, delta=-2
+            DEFAULT_SEED_PROFILE_ID, unknown.id, delta=-2
         )
         assert vol_mapping is not None
         assert vol_mapping.slot == MappingSlot.ENCODER_ROTATE
@@ -45,7 +45,7 @@ def test_alembic_migrate_seed_and_snapshot(tmp_path: Path) -> None:
         # Green short inherits global mapping when app has none
         discord = snapshot.resolve_app("discord.exe")
         inherited = snapshot.resolve_mapping(
-            DEFAULT_PROFILE_ID,
+            DEFAULT_SEED_PROFILE_ID,
             discord.id,
             MappingSlot.GREEN_SHORT,
         )
@@ -53,7 +53,7 @@ def test_alembic_migrate_seed_and_snapshot(tmp_path: Path) -> None:
         assert inherited.label == "Play"
 
         # Work profile has profile:enter automation
-        autos = snapshot.resolve_automations(WORK_PROFILE_ID, TriggerType.PROFILE_ENTER)
+        autos = snapshot.resolve_automations(WORK_SEED_PROFILE_ID, TriggerType.PROFILE_ENTER)
         assert len(autos) == 1
     finally:
         db.close()
@@ -75,5 +75,5 @@ def test_configuration_of_an_older_version_starts_afresh(tmp_path: Path) -> None
     db = Database(db_url)
     snapshot = db.initialize()
     assert snapshot.global_app.display_name == "Desktop"
-    assert snapshot.resolve_hints(DEFAULT_PROFILE_ID, snapshot.global_app.id)[0] == "Play"
+    assert snapshot.resolve_hints(DEFAULT_SEED_PROFILE_ID, snapshot.global_app.id)[0] == "Play"
     db.close()

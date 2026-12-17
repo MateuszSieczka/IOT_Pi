@@ -19,7 +19,8 @@ from pi_device.storage import PiDatabase
 from pi_device.ui.icons import load_icon
 from pi_device.ui.theme import COLOR_GREEN, COLOR_OFFLINE
 from shared.mqtt_topics import PcTopics, PiOwner, PiTopics
-from shared.profile_protocol import DEFAULT_PROFILE_ID, WORK_PROFILE_ID, Profile, SaveProfileCmd
+from shared.profile_protocol import Profile, SaveProfileCmd
+from shared.profile_seed import DEFAULT_SEED_PROFILE_ID, WORK_SEED_PROFILE_ID
 from shared.protocol import (
     AppMode,
     AppStatePayload,
@@ -73,7 +74,7 @@ def test_card_switches_the_profile_whatever_is_on_the_screen(gizmo: Gizmo) -> No
     gizmo.use(RED_LONG, RfidEvent(uid="SIM-WORK"))
     assert gizmo.profile() == "Work"
     (announced,) = gizmo.publisher.sent(PiTopics.PROFILES)
-    assert announced.active_id == WORK_PROFILE_ID
+    assert announced.active_id == WORK_SEED_PROFILE_ID
 
     gizmo.use(RfidEvent(uid="SIM-WORK"), RfidEvent(uid="AA-BB"))
     assert gizmo.device.context.feedback == FeedbackPayload(text="Unknown card", ok=False)
@@ -89,7 +90,7 @@ def test_card_switches_the_profile_whatever_is_on_the_screen(gizmo: Gizmo) -> No
 def test_profile_renamed_on_the_pc_is_shown_at_once(gizmo: Gizmo) -> None:
     gizmo.turn_on_pc()
     default = gizmo.tick(at=1.0).tobytes()
-    renamed = Profile(id=DEFAULT_PROFILE_ID, name="Home", rfid_uid="SIM-DEFAULT")
+    renamed = Profile(id=DEFAULT_SEED_PROFILE_ID, name="Home", rfid_uid="SIM-DEFAULT")
     gizmo.receive(PcTopics.PROFILE_CMD, SaveProfileCmd(profile=renamed))
     assert gizmo.tick(at=2.0).tobytes() != default
 
@@ -97,7 +98,8 @@ def test_profile_renamed_on_the_pc_is_shown_at_once(gizmo: Gizmo) -> None:
 def test_pc_learns_the_profiles_when_the_broker_is_back(gizmo: Gizmo) -> None:
     gizmo.device.handle_event(MqttLinkEvent(connected=True))
     (announced,) = gizmo.publisher.sent(PiTopics.PROFILES)
-    assert announced.active_id == DEFAULT_PROFILE_ID
+    assert announced.active_id == DEFAULT_SEED_PROFILE_ID
+    assert announced.default_id == DEFAULT_SEED_PROFILE_ID
 
 
 @pytest.mark.parametrize("gesture", list(ButtonGesture))

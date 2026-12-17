@@ -13,12 +13,8 @@ from pc_daemon.steps import (
     TapParams,
 )
 from shared.mqtt_topics import PcTopics, PiTopics
-from shared.profile_protocol import (
-    DEFAULT_PROFILE_ID,
-    WORK_PROFILE_ID,
-    Profile,
-    ProfilesPayload,
-)
+from shared.profile_protocol import Profile, ProfilesPayload
+from shared.profile_seed import DEFAULT_SEED_PROFILE_ID, WORK_SEED_PROFILE_ID
 from shared.protocol import (
     AppMode,
     ButtonControl,
@@ -31,12 +27,12 @@ from shared.protocol import (
 )
 
 GREEN = ButtonInputPayload(button=ButtonControl.GREEN, gesture=ButtonGesture.SHORT)
-DEFAULT = Profile(id=DEFAULT_PROFILE_ID, name="Default")
-WORK = Profile(id=WORK_PROFILE_ID, name="Work")
+DEFAULT = Profile(id=DEFAULT_SEED_PROFILE_ID, name="Default")
+WORK = Profile(id=WORK_SEED_PROFILE_ID, name="Work")
 
 
 def _with_active(profile: Profile) -> ProfilesPayload:
-    return ProfilesPayload(profiles=(DEFAULT, WORK), active_id=profile.id)
+    return ProfilesPayload(profiles=(DEFAULT, WORK), active_id=profile.id, default_id=DEFAULT.id)
 
 
 def test_gizmo_controls_the_app_in_the_foreground(pc: Pc) -> None:

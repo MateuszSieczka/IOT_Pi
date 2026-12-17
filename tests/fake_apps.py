@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from typing import Final
+from uuid import uuid4
 
 from fake_mqtt import RecordingPublisher
 
@@ -9,7 +10,7 @@ from pi_device.apps import AppContext
 from pi_device.input_events import ButtonEvent
 from pi_device.spotify.models import SpotifyCommand
 from shared.mqtt_topics import PiOwner
-from shared.profile_protocol import DEFAULT_PROFILE_ID, Profile
+from shared.profile_protocol import Profile
 from shared.protocol import ButtonControl, ButtonGesture
 
 GREEN: Final[ButtonEvent] = ButtonEvent(ButtonControl.GREEN, ButtonGesture.SHORT)
@@ -29,7 +30,7 @@ def create_context(
         publisher=RecordingPublisher[PiOwner](),
         request_redraw=request_redraw,
         open_app_menu=open_app_menu,
-        get_profile=lambda: Profile(id=DEFAULT_PROFILE_ID, name="Default"),
+        get_profile=lambda: Profile(id=uuid4(), name="Default"),
     )
 
 
