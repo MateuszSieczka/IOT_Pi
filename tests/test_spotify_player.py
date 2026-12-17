@@ -37,6 +37,8 @@ from pi_device.spotify.player import (
     ACTIVE_POLL_INTERVAL_S,
     BACKGROUND_POLL_INTERVAL_S,
     COMMAND_FAILED_FEEDBACK,
+    CONFIRMATION_CHECKS,
+    CONFIRMATION_INTERVAL_S,
     LAUNCH_WAIT_S,
     OFFLINE_FEEDBACK,
     PC_OFFLINE_FEEDBACK,
@@ -474,12 +476,14 @@ class SlowlyReportingClient(MockSpotifyClient):
         super().__init__(initial_volume=50)
         self.play("mock-pc", COZY_PLAYLIST)
         self.device_reads = 0
+        self.playback_reads = 0
         self._reported = super().get_playback()
 
     def catch_up(self) -> None:
         self._reported = super().get_playback()
 
     def get_playback(self) -> SpotifyPlayback | None:
+        self.playback_reads += 1
         return self._reported
 
     def get_devices(self) -> tuple[SpotifyDevice, ...]:
@@ -507,22 +511,33 @@ def test_commands_are_visible_before_spotify_reports_them(harness: PlayerHarness
 
     # If Spotify never confirms a change, its own report wins in the end
     harness.execute(SpotifyPlayPauseCmd(), at=3.0)
-    harness.poll(at=20.0)
-    assert harness.state.status == SpotifyStatus.PLAYING
-    assert harness.state.volume_percent == 50
+    for check in range(1, CONFIRMATION_CHECKS):
+        harness.tick(at=3.0 + check * CONFIRMATION_INTERVAL_S)
+        assert (harness.state.status, harness.state.volume_percent) == (SpotifyStatus.PAUSED, 65)
+    harness.tick(at=3.0 + CONFIRMATION_CHECKS * CONFIRMATION_INTERVAL_S)
+    assert (harness.state.status, harness.state.volume_percent) == (SpotifyStatus.PLAYING, 50)
 
 
-def test_result_of_command_is_checked_again_soon(harness: PlayerHarness) -> None:
+def test_command_is_checked_until_spotify_reports_its_result(harness: PlayerHarness) -> None:
     client = SlowlyReportingClient()
     harness.use(client)
+    harness.player.set_active(True)
     first_track = harness.state.track_name
     harness.execute(SpotifyNextCmd(), at=1.0)
+    harness.tick(at=2.0)
     assert harness.state.track_name == first_track
     client.catch_up()
-    harness.tick(at=1.5)
+    harness.tick(at=2.5)
     assert harness.state.track_name == first_track
-    harness.tick(at=2.0)
+    harness.tick(at=3.0)
     assert harness.state.track_name != first_track
+
+    # Once confirmed, polling goes back to its usual pace
+    reads = client.playback_reads
+    harness.tick(at=3.0 + CONFIRMATION_INTERVAL_S)
+    assert client.playback_reads == reads
+    harness.tick(at=3.0 + ACTIVE_POLL_INTERVAL_S)
+    assert client.playback_reads == reads + 1
 
 
 def test_devices_are_read_less_often_than_playback(harness: PlayerHarness) -> None:

@@ -1,9 +1,6 @@
 from dataclasses import dataclass, replace
-from typing import Final
 
 from pi_device.spotify.client import SpotifyPlayback
-
-EXPECTATION_LIFETIME_S: Final[float] = 3.0
 
 
 @dataclass(slots=True)
@@ -16,29 +13,21 @@ class ExpectedPlayback:
 
     is_playing: bool | None = None
     volume_percent: int | None = None
-    expires_at: float = 0.0
+    # Only Spotify knows which track comes next, so this is the one that should disappear.
+    skipped_track: str | None = None
 
-    def expect(
-        self, *, now: float, is_playing: bool | None = None, volume_percent: int | None = None
-    ) -> None:
-        if is_playing is not None:
-            self.is_playing = is_playing
-        if volume_percent is not None:
-            self.volume_percent = volume_percent
-        self.expires_at = now + EXPECTATION_LIFETIME_S
+    @property
+    def is_confirmed(self) -> bool:
+        return self == ExpectedPlayback()
 
-    def clear(self) -> None:
-        self.is_playing = None
-        self.volume_percent = None
-
-    def correct(self, reported: SpotifyPlayback, *, now: float) -> SpotifyPlayback:
+    def correct(self, reported: SpotifyPlayback) -> SpotifyPlayback:
         """Return the reported playback with changes that Spotify does not report yet."""
-        if now >= self.expires_at:
-            self.clear()
         if self.is_playing == reported.is_playing:
             self.is_playing = None
         if self.volume_percent == reported.volume_percent:
             self.volume_percent = None
+        if self.skipped_track != reported.track_name:
+            self.skipped_track = None
         if self.is_playing is not None:
             reported = replace(reported, is_playing=self.is_playing)
         if self.volume_percent is not None and reported.volume_percent is not None:

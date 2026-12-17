@@ -42,8 +42,10 @@ logger = logging.getLogger(__name__)
 
 ACTIVE_POLL_INTERVAL_S: Final[float] = 2.5
 BACKGROUND_POLL_INTERVAL_S: Final[float] = 15.0
-# Spotify needs a moment to report the result of a command, e.g. the next track.
-RECHECK_DELAY_S: Final[float] = 1.0
+# Spotify accepts a command without telling when it is carried out, so Gizmo asks until the
+# result is visible. After the last check it believes Spotify: the command may have had no effect.
+CONFIRMATION_INTERVAL_S: Final[float] = 1.0
+CONFIRMATION_CHECKS: Final[int] = 3
 # The playback state already names the active device, so the full list is read less often.
 DEVICES_MAX_AGE_S: Final[float] = 10.0
 VOLUME_DEBOUNCE_S: Final[float] = 0.20
@@ -99,6 +101,7 @@ class SpotifyPlayer:
         self._expected = ExpectedPlayback()
 
         self._next_poll_at = 0.0
+        self._checks_left = 0
         self._failed_polls = 0
         self._devices_read_at: float | None = None
         self._pending: _PendingPlayback | None = None
@@ -109,7 +112,8 @@ class SpotifyPlayer:
     def set_client(self, client: SpotifyClient | None) -> None:
         """Start over with another account, or with none."""
         self._client = client
-        self._expected.clear()
+        self._expected = ExpectedPlayback()
+        self._checks_left = 0
         self._listening.reset()
         self._playlists.clear()
         self._show_devices(())
@@ -146,7 +150,10 @@ class SpotifyPlayer:
         if self._volume_due_at is not None and now >= self._volume_due_at:
             self._apply_volume_turns()
         if now >= self._next_poll_at:
-            self.poll()
+            if self._checks_left > 0:
+                self._check_command()
+            else:
+                self.poll()
 
     def execute(self, command: SpotifyCommand) -> None:
         """Carry out a command of the user; a failure is reported as feedback."""
@@ -240,7 +247,19 @@ class SpotifyPlayer:
 
     def _poll_after_command(self) -> None:
         self.poll()
-        self._next_poll_at = min(self._next_poll_at, self._clock() + RECHECK_DELAY_S)
+        self._checks_left = CONFIRMATION_CHECKS
+        self._next_poll_at = self._clock() + CONFIRMATION_INTERVAL_S
+
+    def _check_command(self) -> None:
+        """See whether Spotify already reports the result of the last command."""
+        self._checks_left -= 1
+        if self._checks_left == 0:
+            self._expected = ExpectedPlayback()
+        self.poll()
+        if self._expected.is_confirmed:
+            self._checks_left = 0
+        else:
+            self._next_poll_at = self._clock() + CONFIRMATION_INTERVAL_S
 
     def _handle_unreachable(self, error: SpotifyUnreachableError) -> None:
         self._failed_polls += 1
@@ -254,7 +273,7 @@ class SpotifyPlayer:
         playback = client.get_playback()
         if playback is None:
             return None
-        return self._expected.correct(playback, now=self._clock())
+        return self._expected.correct(playback)
 
     def _read_devices(
         self, client: SpotifyClient, playback: SpotifyPlayback | None
@@ -280,7 +299,7 @@ class SpotifyPlayer:
             self._play_or_choose_device(client, playlist_uri=None)
             return
         client.pause(playback.device_id)
-        self._expected.expect(now=self._clock(), is_playing=False)
+        self._expected.is_playing = False
         self._poll_after_command()
 
     def _skip(self, client: SpotifyClient, change_track: Callable[[str], None]) -> None:
@@ -289,6 +308,7 @@ class SpotifyPlayer:
             self._on_feedback(NO_DEVICE_FEEDBACK)
             return
         change_track(active.id)
+        self._expected.skipped_track = self._state.track_name
         self._poll_after_command()
 
     def _apply_volume_turns(self) -> None:
@@ -313,7 +333,7 @@ class SpotifyPlayer:
             return
         target = max(0, min(100, playback.volume_percent + delta * VOLUME_STEP_PCT))
         client.set_volume(target, playback.device_id)
-        self._expected.expect(now=self._clock(), volume_percent=target)
+        self._expected.volume_percent = target
 
     def _play_or_choose_device(self, client: SpotifyClient, playlist_uri: str | None) -> None:
         devices = self._fetch_devices(client)
@@ -338,7 +358,7 @@ class SpotifyPlayer:
     ) -> None:
         self._pending = None
         client.play(device_id, context_uri=playlist_uri)
-        self._expected.expect(now=self._clock(), is_playing=True)
+        self._expected.is_playing = True
         self._poll_after_command()
 
     def _launch_spotify_on_pc(self) -> None:

@@ -82,7 +82,7 @@ Wątek czujników co 30 s czyta **BME280**. `ClimateMonitor` (`climate.py`) klas
 ## Odtwarzanie
 
 - **Odpytywanie:** co 2,5 s przy otwartej aplikacji, w tle co 15 s. Lista urządzeń najwyżej co 10 s, jeśli gra znane urządzenie. Po `429` Gizmo milknie na czas z `Retry-After`.
-- Spotify przez chwilę po komendzie podaje stary stan, dlatego odtwarzacz pamięta oczekiwany wynik przez 3 s (`expected_playback.py`) i sprawdza stan ponownie po 1 s.
+- Spotify przez chwilę po komendzie podaje stary stan, dlatego Gizmo od razu pokazuje oczekiwany wynik (`expected_playback.py`) i co sekundę pyta, czy Spotify już go podaje. Po trzecim sprawdzeniu wierzy Spotify, bo komenda mogła nie zadziałać.
 - **Brak aktywnego urządzenia:** odtwarzanie czeka, a Gizmo otwiera listę urządzeń. Czekanie kończy wybór, anulowanie, wyjście z aplikacji albo muzyka włączona gdzie indziej.
 - **Brak urządzeń:** `Open PC` prosi komputer o uruchomienie Spotify i przez 6 s wypatruje nowego urządzenia.
 - **Brak internetu:** po dwóch nieudanych próbach z rzędu Gizmo pokazuje `No internet` i próbuje dalej samo.
