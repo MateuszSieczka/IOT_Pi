@@ -89,6 +89,7 @@ export function App() {
           )}
           {tab === "spotify" && (
             <SpotifyPanel
+              gizmoOnline={vm.status?.pi_online ?? false}
               account={vm.spotifyAccount}
               onSaveClientId={vm.saveSpotifyClientId}
               onConnect={vm.connectSpotify}

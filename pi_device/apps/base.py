@@ -51,9 +51,9 @@ class GizmoApp(ABC):
     """Base contract for Mini-OS apps running on the Raspberry Pi terminal.
 
     Apps describe their screen with compose(); drawing, text scrolling and redraw timing belong
-    to the system. The title, icon and accent color represent the app in the menu. In the
-    status bar, the color of status_icon shows the connection. An app with needs_pc
-    is replaced by an offline notice and gets no input while the PC is unreachable.
+    to the system. The title, icon and accent color represent the app in the menu, status_icon
+    in the status bar. An app with needs_pc is replaced by an offline notice and gets no input
+    while the PC is unreachable.
     """
 
     mode: AppMode
@@ -83,6 +83,10 @@ class GizmoApp(ABC):
 
     def get_hints(self, ctx: AppContext) -> Hints:
         return Hints()
+
+    def is_connected(self, ctx: AppContext) -> bool:
+        """Tell whether the app reaches what it works with; the status icon shows it."""
+        return ctx.pc_online
 
     def get_status_text(self, ctx: AppContext) -> str:
         """Return the text of the status bar while the app is open."""

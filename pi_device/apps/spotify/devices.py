@@ -1,15 +1,15 @@
 from pi_device.apps.spotify.controls import DEVICES_CONTROLS, DevicesAction
 from pi_device.apps.spotify.view import SpotifyReaction, SpotifyView
 from pi_device.apps.views import Back, GoHome
+from pi_device.spotify.models import (
+    SpotifyCancelPendingCmd,
+    SpotifyDevice,
+    SpotifyDevices,
+    SpotifySelectDeviceCmd,
+)
 from pi_device.ui.layout import Element, ListBox, ListRow, message
 from pi_device.ui.selectable_list import SelectableList
 from pi_device.ui.theme import COLOR_GREEN, COLOR_MUTED
-from shared.protocol import (
-    SpotifyCancelPendingCmd,
-    SpotifyDeviceItem,
-    SpotifyDevicesPayload,
-    SpotifySelectDeviceCmd,
-)
 
 
 class DevicesView(SpotifyView[DevicesAction]):
@@ -17,10 +17,10 @@ class DevicesView(SpotifyView[DevicesAction]):
 
     def __init__(self) -> None:
         super().__init__(DevicesAction, DEVICES_CONTROLS)
-        self._devices: SelectableList[SpotifyDeviceItem] = SelectableList(key=lambda item: item.id)
+        self._devices: SelectableList[SpotifyDevice] = SelectableList(key=lambda item: item.id)
         self._playback_waits = False
 
-    def update(self, devices: SpotifyDevicesPayload) -> None:
+    def update(self, devices: SpotifyDevices) -> None:
         self._devices.replace_items(devices.items)
 
     def set_playback_waits(self, waits: bool) -> None:
@@ -46,7 +46,7 @@ class DevicesView(SpotifyView[DevicesAction]):
         selected = self._devices.selected
         if selected is None:
             return SpotifyReaction()
-        # While playback waits, the app closes this view once the PC reports the new state.
+        # While playback waits, the app closes this view once the player reports the new state.
         return SpotifyReaction(
             command=SpotifySelectDeviceCmd(device_id=selected.id),
             navigate=None if self._playback_waits else GoHome(),

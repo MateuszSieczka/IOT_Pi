@@ -13,7 +13,6 @@ from pc_daemon.models import (
     Profile,
     TriggerType,
 )
-from pc_daemon.mood import MoodAssessment, MoodClassifier
 from pc_daemon.plugins.base import ExecutionContext
 from shared.controls import MappingSlot
 from shared.mqtt_client import MqttPublisher, MqttRoute
@@ -27,6 +26,7 @@ from shared.protocol import (
     EnvironmentPayload,
     FeedbackPayload,
     ModePayload,
+    MoodPayload,
     RfidPayload,
     StatusPayload,
 )
@@ -45,7 +45,7 @@ class RuntimeStatus:
     active_process: str
     last_rfid_uid: str | None
     environment: EnvironmentPayload | None = None
-    vibe: MoodAssessment | None = None
+    vibe: MoodPayload | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,7 +92,6 @@ class DaemonEngine:
         publisher: MqttPublisher[PcOwner],
         on_status_change: StatusListener | None = None,
         on_rfid_scan: RfidListener | None = None,
-        mood_classifier: MoodClassifier | None = None,
     ) -> None:
         self._snapshot = snapshot
         self._reload_snapshot = reload_snapshot
@@ -100,7 +99,6 @@ class DaemonEngine:
         self._publisher = publisher
         self._on_status_change = on_status_change
         self._on_rfid_scan = on_rfid_scan
-        self._mood_classifier = mood_classifier or MoodClassifier()
 
         self._active_profile: Profile = snapshot.default_profile
         self._active_process: str = GLOBAL_APP_PROCESS
@@ -110,7 +108,7 @@ class DaemonEngine:
         self._pi_online: bool = False
         self._last_rfid_uid: str | None = None
         self._environment: EnvironmentPayload | None = None
-        self._vibe: MoodAssessment | None = None
+        self._vibe: MoodPayload | None = None
 
         self._status_lock = threading.Lock()
         self._status_snapshot: RuntimeStatus = self._build_status()
@@ -125,6 +123,7 @@ class DaemonEngine:
             MqttRoute(PiTopics.APP_BUTTON, self._handle_button),
             MqttRoute(PiTopics.APP_ENCODER, self._handle_encoder),
             MqttRoute(PiTopics.ENVIRONMENT, self._handle_environment),
+            MqttRoute(PiTopics.MOOD, self._handle_mood),
             MqttRoute(PiTopics.MODE, self._handle_mode),
             MqttRoute(PiTopics.STATUS, self._handle_pi_status),
         )
@@ -136,14 +135,6 @@ class DaemonEngine:
     @property
     def active_app(self) -> AppConfig:
         return self._active_app
-
-    @property
-    def environment(self) -> EnvironmentPayload | None:
-        return self._environment
-
-    @property
-    def vibe(self) -> MoodAssessment | None:
-        return self._vibe
 
     def get_status(self) -> RuntimeStatus:
         """Thread-safe snapshot of current runtime state for API and tray."""
@@ -201,23 +192,14 @@ class DaemonEngine:
         self._notify_status()
 
     def _handle_environment(self, msg: EnvironmentPayload) -> None:
-        assessment = self._mood_classifier.update(msg)
-        if msg == self._environment and assessment == self._vibe:
-            return
-        prev_mood = self._vibe.mood if self._vibe is not None else None
-        self._environment = msg
-        self._vibe = assessment
-        if assessment.mood != prev_mood:
-            logger.info("Vibe changed to %s (%s)", assessment.mood.value, assessment.reason)
-        else:
-            logger.debug(
-                "Environment updated: %.2fC, %.2f hPa (%s), %.2f%%",
-                msg.temperature_c,
-                msg.pressure_hpa,
-                assessment.pressure_trend.value,
-                msg.humidity_pct,
-            )
-        self._notify_status()
+        if msg != self._environment:
+            self._environment = msg
+            self._notify_status()
+
+    def _handle_mood(self, msg: MoodPayload) -> None:
+        if msg != self._vibe:
+            self._vibe = msg
+            self._notify_status()
 
     def _handle_pi_status(self, msg: StatusPayload) -> None:
         self._pi_online = msg.status == DeviceStatus.ONLINE

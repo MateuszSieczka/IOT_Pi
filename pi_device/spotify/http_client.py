@@ -6,14 +6,15 @@ from typing import Annotated, Any, Final, TypeVar
 import httpx
 from pydantic import BaseModel, BeforeValidator, ValidationError
 
-from pc_daemon.spotify.client import (
+from pi_device.spotify.client import (
     SpotifyClientError,
     SpotifyPlayback,
     SpotifyPremiumRequiredError,
+    SpotifyUnreachableError,
     SpotifyUser,
 )
-from pc_daemon.spotify.session import SpotifySession
-from shared.protocol import SpotifyDeviceItem, SpotifyPlaylistItem
+from pi_device.spotify.models import SpotifyDevice, SpotifyPlaylist
+from pi_device.spotify.session import SpotifySession
 
 logger = logging.getLogger(__name__)
 
@@ -123,9 +124,6 @@ class HttpSpotifyClient:
         self._blocked_until = 0.0
         self._playlist_names: dict[str, str] = {}
 
-    def is_authenticated(self) -> bool:
-        return self._session.is_open
-
     def get_user(self) -> SpotifyUser:
         return self._user
 
@@ -147,20 +145,20 @@ class HttpSpotifyClient:
             playlist_name=self._playlist_name(playlist_uri) if playlist_uri else "",
         )
 
-    def get_devices(self) -> tuple[SpotifyDeviceItem, ...]:
+    def get_devices(self) -> tuple[SpotifyDevice, ...]:
         devices = _parse(_Devices, self._request("GET", "/me/player/devices")).devices
         return tuple(
-            SpotifyDeviceItem(id=d.id, name=d.name or "Device", is_active=d.is_active)
+            SpotifyDevice(id=d.id, name=d.name or "Device", is_active=d.is_active)
             for d in devices
             if d.id and not d.is_restricted
         )
 
-    def search_playlists(self, query: str, limit: int = 10) -> tuple[SpotifyPlaylistItem, ...]:
+    def search_playlists(self, query: str, limit: int = 10) -> tuple[SpotifyPlaylist, ...]:
         params = {"q": query, "type": "playlist", "limit": limit}
         page = _parse(_SearchResult, self._request("GET", "/search", params=params)).playlists
         playlists = [p for p in page.items if p is not None and p.uri and p.name]
         self._playlist_names.update((p.uri, p.name) for p in playlists)
-        return tuple(SpotifyPlaylistItem(uri=p.uri, name=p.name) for p in playlists)
+        return tuple(SpotifyPlaylist(uri=p.uri, name=p.name) for p in playlists)
 
     def play(self, device_id: str, context_uri: str | None = None) -> None:
         body = {"context_uri": context_uri} if context_uri is not None else None
@@ -216,7 +214,7 @@ class HttpSpotifyClient:
         if response.is_success:
             return response
         if response.status_code == httpx.codes.TOO_MANY_REQUESTS:
-            # Never sleep here: the caller also handles commands from the Pi.
+            # Never sleep here: the same thread also carries out commands of the user.
             self._blocked_until = self._clock() + _retry_after(response)
         raise _to_error(response)
 
@@ -238,7 +236,7 @@ def _send(
     try:
         return http.request(method, f"{API_URL}{path}", params=params, json=body, headers=headers)
     except httpx.HTTPError as exc:
-        raise SpotifyClientError(f"Spotify is unreachable ({type(exc).__name__})") from exc
+        raise SpotifyUnreachableError(f"Spotify is unreachable ({type(exc).__name__})") from exc
 
 
 def _parse(model: type[ModelT], response: httpx.Response) -> ModelT:

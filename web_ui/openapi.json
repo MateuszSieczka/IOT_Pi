@@ -812,6 +812,44 @@
         "title": "MasterAudioTarget",
         "type": "object"
       },
+      "Mood": {
+        "enum": [
+          "cozy",
+          "focus",
+          "chill",
+          "upbeat",
+          "night"
+        ],
+        "title": "Mood",
+        "type": "string"
+      },
+      "MoodPayload": {
+        "description": "Mood of the surroundings with what it was based on.",
+        "properties": {
+          "mood": {
+            "$ref": "#/components/schemas/Mood"
+          },
+          "pressure_delta_hpa": {
+            "title": "Pressure Delta Hpa",
+            "type": "number"
+          },
+          "pressure_trend": {
+            "$ref": "#/components/schemas/PressureTrend"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mood",
+          "pressure_trend",
+          "pressure_delta_hpa",
+          "reason"
+        ],
+        "title": "MoodPayload",
+        "type": "object"
+      },
       "PressureTrend": {
         "enum": [
           "falling",
@@ -1037,6 +1075,7 @@
         "type": "string"
       },
       "SpotifyAccountDTO": {
+        "description": "Account announced by Gizmo, with the address that its Spotify application must allow.",
         "properties": {
           "client_id": {
             "anyOf": [
@@ -1077,6 +1116,7 @@
             "type": "string"
           },
           "simulated": {
+            "default": false,
             "title": "Simulated",
             "type": "boolean"
           },
@@ -1086,11 +1126,7 @@
         },
         "required": [
           "state",
-          "redirect_uri",
-          "client_id",
-          "display_name",
-          "login_valid_until",
-          "simulated"
+          "redirect_uri"
         ],
         "title": "SpotifyAccountDTO",
         "type": "object"
@@ -1123,17 +1159,6 @@
         },
         "title": "SpotifyClientIdDTO",
         "type": "object"
-      },
-      "SpotifyMood": {
-        "enum": [
-          "cozy",
-          "focus",
-          "chill",
-          "upbeat",
-          "night"
-        ],
-        "title": "SpotifyMood",
-        "type": "string"
       },
       "StatusDTO": {
         "properties": {
@@ -1196,7 +1221,7 @@
           "vibe": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/VibeDTO"
+                "$ref": "#/components/schemas/MoodPayload"
               },
               {
                 "type": "null"
@@ -1301,32 +1326,6 @@
           "type"
         ],
         "title": "ValidationError",
-        "type": "object"
-      },
-      "VibeDTO": {
-        "properties": {
-          "mood": {
-            "$ref": "#/components/schemas/SpotifyMood"
-          },
-          "pressure_delta_hpa": {
-            "title": "Pressure Delta Hpa",
-            "type": "number"
-          },
-          "pressure_trend": {
-            "$ref": "#/components/schemas/PressureTrend"
-          },
-          "reason": {
-            "title": "Reason",
-            "type": "string"
-          }
-        },
-        "required": [
-          "mood",
-          "pressure_trend",
-          "pressure_delta_hpa",
-          "reason"
-        ],
-        "title": "VibeDTO",
         "type": "object"
       }
     }
@@ -1937,7 +1936,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SpotifyAccountDTO"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SpotifyAccountDTO"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Spotify Account Api Spotify Account Get"
                 }
               }
             },
@@ -1961,14 +1968,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SpotifyAccountDTO"
-                }
-              }
-            },
+          "204": {
             "description": "Successful Response"
           },
           "422": {

@@ -91,7 +91,7 @@ class GizmoDevice:
     def routes(self) -> tuple[MqttRoute[Any], ...]:
         """Return system and app-owned inbound MQTT routes."""
         system_routes: tuple[MqttRoute[Any], ...] = (
-            MqttRoute(PcTopics.FEEDBACK, self._handle_feedback),
+            MqttRoute(PcTopics.FEEDBACK, self.show_feedback),
             MqttRoute(PcTopics.STATUS, self._handle_pc_status),
         )
         app_routes = tuple(route for app in self._registry.all() for route in app.routes(self._ctx))
@@ -216,7 +216,7 @@ class GizmoDevice:
         if self._active_app.is_available(self._ctx):
             self._active_app.on_input(event, self._ctx)
 
-    def _handle_feedback(self, fb: FeedbackPayload) -> None:
+    def show_feedback(self, fb: FeedbackPayload) -> None:
         self._ctx.feedback = fb
         self._ctx.feedback_expires_at = self._current_ts + (fb.duration_ms / 1000.0)
         self._dirty = True

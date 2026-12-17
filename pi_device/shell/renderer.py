@@ -121,7 +121,7 @@ class OledRenderer:
         draw.line((0, TOP_BAR_HEIGHT, OLED_WIDTH - 1, TOP_BAR_HEIGHT), fill=BORDER)
 
         icon = load_icon(active_app.status_icon)
-        icon_color = COLOR_GREEN if ctx.pc_online else COLOR_OFFLINE
+        icon_color = COLOR_GREEN if active_app.is_connected(ctx) else COLOR_OFFLINE
         draw.bitmap((2, (TOP_BAR_HEIGHT - icon.height) // 2), icon, fill=icon_color)
 
         cursor_x = OLED_WIDTH - 3

@@ -35,8 +35,8 @@ from pc_daemon.engine import (
 )
 from pc_daemon.plugins import AudioPlugin, KeyboardPlugin, PluginRegistry
 from pc_daemon.services import ConfigServices
-from pc_daemon.spotify import SpotifyContext
-from pc_daemon.spotify.factory import create_spotify
+from pc_daemon.spotify.account import CALLBACK_PATH, RemoteSpotifyAccount
+from pc_daemon.spotify.desktop_app import launch_spotify
 from pc_daemon.storage import Database
 from pc_daemon.tray import TrayController
 from pc_daemon.version import APP_NAME, get_app_version
@@ -45,6 +45,7 @@ from pc_daemon.window_watcher import WindowWatcher
 from shared.mqtt_client import MqttBrokerConfig, MqttClient, MqttRouter
 from shared.mqtt_topics import PcOwner, PcTopics
 from shared.protocol import FeedbackPayload
+from shared.spotify_protocol import SpotifyAccountPayload
 
 logger = logging.getLogger(__name__)
 
@@ -59,8 +60,6 @@ def _configure_logging(level_name: str, log_path: Path) -> None:
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
         handlers=handlers,
     )
-    # One line per request would drown everything else: Spotify is asked every few seconds.
-    logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
 def _is_port_open(host: str, port: int, timeout_s: float = 0.25) -> bool:
@@ -95,17 +94,6 @@ def _activate_running_instance(dashboard_url: str) -> None:
     except (OSError, ValueError, urllib.error.URLError):
         pass
     webbrowser.open(dashboard_url)
-
-
-def to_spotify_context(status: RuntimeStatus) -> SpotifyContext:
-    return SpotifyContext(
-        mqtt_connected=status.mqtt_connected,
-        pi_online=status.pi_online,
-        pi_mode=status.pi_mode,
-        profile_id=status.active_profile_id,
-        environment=status.environment,
-        mood=status.vibe.mood if status.vibe is not None else None,
-    )
 
 
 class DaemonApplication:
@@ -165,22 +153,21 @@ class DaemonApplication:
             on_status_change=self._on_status_change,
             on_rfid_scan=self._on_rfid_scan,
         )
-        self._spotify = create_spotify(
-            cfg,
-            database=self._database,
+        self._spotify = RemoteSpotifyAccount(
             publisher=self._mqtt,
-            on_feedback=self._publish_feedback,
-            on_account_change=self._on_spotify_account_change,
+            is_gizmo_online=lambda: self._engine.get_status().pi_online,
+            redirect_uri=f"{cfg.dashboard_url}{CALLBACK_PATH}",
             open_browser=webbrowser.open,
+            launch_spotify=launch_spotify,
+            on_change=self._on_spotify_account_change,
         )
-        self._spotify.service.update_context(to_spotify_context(self._engine.get_status()))
-        self._router = MqttRouter((*self._engine.routes(), *self._spotify.service.routes()))
+        self._router = MqttRouter((*self._engine.routes(), *self._spotify.routes()))
         self._api_deps = ApiDeps(
             config=ConfigServices.create(
                 self._database, on_changed=lambda: self._engine.post(ReloadDbEvent())
             ),
             engine=self._engine,
-            spotify=self._spotify.account,
+            spotify=self._spotify,
             ws_hub=self._ws_hub,
             get_broker=lambda: (self._mqtt.host, self._mqtt.port),
             set_broker=self._set_broker,
@@ -191,7 +178,6 @@ class DaemonApplication:
 
     def run(self) -> None:
         self._engine.start()
-        self._spotify.service.start()
         self._api_server.start()
         self._mqtt.start(self._router.topics)
         self._watcher.start()
@@ -218,7 +204,6 @@ class DaemonApplication:
             self._watcher.stop()
             self._api_server.stop()
             self._mqtt.stop()
-            self._spotify.stop()
             self._engine.stop()
             self._dispatcher.close()
             self._plugins.close_all()
@@ -247,14 +232,13 @@ class DaemonApplication:
         self._engine.post(MqttConnectionEvent(connected))
 
     def _on_status_change(self, status: RuntimeStatus) -> None:
-        self._spotify.service.update_context(to_spotify_context(status))
         if self._tray is not None:
             self._tray.update_status(status)
         self._ws_hub.publish_threadsafe(StatusWsMessage(data=build_status_dto(self._api_deps)))
 
-    def _on_spotify_account_change(self) -> None:
-        account = SpotifyAccountDTO.model_validate(self._spotify.account.get_status())
-        self._ws_hub.publish_threadsafe(SpotifyAccountWsMessage(data=account))
+    def _on_spotify_account_change(self, account: SpotifyAccountPayload) -> None:
+        data = SpotifyAccountDTO.of(account, self._spotify.redirect_uri)
+        self._ws_hub.publish_threadsafe(SpotifyAccountWsMessage(data=data))
 
     def _on_rfid_scan(self, uid: str) -> None:
         self._ws_hub.publish_threadsafe(RfidWsMessage(data=RfidEventDTO(uid=uid)))

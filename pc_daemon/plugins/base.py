@@ -15,7 +15,7 @@ class ExecutionContext:
 
 
 class ActionPlugin(ABC, Generic[StepT_contra]):
-    """Base interface for pluggable PC action executors (keyboard, audio, Spotify, etc.)."""
+    """Base interface for pluggable PC action executors (keyboard, audio, etc.)."""
 
     name: PluginName
 

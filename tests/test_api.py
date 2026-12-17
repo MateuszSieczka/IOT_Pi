@@ -1,34 +1,26 @@
 import json
-from dataclasses import replace
-from datetime import datetime
 from pathlib import Path
 from typing import cast
 
 import pytest
+from fake_gizmo import offline_spotify_account
 from fastapi.testclient import TestClient
 
 from pc_daemon.api import WsHub, create_app
 from pc_daemon.api.deps import ApiDeps
 from pc_daemon.config import (
-    SpotifyConfig,
     load_broker_config,
-    load_spotify_config,
     parse_args,
     save_broker_config,
-    save_spotify_config,
 )
 from pc_daemon.dispatcher import ActionDispatcher
 from pc_daemon.engine import CallbackEvent, DaemonEngine, ReloadDbEvent
-from pc_daemon.models import SpotifyMockScenario
-from pc_daemon.mood import MoodClassifier
 from pc_daemon.plugins import PluginRegistry
 from pc_daemon.services import ConfigServices
-from pc_daemon.spotify import MockSpotifyClient
-from pc_daemon.spotify.mock_account import MockSpotifyAccount
 from pc_daemon.storage import Database
 from shared.mqtt_client import MqttPublisher, MqttRouter
 from shared.mqtt_topics import PayloadT, PcOwner, PiTopics, TopicSpec
-from shared.protocol import EnvironmentPayload
+from shared.protocol import EnvironmentPayload, Mood, MoodPayload, PressureTrend
 
 
 class NullPublisher(MqttPublisher[PcOwner]):
@@ -45,7 +37,6 @@ def test_api_crud_openapi_and_websocket(tmp_path: Path) -> None:
         reload_snapshot=db.reload_snapshot,
         dispatcher=dispatcher,
         publisher=NullPublisher(),
-        mood_classifier=MoodClassifier(clock=lambda: datetime(2026, 12, 16, 10, 30)),
     )
     ws_hub = WsHub()
     broker_host = "127.0.0.1"
@@ -59,9 +50,7 @@ def test_api_crud_openapi_and_websocket(tmp_path: Path) -> None:
     deps = ApiDeps(
         config=ConfigServices.create(db, on_changed=lambda: engine.post(ReloadDbEvent())),
         engine=engine,
-        spotify=MockSpotifyAccount(
-            MockSpotifyClient(), redirect_uri="", database=db, on_change=lambda: None
-        ),
+        spotify=offline_spotify_account(),
         ws_hub=ws_hub,
         get_broker=lambda: (broker_host, broker_port),
         set_broker=set_broker,
@@ -86,6 +75,15 @@ def test_api_crud_openapi_and_websocket(tmp_path: Path) -> None:
             env = EnvironmentPayload(temperature_c=22.5, pressure_hpa=1015.2, humidity_pct=46.0)
             engine.handle_event(
                 CallbackEvent(lambda: router.dispatch(PiTopics.ENVIRONMENT.name, env.model_dump_json()))
+            )
+            vibe = MoodPayload(
+                mood=Mood.FOCUS,
+                pressure_trend=PressureTrend.STABLE,
+                pressure_delta_hpa=0.5,
+                reason="workday",
+            )
+            engine.handle_event(
+                CallbackEvent(lambda: router.dispatch(PiTopics.MOOD.name, vibe.model_dump_json()))
             )
             st_env = client.get("/api/status").json()
             assert st_env["environment"] == {
@@ -328,21 +326,13 @@ def test_broker_config_roundtrip_and_escaping(tmp_path: Path) -> None:
     save_broker_config(cfg_path, "192.168.1.50", 1884)
     assert load_broker_config(cfg_path) == ("192.168.1.50", 1884)
 
-    # Saving Spotify settings preserves [broker] and vice versa
-    save_spotify_config(cfg_path, SpotifyConfig(client_id="spot-client-123"))
-    # Toggling one setting keeps the other
-    save_spotify_config(cfg_path, replace(load_spotify_config(cfg_path), mock=True))
-    assert load_spotify_config(cfg_path) == SpotifyConfig(client_id="spot-client-123", mock=True)
+    # Sections of older versions do not get in the way
+    with cfg_path.open("a", encoding="utf-8") as file:
+        file.write("[spotify]\nmock = true\n")
     assert load_broker_config(cfg_path) == ("192.168.1.50", 1884)
 
     save_broker_config(cfg_path, "192.168.1.99", 1883)
-    assert load_broker_config(cfg_path) == ("192.168.1.99", 1883)
-    assert load_spotify_config(cfg_path) == SpotifyConfig(client_id="spot-client-123", mock=True)
-
-    parsed = parse_args(["--config", str(cfg_path)])
-    assert parsed.broker_host == "192.168.1.99"
-    assert parsed.spotify_client_id == "spot-client-123"
-    assert parsed.spotify_mock == SpotifyMockScenario.READY
+    assert parse_args(["--config", str(cfg_path)]).broker_host == "192.168.1.99"
 
     with pytest.raises(ValueError):
         save_broker_config(cfg_path, "   ", 1883)

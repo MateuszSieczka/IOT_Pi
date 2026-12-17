@@ -14,7 +14,6 @@ dependencies = [
 
 [project.optional-dependencies]
 pc = [
-    "httpx>=0.27.0",
     "SQLAlchemy>=2.0.30",
     "alembic>=1.13.0",
     "fastapi>=0.115.0",
@@ -34,6 +33,9 @@ pc = [
     "pywebview>=5.3; sys_platform == 'win32'",
 ]
 pi = [
+    "httpx>=0.27.0",
+    "SQLAlchemy>=2.0.30",
+    "alembic>=1.13.0",
     "Pillow>=10.4.0",
     "luma.oled>=3.13.0",
     # cbor2 6.x requires a Rust compiler on platforms without prebuilt wheels (e.g. 32-bit RPi armv7l).

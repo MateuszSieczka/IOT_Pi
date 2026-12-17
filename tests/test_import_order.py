@@ -8,9 +8,11 @@ import pytest
     "module",
     [
         "pc_daemon.engine",
-        "pc_daemon.spotify",
+        "pc_daemon.spotify.account",
         "pc_daemon.api",
         "pi_device.apps",
+        "pi_device.spotify.system",
+        "pi_device.config",
         "pi_device.apps.views",
         "pi_device.shell",
         "pi_device.ui.layout",

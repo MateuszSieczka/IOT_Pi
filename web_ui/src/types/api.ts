@@ -34,9 +34,7 @@ export type ActionName = ActionStep["action"];
 
 export type BrokerSettings = Schemas["BrokerSettingsDTO"];
 export type EnvironmentData = Schemas["EnvironmentPayload"];
-export type SpotifyMood = Schemas["SpotifyMood"];
 export type PressureTrend = Schemas["PressureTrend"];
-export type VibeStatus = Schemas["VibeDTO"];
 export type DaemonStatus = Schemas["StatusDTO"];
 export type SpotifyAccount = Schemas["SpotifyAccountDTO"];
 export type SpotifyAccountState = Schemas["SpotifyAccountState"];

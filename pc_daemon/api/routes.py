@@ -13,7 +13,6 @@ from pc_daemon.api.schemas import (
     ProfileOut,
     StatusDTO,
     StatusWsMessage,
-    VibeDTO,
 )
 from pc_daemon.api.spotify_routes import register_spotify_routes
 
@@ -22,7 +21,6 @@ def build_status_dto(deps: ApiDeps) -> StatusDTO:
     """Combine live DaemonEngine status with the active MQTT broker endpoint."""
     rt = deps.engine.get_status()
     host, port = deps.get_broker()
-    vibe = VibeDTO.model_validate(rt.vibe) if rt.vibe is not None else None
     return StatusDTO(
         mqtt_connected=rt.mqtt_connected,
         pi_online=rt.pi_online,
@@ -35,7 +33,7 @@ def build_status_dto(deps: ApiDeps) -> StatusDTO:
         active_process=rt.active_process,
         last_rfid_uid=rt.last_rfid_uid,
         environment=rt.environment,
-        vibe=vibe,
+        vibe=rt.vibe,
     )
 
 

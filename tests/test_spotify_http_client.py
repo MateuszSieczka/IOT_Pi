@@ -6,12 +6,17 @@ import pytest
 from fake_spotify import FakeSpotify, MemoryCredentialStore
 from test_spotify_account import STORED
 
-from pc_daemon.spotify import SpotifyClientError, SpotifyPlayback, SpotifyUser
-from pc_daemon.spotify.client import SpotifyPremiumRequiredError
-from pc_daemon.spotify.http_client import UNKNOWN_PLAYLIST_NAME, HttpSpotifyClient
-from pc_daemon.spotify.oauth import SpotifyAuthApi
-from pc_daemon.spotify.session import RETRY_AFTER_FAILURE_S, SpotifySession
-from shared.protocol import SpotifyDeviceItem, SpotifyPlaylistItem
+from pi_device.spotify.client import (
+    SpotifyClientError,
+    SpotifyPlayback,
+    SpotifyPremiumRequiredError,
+    SpotifyUnreachableError,
+    SpotifyUser,
+)
+from pi_device.spotify.http_client import UNKNOWN_PLAYLIST_NAME, HttpSpotifyClient
+from pi_device.spotify.models import SpotifyDevice, SpotifyPlaylist
+from pi_device.spotify.oauth import SpotifyAuthApi
+from pi_device.spotify.session import RETRY_AFTER_FAILURE_S, SpotifySession
 
 PLAYLIST_URI: Final[str] = "spotify:playlist:abc"
 DEVICE: Final[dict[str, Any]] = {
@@ -97,7 +102,7 @@ def test_devices_that_cannot_be_controlled_are_skipped(api: ClientHarness) -> No
     devices = [DEVICE, {**DEVICE, "id": None}, {**DEVICE, "id": "tv", "is_restricted": True}]
     api.spotify.answer("GET", "/me/player/devices", {"devices": devices})
     assert api.client.get_devices() == (
-        SpotifyDeviceItem(id="pc", name="Desktop PC", is_active=True),
+        SpotifyDevice(id="pc", name="Desktop PC", is_active=True),
     )
 
 
@@ -106,7 +111,7 @@ def test_playlists_skip_empty_entries(api: ClientHarness) -> None:
     api.spotify.answer("GET", "/search", {"playlists": {"items": items}})
 
     found = api.client.search_playlists("late jazz")
-    assert found == (SpotifyPlaylistItem(uri=PLAYLIST_URI, name="Jazz"),)
+    assert found == (SpotifyPlaylist(uri=PLAYLIST_URI, name="Jazz"),)
     query = dict(api.spotify.calls("/search")[0].url.params)
     assert query == {"q": "late jazz", "type": "playlist", "limit": "10"}
 
@@ -183,14 +188,13 @@ def test_new_refresh_token_replaces_the_stored_one(api: ClientHarness) -> None:
 @pytest.mark.parametrize(
     "failure",
     [
-        httpx.ConnectError("offline"),
         httpx.Response(503),
         httpx.Response(429, json={"error": {"message": "slow down"}}),
         httpx.Response(200, json={"unexpected": True}),
     ],
 )
 def test_login_is_kept_when_renewal_fails_for_a_moment(
-    api: ClientHarness, failure: httpx.Response | Exception
+    api: ClientHarness, failure: httpx.Response
 ) -> None:
     api.spotify.answer("GET", "/me/player", status=204)
     api.spotify.token_failure = failure
@@ -198,11 +202,29 @@ def test_login_is_kept_when_renewal_fails_for_a_moment(
         with pytest.raises(SpotifyClientError):
             api.client.get_playback()
     assert len(api.spotify.calls("/api/token")) == 1
-    assert (api.store.credentials, api.client.is_authenticated()) == (STORED, True)
+    assert api.store.credentials == STORED
 
     api.spotify.token_failure = None
     api.now += RETRY_AFTER_FAILURE_S
     assert api.client.get_playback() is None
+
+
+def test_lack_of_internet_is_recognized_and_tried_again_at_once(api: ClientHarness) -> None:
+    api.spotify.answer("GET", "/me/player", status=204)
+    api.spotify.token_failure = httpx.ConnectError("offline")
+    with pytest.raises(SpotifyUnreachableError):
+        api.client.get_playback()
+    assert api.store.credentials == STORED
+
+    api.spotify.token_failure = None
+    assert api.client.get_playback() is None
+    api.spotify.answers[("GET", "/me/player")] = _fail_to_connect
+    with pytest.raises(SpotifyUnreachableError):
+        api.client.get_playback()
+
+
+def _fail_to_connect(_request: httpx.Request) -> httpx.Response:
+    raise httpx.ConnectTimeout("offline")
 
 
 def test_request_limit_pauses_all_requests_without_blocking(api: ClientHarness) -> None:

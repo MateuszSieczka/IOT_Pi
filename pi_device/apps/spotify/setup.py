@@ -5,21 +5,21 @@ from pi_device.apps.spotify.controls import (
 )
 from pi_device.apps.spotify.view import OPEN_PLAYLISTS, SpotifyReaction, SpotifyView
 from pi_device.apps.views import Controls
+from pi_device.spotify.models import SpotifyCommand, SpotifyLaunchOnPcCmd, SpotifyRequestLoginCmd
 from pi_device.ui.layout import Element, message
-from pi_device.ui.theme import COLOR_GREEN, COLOR_OFFLINE
-from shared.protocol import SpotifyCommand, SpotifyOpenPcAppCmd, SpotifyRequestLoginCmd
+from pi_device.ui.theme import COLOR_MUTED, COLOR_OFFLINE
 
 
 class SetupView(SpotifyView[SetupAction]):
-    """Message with the one step missing before music can play."""
+    """Message saying why music cannot play yet, with the step that helps, if there is one."""
 
     def __init__(
         self,
         controls: Controls[SetupAction],
         *,
         screen: Element,
-        step_label: str,
-        step: SpotifyCommand,
+        step_label: str = "",
+        step: SpotifyCommand | None = None,
     ) -> None:
         super().__init__(controls.values(), controls)
         self._screen = screen
@@ -44,10 +44,18 @@ class SetupView(SpotifyView[SetupAction]):
         return self._screen
 
 
+def create_connecting_view() -> SetupView:
+    return SetupView({}, screen=message("Spotify", "Connecting...", COLOR_MUTED))
+
+
+def create_offline_view() -> SetupView:
+    return SetupView({}, screen=message("No internet", "Trying again...", COLOR_OFFLINE))
+
+
 def create_link_account_view() -> SetupView:
     return SetupView(
         LINK_ACCOUNT_CONTROLS,
-        screen=message("Spotify", "Not linked", COLOR_GREEN),
+        screen=message("Spotify", "Not linked", COLOR_OFFLINE),
         step_label="Login",
         step=SpotifyRequestLoginCmd(),
     )
@@ -56,7 +64,7 @@ def create_link_account_view() -> SetupView:
 def create_no_device_view() -> SetupView:
     return SetupView(
         NO_DEVICE_CONTROLS,
-        screen=message("No device", "Open Spotify", COLOR_OFFLINE),
+        screen=message("No device", "Open Spotify", COLOR_MUTED),
         step_label="Open PC",
-        step=SpotifyOpenPcAppCmd(),
+        step=SpotifyLaunchOnPcCmd(),
     )

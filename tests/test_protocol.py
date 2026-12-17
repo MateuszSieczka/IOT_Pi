@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 import pytest
 from pydantic import ValidationError
 
@@ -14,20 +16,20 @@ from shared.protocol import (
     EnvironmentPayload,
     FeedbackPayload,
     ModePayload,
+    Mood,
+    MoodPayload,
+    PressureTrend,
     RfidPayload,
-    SpotifyCancelPendingCmd,
-    SpotifyDeviceItem,
-    SpotifyDevicesPayload,
-    SpotifyMood,
-    SpotifyPlaylistItem,
-    SpotifyPlaylistsPayload,
-    SpotifyPlayPauseCmd,
-    SpotifyPlayPlaylistCmd,
-    SpotifySelectDeviceCmd,
-    SpotifyStatePayload,
-    SpotifyStatus,
-    SpotifyVolumeDeltaCmd,
     StatusPayload,
+)
+from shared.spotify_protocol import (
+    SpotifyAccountPayload,
+    SpotifyAccountState,
+    SpotifyConnectCmd,
+    SpotifyDisconnectCmd,
+    SpotifyFinishLoginCmd,
+    SpotifyRemoveAccountCmd,
+    SpotifySetClientIdCmd,
 )
 
 
@@ -106,41 +108,37 @@ def test_mqtt_router_rejects_duplicate_topics() -> None:
         )
 
 
-def test_environment_and_spotify_payload_roundtrips() -> None:
+def test_environment_and_mood_roundtrips() -> None:
     env = EnvironmentPayload(temperature_c=18.5, pressure_hpa=1002.4, humidity_pct=55.0)
     assert PiTopics.ENVIRONMENT.parse(env.model_dump_json()) == env
+    mood = MoodPayload(
+        mood=Mood.COZY,
+        pressure_trend=PressureTrend.FALLING,
+        pressure_delta_hpa=-2.5,
+        reason="low pressure",
+    )
+    assert PiTopics.MOOD.parse(mood.model_dump_json()) == mood
 
-    for cmd in (
-        SpotifyPlayPauseCmd(),
-        SpotifyVolumeDeltaCmd(delta=-2),
-        SpotifyPlayPlaylistCmd(playlist_uri="spotify:playlist:abc123"),
-        SpotifySelectDeviceCmd(device_id="dev-1"),
-        SpotifyCancelPendingCmd(),
+
+def test_spotify_account_messages_roundtrip() -> None:
+    account = SpotifyAccountPayload(
+        state=SpotifyAccountState.CONNECTED,
+        client_id="app1",
+        display_name="Ola",
+        login_valid_until=datetime(2027, 6, 1, tzinfo=UTC),
+    )
+    assert PiTopics.SPOTIFY_ACCOUNT.parse(account.model_dump_json()) == account
+    finish = SpotifyFinishLoginCmd(state="s", redirect_uri="http://127.0.0.1:8765", code="secret")
+    assert "secret" not in repr(finish)
+    for command in (
+        SpotifySetClientIdCmd(client_id="app1"),
+        SpotifySetClientIdCmd(client_id=None),
+        SpotifyConnectCmd(),
+        finish,
+        SpotifyDisconnectCmd(),
+        SpotifyRemoveAccountCmd(),
     ):
-        assert PiTopics.SPOTIFY_CMD.parse(cmd.model_dump_json()) == cmd
-
-    state = SpotifyStatePayload(
-        status=SpotifyStatus.PLAYING,
-        track_name="Nuvole Bianche",
-        artist_name="Ludovico Einaudi",
-        volume_percent=65,
-        device_name="DESKTOP-PC",
-        mood=SpotifyMood.COZY,
-        temperature_c=18.5,
-    )
-    assert PcTopics.SPOTIFY_STATE.parse(state.model_dump_json()) == state
-
-    playlists = SpotifyPlaylistsPayload(
-        mood=SpotifyMood.COZY,
-        learned=(SpotifyPlaylistItem(uri="spotify:playlist:abc123", name="Cozy Rain"),),
-        discovered=(SpotifyPlaylistItem(uri="spotify:playlist:def456", name="Warm Folk"),),
-    )
-    assert PcTopics.SPOTIFY_PLAYLISTS.parse(playlists.model_dump_json()) == playlists
-
-    devices = SpotifyDevicesPayload(
-        items=(SpotifyDeviceItem(id="dev-1", name="DESKTOP-PC", is_active=True),)
-    )
-    assert PcTopics.SPOTIFY_DEVICES.parse(devices.model_dump_json()) == devices
+        assert PcTopics.SPOTIFY_ACCOUNT_CMD.parse(command.model_dump_json()) == command
 
 
 def test_environment_payload_requires_all_bme280_fields() -> None:
@@ -154,13 +152,12 @@ def test_environment_payload_requires_all_bme280_fields() -> None:
             PiTopics.ENVIRONMENT.parse(raw)
 
 
-def test_spotify_command_rejects_missing_or_extra_fields() -> None:
+def test_spotify_account_command_rejects_missing_or_extra_fields() -> None:
     for raw in (
-        '{"action": "play_playlist"}',
-        '{"action": "select_device"}',
-        '{"action": "volume_delta"}',
-        '{"action": "play_pause", "delta": 5}',
+        '{"action": "set_client_id"}',
+        '{"action": "finish_login", "state": "s"}',
+        '{"action": "connect", "client_id": "app1"}',
         '{"action": "unknown"}',
     ):
         with pytest.raises(ValidationError):
-            PiTopics.SPOTIFY_CMD.parse(raw)
+            PcTopics.SPOTIFY_ACCOUNT_CMD.parse(raw)

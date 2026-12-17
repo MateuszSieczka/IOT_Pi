@@ -1,10 +1,7 @@
 from dataclasses import dataclass
 from typing import Protocol
 
-from shared.protocol import (
-    SpotifyDeviceItem,
-    SpotifyPlaylistItem,
-)
+from pi_device.spotify.models import SpotifyDevice, SpotifyPlaylist
 
 
 class SpotifyClientError(RuntimeError):
@@ -13,6 +10,10 @@ class SpotifyClientError(RuntimeError):
     def __init__(self, message: str, *, status_code: int | None = None) -> None:
         super().__init__(message)
         self.status_code = status_code
+
+
+class SpotifyUnreachableError(SpotifyClientError):
+    """Raised when a request does not get to Spotify, usually for lack of internet."""
 
 
 class SpotifyPremiumRequiredError(SpotifyClientError):
@@ -42,17 +43,15 @@ class SpotifyPlayback:
 
 
 class SpotifyClient(Protocol):
-    """Port abstracting Spotify Web API operations from orchestration and storage."""
-
-    def is_authenticated(self) -> bool: ...
+    """Spotify as seen by one logged-in account."""
 
     def get_user(self) -> SpotifyUser: ...
 
     def get_playback(self) -> SpotifyPlayback | None: ...
 
-    def get_devices(self) -> tuple[SpotifyDeviceItem, ...]: ...
+    def get_devices(self) -> tuple[SpotifyDevice, ...]: ...
 
-    def search_playlists(self, query: str, limit: int = 10) -> tuple[SpotifyPlaylistItem, ...]: ...
+    def search_playlists(self, query: str, limit: int = 10) -> tuple[SpotifyPlaylist, ...]: ...
 
     def play(self, device_id: str, context_uri: str | None = None) -> None: ...
 

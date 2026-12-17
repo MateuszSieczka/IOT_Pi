@@ -567,6 +567,23 @@ export interface components {
             kind: "master";
         };
         /**
+         * Mood
+         * @enum {string}
+         */
+        Mood: "cozy" | "focus" | "chill" | "upbeat" | "night";
+        /**
+         * MoodPayload
+         * @description Mood of the surroundings with what it was based on.
+         */
+        MoodPayload: {
+            mood: components["schemas"]["Mood"];
+            /** Pressure Delta Hpa */
+            pressure_delta_hpa: number;
+            pressure_trend: components["schemas"]["PressureTrend"];
+            /** Reason */
+            reason: string;
+        };
+        /**
          * PressureTrend
          * @enum {string}
          */
@@ -634,17 +651,23 @@ export interface components {
          * @enum {string}
          */
         SpecialKey: "ctrl" | "shift" | "alt" | "win" | "tab" | "enter" | "esc" | "space" | "backspace" | "delete" | "up" | "down" | "left" | "right" | "media_play_pause" | "media_next" | "media_previous" | "media_volume_up" | "media_volume_down" | "media_volume_mute" | "f1" | "f2" | "f3" | "f4" | "f5" | "f6" | "f7" | "f8" | "f9" | "f10" | "f11" | "f12";
-        /** SpotifyAccountDTO */
+        /**
+         * SpotifyAccountDTO
+         * @description Account announced by Gizmo, with the address that its Spotify application must allow.
+         */
         SpotifyAccountDTO: {
             /** Client Id */
-            client_id: string | null;
+            client_id?: string | null;
             /** Display Name */
-            display_name: string | null;
+            display_name?: string | null;
             /** Login Valid Until */
-            login_valid_until: string | null;
+            login_valid_until?: string | null;
             /** Redirect Uri */
             redirect_uri: string;
-            /** Simulated */
+            /**
+             * Simulated
+             * @default false
+             */
             simulated: boolean;
             state: components["schemas"]["SpotifyAccountState"];
         };
@@ -658,11 +681,6 @@ export interface components {
             /** Client Id */
             client_id?: string | null;
         };
-        /**
-         * SpotifyMood
-         * @enum {string}
-         */
-        SpotifyMood: "cozy" | "focus" | "chill" | "upbeat" | "night";
         /** StatusDTO */
         StatusDTO: {
             /** Active App */
@@ -685,7 +703,7 @@ export interface components {
             pi_mode: components["schemas"]["AppMode"];
             /** Pi Online */
             pi_online: boolean;
-            vibe?: components["schemas"]["VibeDTO"] | null;
+            vibe?: components["schemas"]["MoodPayload"] | null;
         };
         /** TapParams */
         TapParams: {
@@ -714,15 +732,6 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
-        };
-        /** VibeDTO */
-        VibeDTO: {
-            mood: components["schemas"]["SpotifyMood"];
-            /** Pressure Delta Hpa */
-            pressure_delta_hpa: number;
-            pressure_trend: components["schemas"]["PressureTrend"];
-            /** Reason */
-            reason: string;
         };
     };
     responses: never;
@@ -1226,7 +1235,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SpotifyAccountDTO"];
+                    "application/json": components["schemas"]["SpotifyAccountDTO"] | null;
                 };
             };
         };
@@ -1263,13 +1272,11 @@ export interface operations {
         };
         responses: {
             /** @description Successful Response */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["SpotifyAccountDTO"];
-                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

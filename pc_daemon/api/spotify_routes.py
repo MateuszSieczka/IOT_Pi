@@ -17,14 +17,16 @@ _RESULT_PAGE: Final[Template] = Template(
 
 
 def register_spotify_routes(router: APIRouter, deps: ApiDeps) -> None:
-    @router.get("/spotify/account", response_model=SpotifyAccountDTO)
-    def get_spotify_account() -> SpotifyAccountDTO:
-        return SpotifyAccountDTO.model_validate(deps.spotify.get_status())
+    @router.get("/spotify/account", response_model=SpotifyAccountDTO | None)
+    def get_spotify_account() -> SpotifyAccountDTO | None:
+        account = deps.spotify.get()
+        if account is None:
+            return None
+        return SpotifyAccountDTO.of(account, deps.spotify.redirect_uri)
 
-    @router.put("/spotify/client-id", response_model=SpotifyAccountDTO)
-    def update_spotify_client_id(body: SpotifyClientIdDTO) -> SpotifyAccountDTO:
+    @router.put("/spotify/client-id", status_code=status.HTTP_204_NO_CONTENT)
+    def update_spotify_client_id(body: SpotifyClientIdDTO) -> None:
         deps.spotify.set_client_id(body.client_id)
-        return SpotifyAccountDTO.model_validate(deps.spotify.get_status())
 
     @router.post("/spotify/login", status_code=status.HTTP_204_NO_CONTENT)
     def open_spotify_login() -> None:
@@ -43,7 +45,7 @@ def register_spotify_routes(router: APIRouter, deps: ApiDeps) -> None:
         state: str = "", code: str | None = None, error: str | None = None
     ) -> HTMLResponse:
         try:
-            deps.spotify.complete_login(state=state, code=code, error=error)
+            deps.spotify.finish_login(state=state, code=code, error=error)
         except SpotifyAccountError as exc:
             return _result_page("Spotify is not connected", str(exc), status.HTTP_409_CONFLICT)
         return _result_page("Spotify connected", "You can close this tab.", status.HTTP_200_OK)

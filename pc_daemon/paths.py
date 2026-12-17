@@ -26,11 +26,6 @@ def web_ui_dist_dir() -> Path:
     return resource_root() / "web_ui" / "dist"
 
 
-def alembic_ini_path() -> Path:
-    """Return the path to the bundled Alembic configuration file."""
-    return resource_root() / "pc_daemon" / "alembic.ini"
-
-
 def migrations_dir() -> Path:
     """Return the directory containing Alembic migration scripts."""
     return resource_root() / "pc_daemon" / "storage" / "migrations"

@@ -1,17 +1,15 @@
-from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 from alembic import command
-from alembic.config import Config as AlembicConfig
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.exc import IntegrityError
 
 from pc_daemon.models import GLOBAL_APP_PROCESS, TriggerType
-from pc_daemon.storage import Database, list_spotify_play_history, record_spotify_play
-from pc_daemon.storage.database import ALEMBIC_INI_PATH
-from pc_daemon.storage.orm import ProfileORM
+from pc_daemon.paths import migrations_dir
+from pc_daemon.storage import Database
 from shared.controls import MappingSlot
+from shared.database import alembic_config
 
 
 def test_alembic_migrate_seed_and_snapshot(tmp_path: Path) -> None:
@@ -67,8 +65,7 @@ def test_alembic_migrate_seed_and_snapshot(tmp_path: Path) -> None:
 
 def test_migration_0002_converts_slots_and_enforces_check_constraint(tmp_path: Path) -> None:
     db_url = f"sqlite:///{(tmp_path / 'mig.db').as_posix()}"
-    cfg = AlembicConfig(str(ALEMBIC_INI_PATH))
-    cfg.set_main_option("sqlalchemy.url", db_url)
+    cfg = alembic_config(db_url, migrations_dir())
 
     # Start at 0001_initial and populate a legacy (control, gesture) row
     command.upgrade(cfg, "0001_initial")
@@ -112,127 +109,21 @@ def test_migration_0002_converts_slots_and_enforces_check_constraint(tmp_path: P
         engine.dispose()
 
 
-def test_spotify_play_history_record_list_and_profile_set_null(tmp_path: Path) -> None:
-    db = Database(f"sqlite:///{(tmp_path / 'spotify_hist.db').as_posix()}")
-    try:
-        snapshot = db.initialize()
-        work = snapshot.profiles_by_uid["SIM-WORK"]
-        t1 = datetime(2026, 12, 12, 10, 0, tzinfo=UTC)
-        t2 = datetime(2026, 12, 12, 11, 0, tzinfo=UTC)
-
-        with db.session() as session:
-            first = record_spotify_play(
-                session,
-                spotify_user_id="user-a",
-                profile_id=work.id,
-                playlist_uri="spotify:playlist:cold",
-                playlist_name="Cozy Mix",
-                temperature_c=17.8,
-                pressure_hpa=1001.5,
-                humidity_pct=58.0,
-                played_at=t1,
-            )
-            second = record_spotify_play(
-                session,
-                spotify_user_id="user-b",
-                profile_id=snapshot.default_profile.id,
-                playlist_uri="spotify:playlist:warm",
-                playlist_name="Sunny Mix",
-                temperature_c=25.2,
-                pressure_hpa=1020.0,
-                humidity_pct=42.0,
-                played_at=t2,
-            )
-
-            all_rows = list_spotify_play_history(session)
-            assert [r.id for r in all_rows] == [second.id, first.id]
-            assert all_rows[1].spotify_user_id == "user-a"
-            assert all_rows[1].temperature_c == pytest.approx(17.8)
-            assert all_rows[1].pressure_hpa == pytest.approx(1001.5)
-            assert all_rows[1].humidity_pct == pytest.approx(58.0)
-
-            user_a_rows = list_spotify_play_history(session, spotify_user_id="user-a")
-            assert [r.id for r in user_a_rows] == [first.id]
-
-            work_rows = list_spotify_play_history(session, profile_id=work.id)
-            assert [r.id for r in work_rows] == [first.id]
-
-            # Deleting a profile preserves play history with profile_id = NULL.
-            work_orm = session.get(ProfileORM, work.id)
-            assert work_orm is not None
-            session.delete(work_orm)
-            session.commit()
-
-            after_delete = list_spotify_play_history(session)
-            preserved = next(r for r in after_delete if r.id == first.id)
-            assert preserved.profile_id is None
-    finally:
-        db.close()
-
-
-def test_migration_0004_enforces_non_null_environment_columns(tmp_path: Path) -> None:
-    db_url = f"sqlite:///{(tmp_path / 'mig_env.db').as_posix()}"
-    cfg = AlembicConfig(str(ALEMBIC_INI_PATH))
-    cfg.set_main_option("sqlalchemy.url", db_url)
-
-    command.upgrade(cfg, "0003_spotify_play_history")
+def test_play_history_moves_out_of_the_pc_database(tmp_path: Path) -> None:
+    db_url = f"sqlite:///{(tmp_path / 'history.db').as_posix()}"
+    cfg = alembic_config(db_url, migrations_dir())
     engine = create_engine(db_url, future=True)
+
+    def has_history() -> bool:
+        return "spotify_play_history" in inspect(engine).get_table_names()
+
     try:
-        with engine.begin() as conn:
-            conn.execute(
-                text(
-                    "INSERT INTO spotify_play_history "
-                    "(played_at, playlist_uri, playlist_name, temperature_c, pressure_hpa, humidity_pct) "
-                    "VALUES ('2026-12-12 10:00:00', 'spotify:playlist:ok', 'Full', 21.0, 1013.0, 50.0)"
-                )
-            )
-            conn.execute(
-                text(
-                    "INSERT INTO spotify_play_history "
-                    "(played_at, playlist_uri, playlist_name, temperature_c, pressure_hpa, humidity_pct) "
-                    "VALUES ('2026-12-12 11:00:00', 'spotify:playlist:legacy', 'Partial', 20.0, NULL, NULL)"
-                )
-            )
-
-        command.upgrade(cfg, "0004_spotify_history_required_env")
-        with engine.begin() as conn:
-            uris = conn.execute(text("SELECT playlist_uri FROM spotify_play_history")).scalars().all()
-            assert uris == ["spotify:playlist:ok"]
-
-            with pytest.raises(IntegrityError):
-                conn.execute(
-                    text(
-                        "INSERT INTO spotify_play_history "
-                        "(played_at, playlist_uri, playlist_name, temperature_c, pressure_hpa, humidity_pct) "
-                        "VALUES ('2026-12-12 12:00:00', 'spotify:playlist:bad', 'Bad', 21.0, 1013.0, NULL)"
-                    )
-                )
-
-        # Upgrade to head (0005) backfills legacy rows and enforces non-null spotify_user_id
+        command.upgrade(cfg, "0005_spotify_history_user_id")
+        assert has_history()
         command.upgrade(cfg, "head")
-        with engine.begin() as conn:
-            user_ids = conn.execute(
-                text("SELECT spotify_user_id FROM spotify_play_history")
-            ).scalars().all()
-            assert user_ids == ["legacy"]
-
-            with pytest.raises(IntegrityError):
-                conn.execute(
-                    text(
-                        "INSERT INTO spotify_play_history "
-                        "(played_at, playlist_uri, playlist_name, temperature_c, pressure_hpa, humidity_pct) "
-                        "VALUES ('2026-12-12 13:00:00', 'spotify:playlist:nouser', 'NoUser', 21.0, 1013.0, 50.0)"
-                    )
-                )
-
-        command.downgrade(cfg, "0003_spotify_play_history")
-        with engine.begin() as conn:
-            conn.execute(
-                text(
-                    "INSERT INTO spotify_play_history "
-                    "(played_at, playlist_uri, playlist_name, temperature_c, pressure_hpa, humidity_pct) "
-                    "VALUES ('2026-12-12 12:00:00', 'spotify:playlist:null_ok', 'NullOk', 21.0, NULL, NULL)"
-                )
-            )
+        assert not has_history()
+        command.downgrade(cfg, "0002_mapping_slot")
+        command.upgrade(cfg, "head")
+        assert not has_history()
     finally:
         engine.dispose()

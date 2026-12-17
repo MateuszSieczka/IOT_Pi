@@ -22,7 +22,7 @@ class AppRegistry:
         return tuple(self._apps.values())
 
 
-def create_default_registry() -> AppRegistry:
+def create_registry(spotify: SpotifyApp) -> AppRegistry:
     registry = AppRegistry()
     registry.register(AppControlApp())
     registry.register(
@@ -34,7 +34,7 @@ def create_default_registry() -> AppRegistry:
             accent=(110, 225, 175),
         )
     )
-    registry.register(SpotifyApp())
+    registry.register(spotify)
     registry.register(
         PlaceholderApp(
             AppMode.POMODORO,

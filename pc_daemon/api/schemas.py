@@ -1,5 +1,4 @@
-from datetime import datetime
-from typing import Literal, TypeAlias
+from typing import Literal, Self, TypeAlias
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -11,11 +10,10 @@ from pc_daemon.models import (
     TriggerType,
     WsEventType,
 )
-from pc_daemon.mood import PressureTrend
-from pc_daemon.spotify.account import SpotifyAccountState
 from pc_daemon.steps import ActionStep
 from shared.controls import RESERVED_SYSTEM_SLOTS, MappingSlot
-from shared.protocol import AppMode, EnvironmentPayload, SpotifyMood
+from shared.protocol import AppMode, EnvironmentPayload, MoodPayload
+from shared.spotify_protocol import SpotifyAccountPayload
 
 
 class _ApiInput(BaseModel):
@@ -34,15 +32,6 @@ class BrokerSettingsDTO(_ApiInput):
         return value
 
 
-class VibeDTO(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    mood: SpotifyMood
-    pressure_trend: PressureTrend
-    pressure_delta_hpa: float
-    reason: str
-
-
 class StatusDTO(BaseModel):
     mqtt_connected: bool
     pi_online: bool
@@ -55,7 +44,7 @@ class StatusDTO(BaseModel):
     active_process: str
     last_rfid_uid: str | None
     environment: EnvironmentPayload | None = None
-    vibe: VibeDTO | None = None
+    vibe: MoodPayload | None = None
 
 
 class SpotifyClientIdDTO(_ApiInput):
@@ -67,15 +56,14 @@ class SpotifyClientIdDTO(_ApiInput):
         return value or None
 
 
-class SpotifyAccountDTO(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+class SpotifyAccountDTO(SpotifyAccountPayload):
+    """Account announced by Gizmo, with the address that its Spotify application must allow."""
 
-    state: SpotifyAccountState
     redirect_uri: str
-    client_id: str | None
-    display_name: str | None
-    login_valid_until: datetime | None
-    simulated: bool
+
+    @classmethod
+    def of(cls, account: SpotifyAccountPayload, redirect_uri: str) -> Self:
+        return cls(redirect_uri=redirect_uri, **account.model_dump())
 
 
 class ProfileIn(_ApiInput):

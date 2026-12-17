@@ -5,6 +5,7 @@ from pathlib import Path
 from types import ModuleType
 
 import pytest
+from fake_gizmo import offline_spotify_account
 from fastapi.testclient import TestClient
 
 from pc_daemon import paths, version
@@ -15,8 +16,6 @@ from pc_daemon.dispatcher import ActionDispatcher
 from pc_daemon.engine import DaemonEngine, ReloadDbEvent
 from pc_daemon.plugins import PluginRegistry
 from pc_daemon.services import ConfigServices
-from pc_daemon.spotify import MockSpotifyClient
-from pc_daemon.spotify.mock_account import MockSpotifyAccount
 from pc_daemon.storage import Database
 from pc_daemon.window import DesktopWindow
 from shared.mqtt_client import MqttPublisher
@@ -68,7 +67,6 @@ def test_resource_root_uses_meipass_when_frozen(
 
     assert paths.resource_root() == tmp_path
     assert paths.web_ui_dist_dir() == tmp_path / "web_ui" / "dist"
-    assert paths.alembic_ini_path() == tmp_path / "pc_daemon" / "alembic.ini"
 
 
 def test_desktop_window_hides_on_close_and_destroys_on_quit() -> None:
@@ -108,9 +106,7 @@ def test_window_show_endpoint_triggers_callback(tmp_path: Path) -> None:
     deps = ApiDeps(
         config=ConfigServices.create(db, on_changed=lambda: engine.post(ReloadDbEvent())),
         engine=engine,
-        spotify=MockSpotifyAccount(
-            MockSpotifyClient(), redirect_uri="", database=db, on_change=lambda: None
-        ),
+        spotify=offline_spotify_account(),
         ws_hub=WsHub(),
         get_broker=lambda: ("127.0.0.1", 1883),
         set_broker=lambda _h, _p: None,

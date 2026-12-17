@@ -6,14 +6,13 @@ import secrets
 from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Final, TypeAlias
-from urllib.parse import urlencode
 
 import httpx
 from pydantic import BaseModel, Field, ValidationError
 
-from pc_daemon.spotify.client import SpotifyClientError
+from pi_device.spotify.client import SpotifyClientError, SpotifyUnreachableError
+from shared.spotify_protocol import SpotifyLoginPagePayload
 
-AUTHORIZE_URL: Final[str] = "https://accounts.spotify.com/authorize"
 TOKEN_URL: Final[str] = "https://accounts.spotify.com/api/token"
 SCOPES: Final[tuple[str, ...]] = (
     "user-read-playback-state",
@@ -27,27 +26,21 @@ LOGIN_LIFETIME: Final[timedelta] = timedelta(days=180)
 
 @dataclass(frozen=True, slots=True)
 class LoginAttempt:
-    """One-time secrets tying a login in the browser to the daemon that started it."""
+    """One-time secrets tying a login in the browser to the Gizmo that started it."""
 
     client_id: str
-    redirect_uri: str
     state: str = field(default_factory=lambda: secrets.token_urlsafe(32), repr=False)
     verifier: str = field(default_factory=lambda: secrets.token_urlsafe(64), repr=False)
 
-    @property
-    def authorize_url(self) -> str:
+    def page(self) -> SpotifyLoginPagePayload:
+        """Return what may leave Gizmo: everything except the verifier."""
         digest = hashlib.sha256(self.verifier.encode("ascii")).digest()
-        challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
-        query = {
-            "client_id": self.client_id,
-            "response_type": "code",
-            "redirect_uri": self.redirect_uri,
-            "state": self.state,
-            "scope": " ".join(SCOPES),
-            "code_challenge_method": "S256",
-            "code_challenge": challenge,
-        }
-        return f"{AUTHORIZE_URL}?{urlencode(query)}"
+        return SpotifyLoginPagePayload(
+            client_id=self.client_id,
+            state=self.state,
+            code_challenge=base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii"),
+            scopes=SCOPES,
+        )
 
 
 class AccessGrant(BaseModel):
@@ -67,7 +60,7 @@ class LoginRequired:
 class TryLater:
     """Spotify could not answer now; the refresh token is still good."""
 
-    reason: str
+    error: SpotifyClientError
 
 
 RefreshResult: TypeAlias = AccessGrant | LoginRequired | TryLater
@@ -83,13 +76,13 @@ class SpotifyAuthApi:
     def __init__(self, http: httpx.Client) -> None:
         self._http = http
 
-    def exchange_code(self, attempt: LoginAttempt, code: str) -> AccessGrant:
+    def exchange_code(self, attempt: LoginAttempt, code: str, redirect_uri: str) -> AccessGrant:
         """Trade the code from the login redirect for tokens."""
         result = self._request(
             {
                 "grant_type": "authorization_code",
                 "code": code,
-                "redirect_uri": attempt.redirect_uri,
+                "redirect_uri": redirect_uri,
                 "client_id": attempt.client_id,
                 "code_verifier": attempt.verifier,
             }
@@ -99,8 +92,8 @@ class SpotifyAuthApi:
                 return result
             case LoginRequired():
                 raise SpotifyClientError("Spotify did not accept the login code")
-            case TryLater(reason=reason):
-                raise SpotifyClientError(reason)
+            case TryLater(error=error):
+                raise error
 
     def refresh(self, client_id: str, refresh_token: str) -> RefreshResult:
         return self._request(
@@ -117,14 +110,15 @@ class SpotifyAuthApi:
             if response.is_success:
                 return AccessGrant.model_validate_json(response.content)
         except httpx.HTTPError as exc:
-            return TryLater(f"Spotify login is unreachable ({type(exc).__name__})")
+            name = type(exc).__name__
+            return TryLater(SpotifyUnreachableError(f"Spotify login is unreachable ({name})"))
         except ValidationError:
-            return TryLater("Spotify login returned an unexpected answer")
+            return TryLater(SpotifyClientError("Spotify login returned an unexpected answer"))
 
         error = _read_error(response)
         if error == "invalid_grant":
             return LoginRequired()
-        return TryLater(f"Spotify login failed: {error or response.status_code}")
+        return TryLater(SpotifyClientError(f"Spotify login failed: {error or response.status_code}"))
 
 
 def _read_error(response: httpx.Response) -> str:

@@ -10,6 +10,7 @@ const STATE_LABELS: Record<SpotifyAccountState, string> = {
 };
 
 interface Props {
+  gizmoOnline: boolean;
   account: SpotifyAccount | null;
   onSaveClientId: (clientId: string) => Promise<boolean>;
   onConnect: () => Promise<boolean>;
@@ -18,14 +19,23 @@ interface Props {
 }
 
 export function SpotifyPanel({
+  gizmoOnline,
   account,
   onSaveClientId,
   onConnect,
   onDisconnect,
   onRemove,
 }: Props) {
-  if (!account) {
-    return <p>Spotify settings are unavailable.</p>;
+  if (!gizmoOnline || !account) {
+    return (
+      <section>
+        <h2>Spotify account</h2>
+        <p>
+          <span className="badge-off">Gizmo is offline</span> The account is kept on Gizmo. Turn it
+          on to manage the account here.
+        </p>
+      </section>
+    );
   }
   return (
     <>
@@ -47,7 +57,7 @@ function AccountSection({
   onConnect,
   onDisconnect,
   onRemove,
-}: Omit<Props, "account" | "onSaveClientId"> & { account: SpotifyAccount }) {
+}: Omit<Props, "gizmoOnline" | "account" | "onSaveClientId"> & { account: SpotifyAccount }) {
   const [confirmingRemoval, setConfirmingRemoval] = useState(false);
   const connected = account.state === "connected";
 

@@ -2,28 +2,32 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from pc_daemon.mood import (
+from pi_device.mood import (
     MoodClassifier,
     MoodProfile,
     MoodRegistry,
-    PressureTrend,
     SignalKey,
     create_default_mood_registry,
-    score_moods,
+    extract_signals,
 )
-from shared.protocol import EnvironmentPayload, SpotifyMood
+from shared.protocol import EnvironmentPayload, Mood, MoodPayload, PressureTrend
+
+
+def score_moods(
+    reading: EnvironmentPayload, trend: PressureTrend, when: datetime
+) -> dict[Mood, float]:
+    signals = extract_signals(reading, trend, when)
+    evaluated = create_default_mood_registry().evaluate_all(signals)
+    return {mood: score for mood, (score, _reason) in evaluated.items()}
 
 
 def test_default_mood_registry_covers_every_mood() -> None:
-    registry = create_default_mood_registry()
-    profiles = registry.all()
-    assert {p.mood for p in profiles} == set(SpotifyMood)
-    assert all(p.weights for p in profiles)
+    create_default_mood_registry().require_all(Mood)
 
     incomplete = MoodRegistry()
-    incomplete.register(MoodProfile(mood=SpotifyMood.COZY, weights={SignalKey.COOL: 1.0}))
+    incomplete.register(MoodProfile(mood=Mood.COZY, weights={SignalKey.COOL: 1.0}))
     with pytest.raises(ValueError, match="Missing mood profiles"):
-        incomplete.require_all(SpotifyMood)
+        incomplete.require_all(Mood)
 
 
 @pytest.mark.parametrize(
@@ -34,49 +38,49 @@ def test_default_mood_registry_covers_every_mood() -> None:
             EnvironmentPayload(temperature_c=21.0, pressure_hpa=1013.0, humidity_pct=50.0),
             PressureTrend.STABLE,
             datetime(2026, 12, 16, 10, 30),  # Wednesday
-            SpotifyMood.FOCUS,
+            Mood.FOCUS,
         ),
         # Cool + falling/low pressure + humid -> COZY
         (
             EnvironmentPayload(temperature_c=17.5, pressure_hpa=996.0, humidity_pct=72.0),
             PressureTrend.FALLING,
             datetime(2026, 12, 16, 11, 0),
-            SpotifyMood.COZY,
+            Mood.COZY,
         ),
         # Warm + high/rising pressure + crisp air -> UPBEAT
         (
             EnvironmentPayload(temperature_c=26.0, pressure_hpa=1022.0, humidity_pct=40.0),
             PressureTrend.RISING,
             datetime(2026, 7, 15, 14, 0),
-            SpotifyMood.UPBEAT,
+            Mood.UPBEAT,
         ),
         # Weekday evening in mild conditions -> CHILL
         (
             EnvironmentPayload(temperature_c=21.5, pressure_hpa=1013.0, humidity_pct=50.0),
             PressureTrend.STABLE,
             datetime(2026, 6, 17, 19, 30),
-            SpotifyMood.CHILL,
+            Mood.CHILL,
         ),
         # Weekend afternoon in mild conditions -> CHILL
         (
             EnvironmentPayload(temperature_c=21.0, pressure_hpa=1013.0, humidity_pct=50.0),
             PressureTrend.STABLE,
             datetime(2026, 6, 20, 14, 0),  # Saturday
-            SpotifyMood.CHILL,
+            Mood.CHILL,
         ),
         # Late night in calm room -> NIGHT
         (
             EnvironmentPayload(temperature_c=21.0, pressure_hpa=1013.0, humidity_pct=50.0),
             PressureTrend.STABLE,
             datetime(2026, 12, 16, 23, 30),
-            SpotifyMood.NIGHT,
+            Mood.NIGHT,
         ),
         # Freezing stormy night -> COZY overrides NIGHT
         (
             EnvironmentPayload(temperature_c=16.0, pressure_hpa=990.0, humidity_pct=82.0),
             PressureTrend.FALLING,
             datetime(2026, 12, 16, 23, 30),
-            SpotifyMood.COZY,
+            Mood.COZY,
         ),
     ],
 )
@@ -84,7 +88,7 @@ def test_score_moods_selects_expected_vibe(
     reading: EnvironmentPayload,
     trend: PressureTrend,
     when: datetime,
-    expected: SpotifyMood,
+    expected: Mood,
 ) -> None:
     scores = score_moods(reading, trend, when)
     winner = max(scores, key=lambda m: scores[m])
@@ -138,63 +142,61 @@ def test_hysteresis_prevents_boundary_flicker_and_allows_clear_switch() -> None:
     clf = MoodClassifier(hysteresis_margin=0.8)
 
     focus_env = EnvironmentPayload(temperature_c=22.0, pressure_hpa=1014.0, humidity_pct=48.0)
-    assert clf.update(focus_env, now=when).mood == SpotifyMood.FOCUS
+    assert clf.update(focus_env, now=when).mood == Mood.FOCUS
 
     # Mild warmth nudges UPBEAT slightly ahead of FOCUS, but below hysteresis margin -> stays FOCUS
     borderline = EnvironmentPayload(temperature_c=25.0, pressure_hpa=1017.5, humidity_pct=45.0)
     border_scores = score_moods(borderline, PressureTrend.RISING, when)
-    assert 0.0 < (border_scores[SpotifyMood.UPBEAT] - border_scores[SpotifyMood.FOCUS]) < 0.8
-    assert clf.update(borderline, now=when + timedelta(minutes=1)).mood == SpotifyMood.FOCUS
+    assert 0.0 < (border_scores[Mood.UPBEAT] - border_scores[Mood.FOCUS]) < 0.8
+    assert clf.update(borderline, now=when + timedelta(minutes=1)).mood == Mood.FOCUS
 
     # Clear hot high-pressure jump exceeds hysteresis -> switches cleanly to UPBEAT
     hot = EnvironmentPayload(temperature_c=27.0, pressure_hpa=1024.0, humidity_pct=38.0)
-    assert clf.update(hot, now=when + timedelta(minutes=2)).mood == SpotifyMood.UPBEAT
+    assert clf.update(hot, now=when + timedelta(minutes=2)).mood == Mood.UPBEAT
 
 
-def test_recompute_tracks_time_of_day_and_expires_stale_pressure_trend() -> None:
+def test_mood_follows_time_of_day_and_old_pressure_changes_are_forgotten() -> None:
     now = datetime(2026, 6, 17, 21, 50)
     clf = MoodClassifier(clock=lambda: now, pressure_window_s=3600.0)
 
-    clf.update(EnvironmentPayload(temperature_c=21.0, pressure_hpa=1016.0, humidity_pct=50.0))
-    dropped = clf.update(
-        EnvironmentPayload(temperature_c=21.0, pressure_hpa=1013.0, humidity_pct=50.0),
-        now=now + timedelta(minutes=2),
-    )
-    assert dropped.mood == SpotifyMood.CHILL
-    assert dropped.pressure_trend == PressureTrend.FALLING
+    def measure(pressure_hpa: float) -> MoodPayload:
+        reading = EnvironmentPayload(
+            temperature_c=21.0, pressure_hpa=pressure_hpa, humidity_pct=50.0
+        )
+        return clf.update(reading)
 
-    # 20 minutes later -> late night switches to NIGHT (pressure trend still in 1h window)
+    measure(1016.0)
+    now = datetime(2026, 6, 17, 21, 52)
+    dropped = measure(1013.0)
+    assert (dropped.mood, dropped.pressure_trend) == (Mood.CHILL, PressureTrend.FALLING)
+
     now = datetime(2026, 6, 17, 22, 10)
-    updated = clf.recompute()
-    assert updated is not None
-    assert updated.mood == SpotifyMood.NIGHT
-    assert "late night" in updated.reason
+    late = measure(1013.0)
+    assert late.mood == Mood.NIGHT
+    assert "late night" in late.reason
 
-    # 2 hours later without new readings -> stale pressure trend expires back to STABLE
     now = datetime(2026, 6, 18, 0, 15)
-    expired = clf.recompute()
-    assert expired is not None
-    assert expired.pressure_trend == PressureTrend.STABLE
-    assert expired.pressure_delta_hpa == 0.0
+    settled = measure(1013.0)
+    assert (settled.pressure_trend, settled.pressure_delta_hpa) == (PressureTrend.STABLE, 0.0)
 
 
 def test_custom_mood_registry_drives_scoring_and_automatic_reasons() -> None:
     registry = MoodRegistry()
     registry.register(
         MoodProfile(
-            mood=SpotifyMood.COZY,
+            mood=Mood.COZY,
             weights={SignalKey.HUMID: 5.0, SignalKey.COOL: 2.0},
         )
     )
     registry.register(
         MoodProfile(
-            mood=SpotifyMood.UPBEAT,
+            mood=Mood.UPBEAT,
             weights={SignalKey.DRY_CRISP: 5.0},
         )
     )
 
     clf = MoodClassifier(registry=registry, clock=lambda: datetime(2026, 7, 15, 14, 0))
     res = clf.update(EnvironmentPayload(temperature_c=17.0, pressure_hpa=1013.0, humidity_pct=80.0))
-    assert res.mood == SpotifyMood.COZY
+    assert res.mood == Mood.COZY
     assert "humid 80%" in res.reason
     assert "cool 17.0°C" in res.reason

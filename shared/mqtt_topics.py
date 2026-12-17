@@ -4,18 +4,22 @@ from typing import Final, Generic, TypeVar
 from pydantic import BaseModel, TypeAdapter
 
 from shared.protocol import (
-    SPOTIFY_COMMAND_ADAPTER,
     AppStatePayload,
     ButtonInputPayload,
     EncoderInputPayload,
     EnvironmentPayload,
     FeedbackPayload,
     ModePayload,
+    MoodPayload,
     RfidPayload,
-    SpotifyDevicesPayload,
-    SpotifyPlaylistsPayload,
-    SpotifyStatePayload,
     StatusPayload,
+)
+from shared.spotify_protocol import (
+    SPOTIFY_ACCOUNT_COMMAND_ADAPTER,
+    SpotifyAccountPayload,
+    SpotifyLaunchPayload,
+    SpotifyLoginPagePayload,
+    SpotifyLoginResultPayload,
 )
 
 
@@ -83,7 +87,15 @@ class PiTopics:
     APP_BUTTON: Final = _pi("gizmo/in/app/button", ButtonInputPayload)
     APP_ENCODER: Final = _pi("gizmo/in/app/encoder", EncoderInputPayload)
     ENVIRONMENT: Final = _pi("gizmo/in/environment", EnvironmentPayload, retain=True)
-    SPOTIFY_CMD: Final = _pi.from_adapter("gizmo/in/spotify/cmd", SPOTIFY_COMMAND_ADAPTER)
+    MOOD: Final = _pi("gizmo/in/mood", MoodPayload, retain=True)
+    SPOTIFY_ACCOUNT: Final = _pi(
+        "gizmo/in/spotify/account", SpotifyAccountPayload, qos=1, retain=True
+    )
+    SPOTIFY_LOGIN_PAGE: Final = _pi("gizmo/in/spotify/login_page", SpotifyLoginPagePayload, qos=1)
+    SPOTIFY_LOGIN_RESULT: Final = _pi(
+        "gizmo/in/spotify/login_result", SpotifyLoginResultPayload, qos=1
+    )
+    SPOTIFY_LAUNCH: Final = _pi("gizmo/in/spotify/launch", SpotifyLaunchPayload, qos=1)
     MODE: Final = _pi("gizmo/in/mode", ModePayload, retain=True)
     STATUS: Final = _pi("gizmo/status/pi", StatusPayload, qos=1, retain=True)
 
@@ -92,10 +104,8 @@ class PcTopics:
     """MQTT topics published by PC daemon (any peer may subscribe to a subset)."""
 
     APP_STATE: Final = _pc("gizmo/out/app/state", AppStatePayload, retain=True)
-    SPOTIFY_STATE: Final = _pc("gizmo/out/spotify/state", SpotifyStatePayload, retain=True)
-    SPOTIFY_PLAYLISTS: Final = _pc(
-        "gizmo/out/spotify/playlists", SpotifyPlaylistsPayload, retain=True
+    SPOTIFY_ACCOUNT_CMD: Final = _pc.from_adapter(
+        "gizmo/out/spotify/account_cmd", SPOTIFY_ACCOUNT_COMMAND_ADAPTER, qos=1
     )
-    SPOTIFY_DEVICES: Final = _pc("gizmo/out/spotify/devices", SpotifyDevicesPayload, retain=True)
     FEEDBACK: Final = _pc("gizmo/out/feedback", FeedbackPayload)
     STATUS: Final = _pc("gizmo/status/pc", StatusPayload, qos=1, retain=True)

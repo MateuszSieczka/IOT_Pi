@@ -1,11 +1,10 @@
-import threading
 import time
 from collections.abc import Callable
 from typing import Final
 
-from pc_daemon.spotify.client import SpotifyClientError
-from pc_daemon.spotify.credentials import CredentialStore, SpotifyCredentials
-from pc_daemon.spotify.oauth import AccessGrant, LoginRequired, SpotifyAuthApi, TryLater
+from pi_device.spotify.client import SpotifyClientError, SpotifyUnreachableError
+from pi_device.spotify.credentials import CredentialStore, SpotifyCredentials
+from pi_device.spotify.oauth import AccessGrant, LoginRequired, SpotifyAuthApi, TryLater
 
 RENEW_BEFORE_EXPIRY_S: Final[float] = 60.0
 RETRY_AFTER_FAILURE_S: Final[float] = 30.0
@@ -29,18 +28,12 @@ class SpotifySession:
         self._credentials = credentials
         self._on_login_expired = on_login_expired
         self._clock = clock
-        # Held while renewing, so a closed session can never write its login back.
-        self._lock = threading.Lock()
         self._closed = False
         self._access_token: str | None = None
         self._renew_at = 0.0
         self._retry_at = 0.0
         if grant is not None:
             self._keep(grant)
-
-    @property
-    def is_open(self) -> bool:
-        return not self._closed
 
     def access_token(self) -> str:
         """Return a valid access token, renewing it first when it is about to expire."""
@@ -51,39 +44,32 @@ class SpotifySession:
         return self._token(rejected=rejected_token)
 
     def close(self) -> None:
-        with self._lock:
-            self._closed = True
-            self._access_token = None
+        self._closed = True
+        self._access_token = None
 
     def _token(self, rejected: str | None) -> str:
-        with self._lock:
-            if self._closed:
-                raise SpotifyClientError("Spotify account is disconnected")
-            token = self._access_token
-            if token is not None and token != rejected and self._clock() < self._renew_at:
-                return token
-            token = self._renew()
-        if token is None:
-            # Outside the lock: the listener may want to close this session.
-            self._on_login_expired()
-            raise SpotifyClientError("Spotify login expired")
-        return token
+        if self._closed:
+            raise SpotifyClientError("Spotify account is disconnected")
+        token = self._access_token
+        if token is not None and token != rejected and self._clock() < self._renew_at:
+            return token
+        return self._renew()
 
-    def _renew(self) -> str | None:
-        """Fetch a new access token; return None when the user has to log in again."""
+    def _renew(self) -> str:
         if self._clock() < self._retry_at:
             raise SpotifyClientError("Waiting before the next Spotify login renewal")
         match self._auth.refresh(self._credentials.client_id, self._credentials.refresh_token):
             case AccessGrant() as grant:
                 return self._keep(grant)
             case LoginRequired():
-                self._closed = True
-                self._access_token = None
+                self.close()
                 self._store.delete()
-                return None
-            case TryLater(reason=reason):
-                self._retry_at = self._clock() + RETRY_AFTER_FAILURE_S
-                raise SpotifyClientError(reason)
+                self._on_login_expired()
+                raise SpotifyClientError("Spotify login expired")
+            case TryLater(error=error):
+                if not isinstance(error, SpotifyUnreachableError):
+                    self._retry_at = self._clock() + RETRY_AFTER_FAILURE_S
+                raise error
 
     def _keep(self, grant: AccessGrant) -> str:
         self._access_token = grant.access_token

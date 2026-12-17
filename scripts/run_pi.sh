@@ -50,7 +50,7 @@ venv_has_python_311() {
 venv_has_deps() {
     "${VENV_DIR}/bin/python" -c '
 import importlib.util
-for mod in ("paho.mqtt", "pydantic", "luma.oled", "PIL", "RPi.GPIO", "spidev", "smbus2", "bme280", "mfrc522", "pi_device"):
+for mod in ("paho.mqtt", "pydantic", "httpx", "sqlalchemy", "alembic", "luma.oled", "PIL", "RPi.GPIO", "spidev", "smbus2", "bme280", "mfrc522", "pi_device"):
     if importlib.util.find_spec(mod) is None:
         raise SystemExit(1)
 ' 2>/dev/null

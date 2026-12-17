@@ -1,13 +1,13 @@
 # Gizmo (`IOT_Pi`)
 
-Physical desk controller built on **Raspberry Pi 4** communicating over **MQTT** with a **Windows PC daemon** and a minimal **React + TypeScript** control panel.
+Physical desk device built on **Raspberry Pi 4**. It plays music from Spotify on its own and, linked over **MQTT** with a **Windows PC daemon**, also controls the computer. A minimal **React + TypeScript** control panel manages both.
 
 ## Architecture
 
-- `shared/` — MQTT topic contract (`gizmo/...`), JSON payload dataclasses, and `paho-mqtt` 2.x client wrapper.
+- `shared/` — MQTT topic contract (`gizmo/...`), JSON payload models, `paho-mqtt` 2.x client wrapper, and the SQLite + Alembic base used by both devices.
 - `pc_daemon/` — Windows background daemon: SQLAlchemy 2.0 + Alembic SQLite database, Win32 `SetWinEventHook` active-window watcher, single-queue state engine, non-blocking `ActionDispatcher` (`keyboard`, `audio`, `delay`), FastAPI REST/OpenAPI + WebSocket server (`http://127.0.0.1:8765`), and `pystray` system tray icon.
 - `web_ui/` — Minimal React + TypeScript MVVM control panel (broker IP connection, live status & RFID, profiles, apps, mappings/macros, automations).
-- `pi_device/` — Raspberry Pi 4 Mini-OS (`GizmoApp` registry, 3-zone 96×64 Pillow OLED renderer, `AppSwitcher` overlay, interrupt-driven GPIO buttons & quadrature encoder, MFRC522 RFID, `luma.oled` SSD1331 driver without GPIO 18 conflict, and Tkinter `--sim` simulator).
+- `pi_device/` — Raspberry Pi 4 Mini-OS (`GizmoApp` registry, 3-zone 96×64 Pillow OLED renderer, `AppSwitcher` overlay, interrupt-driven GPIO buttons & quadrature encoder, MFRC522 RFID, `luma.oled` SSD1331 driver without GPIO 18 conflict, and Tkinter `--sim` simulator) with the Spotify client, mood-based recommendations and their own SQLite database; see `docs/spotify.md`.
 - `mosquitto_local.conf` — Mosquitto 2.x broker config (`0.0.0.0:1883`, anonymous).
 - `scripts/run_pi.sh` — Lab RPi 4 launcher (provisions standalone Python 3.11 via `uv`, installs `.[pi]` dependencies, starts local Mosquitto, prints RPi IP, stops/restores `ip-oled.service`, runs `pi_device`).
 - `packaging/` — Windows desktop build pipeline (native `pywebview` / Edge WebView2 shell, PyInstaller `--onedir` spec, Inno Setup 6 installer, and GitHub Actions CI/Release workflows).
@@ -33,7 +33,7 @@ cd ..
    ```bash
    ./scripts/run_pi.sh
    ```
-   The script automatically provisions standalone Python 3.11 via `uv` into `.venv` (so system Python 3.9 on RPi OS Bullseye stays untouched), installs `.[pi]` dependencies (`paho-mqtt`, `pydantic`, `Pillow`, `luma.oled`, `RPi.GPIO`, `spidev`, `mfrc522`), starts local Mosquitto (`0.0.0.0:1883`), prints the RPi IP address, and launches `pi_device`.
+   The script automatically provisions standalone Python 3.11 via `uv` into `.venv` (so system Python 3.9 on RPi OS Bullseye stays untouched), installs `.[pi]` dependencies (`paho-mqtt`, `pydantic`, `httpx`, `SQLAlchemy`, `alembic`, `Pillow`, `luma.oled`, `RPi.GPIO`, `spidev`, `mfrc522`), starts local Mosquitto (`0.0.0.0:1883`), prints the RPi IP address, and launches `pi_device`.
 2. **On Windows (end-user app):**
    Download `Gizmo-Setup-<version>-win64.exe` (or `Gizmo-<version>-win64-portable.zip`) from **GitHub Releases** and launch **Gizmo**.
    *(From source: run `.venv\Scripts\python -m pc_daemon` or `.venv\Scripts\gizmo-pc.exe`; pass `--browser` to use the system browser instead of the native WebView2 window, or `--start-minimized` to start hidden in the tray.)*
@@ -62,7 +62,7 @@ mosquitto -c mosquitto_local.conf
 .venv\Scripts\gizmo-sim.exe
 ```
 
-Add `--spotify-mock` to `gizmo-pc.exe` to try the Spotify app without a Premium account. An optional scenario (`ready`, `idle-devices`, `no-devices`, `unlinked`) selects the starting situation.
+Add `--spotify-mock` to `gizmo-sim.exe` to try the Spotify app without a Premium account; playing needs neither the broker nor `gizmo-pc.exe`, but logging in does, as in reality. An optional scenario (`ready`, `idle-devices`, `no-devices`, `unlinked`, `no-internet`) selects the starting situation.
 
 OpenAPI interactive docs are available at `http://127.0.0.1:8765/docs`.
 

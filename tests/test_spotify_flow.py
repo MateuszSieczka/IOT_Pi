@@ -1,93 +1,65 @@
-"""SpotifyApp on the Pi driving SpotifyService on the PC, linked by serialized MQTT payloads."""
+"""SpotifyApp on the screen driving SpotifyPlayer with a simulated Spotify."""
 
-from collections import deque
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Final
 
 import pytest
 
-from pc_daemon.models import SpotifyMockScenario
-from pc_daemon.spotify import MockSpotifyClient, SpotifyContext, SpotifyService
-from pc_daemon.storage import Database
 from pi_device.apps.base import AppContext
 from pi_device.apps.spotify import SpotifyApp
 from pi_device.apps.spotify.view import ViewId
+from pi_device.climate import Climate
 from pi_device.input_events import ButtonEvent, EncoderEvent, InputEvent
-from shared.mqtt_client import MqttPublisher, MqttRouter
-from shared.mqtt_topics import OwnerT, PayloadT, TopicSpec
-from shared.protocol import (
-    SPOTIFY_COMMAND_ADAPTER,
-    AppMode,
-    ButtonControl,
-    ButtonGesture,
-    EnvironmentPayload,
-    SpotifyMood,
-    SpotifyStatus,
-)
-
-CONTEXT: Final[SpotifyContext] = SpotifyContext(
-    mqtt_connected=True,
-    pi_online=True,
-    pi_mode=AppMode.SPOTIFY,
-    environment=EnvironmentPayload(temperature_c=21.0, pressure_hpa=1013.0, humidity_pct=50.0),
-    mood=SpotifyMood.CHILL,
-)
+from pi_device.spotify.mock_client import MockSpotifyClient, SpotifyMockScenario
+from pi_device.spotify.models import SpotifyCommand, SpotifyStatus, SpotifyUpdate
+from pi_device.spotify.player import SpotifyPlayer
+from pi_device.storage import PiDatabase
+from shared.mqtt_client import MqttPublisher
+from shared.mqtt_topics import PayloadT, PiOwner, TopicSpec
+from shared.protocol import ButtonControl, ButtonGesture, EnvironmentPayload, Mood
 
 
-class QueuePublisher(MqttPublisher[OwnerT]):
-    """Queues messages instead of delivering them inside publish(), like a real broker."""
-
-    def __init__(self, queue: deque[Callable[[], Any]], deliver: Callable[[str, str], Any]) -> None:
-        self._queue = queue
-        self._deliver = deliver
-
-    def publish(self, topic: TopicSpec[OwnerT, PayloadT], payload: PayloadT) -> None:
-        raw = payload.model_dump_json()
-        self._queue.append(lambda: self._deliver(topic.name, raw))
+class NullPublisher(MqttPublisher[PiOwner]):
+    def publish(self, topic: TopicSpec[PiOwner, PayloadT], payload: PayloadT) -> None:
+        raise AssertionError("Music does not need MQTT")
 
 
-class SpotifyLink:
-    def __init__(self, database: Database, scenario: SpotifyMockScenario) -> None:
-        self.client = MockSpotifyClient.for_scenario(scenario)
+class SpotifyOnGizmo:
+    """Connects the app and the player directly, without the worker thread between them."""
+
+    def __init__(self, database: PiDatabase, scenario: SpotifyMockScenario) -> None:
         self._now = 0.0
-        self._messages: deque[Callable[[], Any]] = deque()
-        self._service = SpotifyService(
-            client=self.client,
-            database=database,
-            publisher=QueuePublisher(
-                self._messages, lambda name, raw: self._pi_router.dispatch(name, raw)
-            ),
-            on_login_request=lambda: self.client.set_authenticated(True),
-            launch_pc_app=lambda: bool(self.client.spawn_pc_device()),
-            open_pc_wait_s=0.0,
-        )
-        self.app = SpotifyApp()
+        self.client = MockSpotifyClient.for_scenario(scenario)
+        self.app = SpotifyApp(self)
         self._ctx = AppContext(
-            publisher=QueuePublisher(self._messages, lambda _name, raw: self._execute(raw)),
-            request_redraw=lambda: None,
-            open_app_menu=lambda: None,
+            publisher=NullPublisher(), request_redraw=lambda: None, open_app_menu=lambda: None
         )
-        self._ctx.pc_online = True
-        self._pi_router = MqttRouter(self.app.routes(self._ctx))
-        self._service.update_context(CONTEXT)
-        self._service.handle_event(self._service._queue.get_nowait(), now=self._now)
+        self._player = SpotifyPlayer(
+            database=database,
+            on_update=self._show,
+            on_feedback=lambda _feedback: None,
+            request_login=lambda: self._player.set_client(self.client),
+            launch_on_pc=self.client.launch_on_pc,
+            clock=lambda: self._now,
+        )
+        reading = EnvironmentPayload(temperature_c=21.0, pressure_hpa=1013.0, humidity_pct=50.0)
+        self._player.set_climate(Climate(reading, Mood.CHILL))
+        if scenario != SpotifyMockScenario.UNLINKED:
+            self._player.set_client(self.client)
         self.wait()
 
-    def _execute(self, raw_command: str) -> None:
-        self._service.execute_command(
-            SPOTIFY_COMMAND_ADAPTER.validate_json(raw_command), now=self._now
-        )
+    def _show(self, update: SpotifyUpdate) -> None:
+        self.app.show(update, self._ctx)
+
+    def execute(self, command: SpotifyCommand) -> None:
+        self._player.execute(command)
+
+    def set_active(self, is_active: bool) -> None:
+        self._player.set_active(is_active)
 
     def wait(self, seconds: float = 20.0) -> None:
-        """Let the PC poll Spotify and deliver all messages in both directions."""
         self._now += seconds
-        self._service.tick(now=self._now)
-        self._deliver_messages()
-
-    def _deliver_messages(self) -> None:
-        while self._messages:
-            self._messages.popleft()()
+        self._player.tick()
 
     def press(self, button: ButtonControl, gesture: ButtonGesture = ButtonGesture.SHORT) -> None:
         self._input(ButtonEvent(button, gesture))
@@ -97,92 +69,106 @@ class SpotifyLink:
 
     def _input(self, event: InputEvent) -> None:
         self.app.on_input(event, self._ctx)
-        self._deliver_messages()
 
     def view(self) -> ViewId:
         return self.app.current_view
 
     def second_playlist(self) -> str:
-        return self._service.get_playlists().items[1].uri
+        return self.app._playlists._playlists.items[1].uri
 
     def playlist_uri(self) -> str | None:
         playback = self.client.get_playback()
         return playback.playlist_uri if playback is not None and playback.is_playing else None
 
     def status(self) -> SpotifyStatus:
-        return self._service.get_state().status
+        return self.app._state.status
 
 
 @pytest.fixture
-def db(tmp_path: Path) -> Iterator[Database]:
-    database = Database(f"sqlite:///{(tmp_path / 'flow.db').as_posix()}")
-    database.initialize()
+def db(tmp_path: Path) -> Iterator[PiDatabase]:
+    database = PiDatabase(tmp_path / "flow.db")
+    database.migrate()
     yield database
     database.close()
 
 
-def _play_second_playlist(link: SpotifyLink) -> None:
-    link.press(ButtonControl.RED)
-    link.turn(1)
-    link.press(ButtonControl.GREEN)
+def _play_second_playlist(gizmo: SpotifyOnGizmo) -> None:
+    gizmo.press(ButtonControl.RED)
+    gizmo.turn(1)
+    gizmo.press(ButtonControl.GREEN)
 
 
-def test_playlist_waits_for_device_chosen_on_pi(db: Database) -> None:
-    link = SpotifyLink(db, SpotifyMockScenario.IDLE_DEVICES)
-    _play_second_playlist(link)
-    assert link.view() == ViewId.DEVICES
+def test_playlist_waits_for_device_chosen_by_the_user(db: PiDatabase) -> None:
+    gizmo = SpotifyOnGizmo(db, SpotifyMockScenario.IDLE_DEVICES)
+    _play_second_playlist(gizmo)
+    assert gizmo.view() == ViewId.DEVICES
 
-    link.turn(1)
-    link.press(ButtonControl.GREEN)
-    assert link.view() == ViewId.NOW_PLAYING
-    assert link.playlist_uri() == link.second_playlist()
-    playback = link.client.get_playback()
+    gizmo.turn(1)
+    gizmo.press(ButtonControl.GREEN)
+    assert gizmo.view() == ViewId.NOW_PLAYING
+    assert gizmo.playlist_uri() == gizmo.second_playlist()
+    playback = gizmo.client.get_playback()
     assert playback is not None and playback.device_name == "Phone"
 
 
-def test_cancelled_device_choice_plays_nothing(db: Database) -> None:
-    link = SpotifyLink(db, SpotifyMockScenario.IDLE_DEVICES)
-    _play_second_playlist(link)
-    link.press(ButtonControl.RED)
-    link.wait()
-    assert (link.view(), link.status()) == (ViewId.NOW_PLAYING, SpotifyStatus.IDLE)
-    assert link.playlist_uri() is None
+def test_cancelled_device_choice_plays_nothing(db: PiDatabase) -> None:
+    gizmo = SpotifyOnGizmo(db, SpotifyMockScenario.IDLE_DEVICES)
+    _play_second_playlist(gizmo)
+    gizmo.press(ButtonControl.RED)
+    gizmo.wait()
+    assert (gizmo.view(), gizmo.status()) == (ViewId.NOW_PLAYING, SpotifyStatus.IDLE)
+    assert gizmo.playlist_uri() is None
 
 
-def test_playlist_starts_after_opening_spotify_on_pc(db: Database) -> None:
-    link = SpotifyLink(db, SpotifyMockScenario.NO_DEVICES)
-    _play_second_playlist(link)
-    assert (link.view(), link.status()) == (ViewId.NO_DEVICE, SpotifyStatus.NO_DEVICES)
+def test_playlist_starts_after_opening_spotify_on_pc(db: PiDatabase) -> None:
+    gizmo = SpotifyOnGizmo(db, SpotifyMockScenario.NO_DEVICES)
+    _play_second_playlist(gizmo)
+    assert (gizmo.view(), gizmo.status()) == (ViewId.NO_DEVICE, SpotifyStatus.NO_DEVICES)
 
-    link.press(ButtonControl.GREEN)
-    assert (link.view(), link.status()) == (ViewId.NOW_PLAYING, SpotifyStatus.PLAYING)
-    assert link.playlist_uri() == link.second_playlist()
-
-
-def test_login_requested_on_pi_unlocks_player(db: Database) -> None:
-    link = SpotifyLink(db, SpotifyMockScenario.UNLINKED)
-    assert (link.view(), link.status()) == (ViewId.LINK_ACCOUNT, SpotifyStatus.UNLINKED)
-
-    link.press(ButtonControl.GREEN)
-    link.wait()
-    assert link.status() == SpotifyStatus.IDLE
-    _play_second_playlist(link)
-    assert link.playlist_uri() == link.second_playlist()
+    gizmo.press(ButtonControl.GREEN)
+    assert (gizmo.view(), gizmo.status()) == (ViewId.NOW_PLAYING, SpotifyStatus.PLAYING)
+    assert gizmo.playlist_uri() == gizmo.second_playlist()
 
 
-def test_transport_and_volume(db: Database) -> None:
-    link = SpotifyLink(db, SpotifyMockScenario.READY)
-    _play_second_playlist(link)
-    first = link.client.get_playback()
+def test_login_requested_on_gizmo_unlocks_the_player(db: PiDatabase) -> None:
+    gizmo = SpotifyOnGizmo(db, SpotifyMockScenario.UNLINKED)
+    assert (gizmo.view(), gizmo.status()) == (ViewId.LINK_ACCOUNT, SpotifyStatus.UNLINKED)
+
+    gizmo.press(ButtonControl.GREEN)
+    assert gizmo.view() == ViewId.CONNECTING
+    gizmo.wait()
+    assert gizmo.status() == SpotifyStatus.IDLE
+    _play_second_playlist(gizmo)
+    assert gizmo.playlist_uri() == gizmo.second_playlist()
+
+
+def test_losing_internet_closes_lists_and_shows_why(db: PiDatabase) -> None:
+    gizmo = SpotifyOnGizmo(db, SpotifyMockScenario.READY)
+    gizmo.press(ButtonControl.RED)
+    gizmo.client.is_reachable = False
+    gizmo.wait()
+    assert gizmo.view() == ViewId.PLAYLISTS
+    gizmo.wait()
+    assert (gizmo.view(), gizmo.status()) == (ViewId.OFFLINE, SpotifyStatus.OFFLINE)
+
+    gizmo.client.is_reachable = True
+    gizmo.wait()
+    assert gizmo.view() == ViewId.NOW_PLAYING
+
+
+def test_transport_and_volume(db: PiDatabase) -> None:
+    gizmo = SpotifyOnGizmo(db, SpotifyMockScenario.READY)
+    _play_second_playlist(gizmo)
+    first = gizmo.client.get_playback()
     assert first is not None and first.volume_percent is not None
 
-    link.press(ButtonControl.GREEN, ButtonGesture.DOUBLE)
-    link.turn(2)
-    link.wait()
-    changed = link.client.get_playback()
+    gizmo.press(ButtonControl.GREEN, ButtonGesture.DOUBLE)
+    gizmo.turn(2)
+    gizmo.wait()
+    changed = gizmo.client.get_playback()
     assert changed is not None
     assert changed.track_name != first.track_name
     assert changed.volume_percent == first.volume_percent + 10
 
-    link.press(ButtonControl.GREEN)
-    assert link.status() == SpotifyStatus.PAUSED
+    gizmo.press(ButtonControl.GREEN)
+    assert gizmo.status() == SpotifyStatus.PAUSED

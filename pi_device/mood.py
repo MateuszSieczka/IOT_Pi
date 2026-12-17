@@ -5,20 +5,14 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Final
 
-from pc_daemon.time_utils import to_local_time
-from shared.protocol import EnvironmentPayload, SpotifyMood
+from pi_device.time_utils import to_local_time
+from shared.protocol import EnvironmentPayload, Mood, MoodPayload, PressureTrend
 
 DEFAULT_PRESSURE_WINDOW_S: Final[float] = 7200.0  # 2-hour barometric trend window
 MAX_PRESSURE_SAMPLES: Final[int] = 512
 PRESSURE_TREND_THRESHOLD_HPA: Final[float] = 1.5
 HYSTERESIS_MARGIN: Final[float] = 0.65
 REASON_CONTRIBUTION_MIN: Final[float] = 0.25
-
-
-class PressureTrend(StrEnum):
-    FALLING = "falling"
-    STABLE = "stable"
-    RISING = "rising"
 
 
 class SignalKey(StrEnum):
@@ -54,20 +48,10 @@ class Signal:
 
 
 @dataclass(frozen=True, slots=True)
-class MoodAssessment:
-    """Result of classifying ambient sensor readings + local calendar/clock into a vibe."""
-
-    mood: SpotifyMood
-    pressure_trend: PressureTrend
-    pressure_delta_hpa: float
-    reason: str
-
-
-@dataclass(frozen=True, slots=True)
 class MoodProfile:
     """Declarative scoring specification for one vibe."""
 
-    mood: SpotifyMood
+    mood: Mood
     weights: Mapping[SignalKey, float]
     base_score: float = 0.0
 
@@ -91,25 +75,19 @@ class MoodRegistry:
     """Registry of declarative MoodProfile definitions (open for extension)."""
 
     def __init__(self) -> None:
-        self._profiles: dict[SpotifyMood, MoodProfile] = {}
+        self._profiles: dict[Mood, MoodProfile] = {}
 
     def register(self, profile: MoodProfile) -> None:
         self._profiles[profile.mood] = profile
 
-    def get(self, mood: SpotifyMood) -> MoodProfile:
-        return self._profiles[mood]
-
-    def all(self) -> tuple[MoodProfile, ...]:
-        return tuple(self._profiles.values())
-
-    def require_all(self, moods: Iterable[SpotifyMood]) -> None:
+    def require_all(self, moods: Iterable[Mood]) -> None:
         missing = [mood.value for mood in moods if mood not in self._profiles]
         if missing:
             raise ValueError(f"Missing mood profiles: {', '.join(missing)}")
 
     def evaluate_all(
         self, signals: Mapping[SignalKey, Signal]
-    ) -> dict[SpotifyMood, tuple[float, str]]:
+    ) -> dict[Mood, tuple[float, str]]:
         if not self._profiles:
             raise ValueError("MoodRegistry contains no registered mood profiles")
         return {mood: profile.evaluate(signals) for mood, profile in self._profiles.items()}
@@ -175,7 +153,7 @@ def create_default_mood_registry() -> MoodRegistry:
     registry = MoodRegistry()
     registry.register(
         MoodProfile(
-            mood=SpotifyMood.COZY,
+            mood=Mood.COZY,
             weights={
                 SignalKey.COOL: 2.5,
                 SignalKey.LOW_PRESSURE: 2.0,
@@ -189,7 +167,7 @@ def create_default_mood_registry() -> MoodRegistry:
     )
     registry.register(
         MoodProfile(
-            mood=SpotifyMood.FOCUS,
+            mood=Mood.FOCUS,
             weights={
                 SignalKey.WORKDAY: 2.3,
                 SignalKey.MILD_TEMP: 1.0,
@@ -203,7 +181,7 @@ def create_default_mood_registry() -> MoodRegistry:
     )
     registry.register(
         MoodProfile(
-            mood=SpotifyMood.UPBEAT,
+            mood=Mood.UPBEAT,
             weights={
                 SignalKey.WARM: 2.3,
                 SignalKey.HIGH_PRESSURE: 1.8,
@@ -220,7 +198,7 @@ def create_default_mood_registry() -> MoodRegistry:
     )
     registry.register(
         MoodProfile(
-            mood=SpotifyMood.CHILL,
+            mood=Mood.CHILL,
             weights={
                 SignalKey.MILD_TEMP: 0.9,
                 SignalKey.NEUTRAL_PRESSURE: 0.7,
@@ -233,7 +211,7 @@ def create_default_mood_registry() -> MoodRegistry:
     )
     registry.register(
         MoodProfile(
-            mood=SpotifyMood.NIGHT,
+            mood=Mood.NIGHT,
             base_score=-4.0,
             weights={
                 SignalKey.LATE_NIGHT: 7.4,
@@ -242,21 +220,8 @@ def create_default_mood_registry() -> MoodRegistry:
             },
         )
     )
-    registry.require_all(SpotifyMood)
+    registry.require_all(Mood)
     return registry
-
-
-def score_moods(
-    reading: EnvironmentPayload,
-    trend: PressureTrend,
-    now: datetime,
-    *,
-    registry: MoodRegistry | None = None,
-) -> dict[SpotifyMood, float]:
-    """Compute continuous affinity scores for every registered vibe."""
-    active_registry = registry or create_default_mood_registry()
-    signals = extract_signals(reading, trend, now)
-    return {mood: score for mood, (score, _reason) in active_registry.evaluate_all(signals).items()}
 
 
 class _PressureWindow:
@@ -273,10 +238,7 @@ class _PressureWindow:
 
     def record(self, timestamp_s: float, pressure_hpa: float) -> tuple[PressureTrend, float]:
         self._samples.append((timestamp_s, pressure_hpa))
-        return self.current(timestamp_s)
-
-    def current(self, now_s: float) -> tuple[PressureTrend, float]:
-        cutoff = now_s - self._window_s
+        cutoff = timestamp_s - self._window_s
         while self._samples and self._samples[0][0] < cutoff:
             self._samples.popleft()
         if len(self._samples) < 2:
@@ -308,36 +270,18 @@ class MoodClassifier:
             threshold_hpa=trend_threshold_hpa,
         )
         self._hysteresis_margin = hysteresis_margin
-        self._last_reading: EnvironmentPayload | None = None
-        self._current: MoodAssessment | None = None
-
-    @property
-    def registry(self) -> MoodRegistry:
-        return self._registry
-
-    @property
-    def current(self) -> MoodAssessment | None:
-        return self._current
+        self._current: MoodPayload | None = None
 
     def update(
         self,
         reading: EnvironmentPayload,
         *,
         now: datetime | None = None,
-    ) -> MoodAssessment:
+    ) -> MoodPayload:
         """Ingest a fresh environment reading and return the stabilized vibe assessment."""
         ts = to_local_time(now if now is not None else self._clock())
-        self._last_reading = reading
         trend, delta = self._pressure.record(ts.timestamp(), reading.pressure_hpa)
         return self._evaluate(reading, trend, delta, ts)
-
-    def recompute(self, *, now: datetime | None = None) -> MoodAssessment | None:
-        """Re-evaluate the vibe using the latest sensor reading and current clock."""
-        if self._last_reading is None:
-            return None
-        ts = to_local_time(now if now is not None else self._clock())
-        trend, delta = self._pressure.current(ts.timestamp())
-        return self._evaluate(self._last_reading, trend, delta, ts)
 
     def _evaluate(
         self,
@@ -345,7 +289,7 @@ class MoodClassifier:
         trend: PressureTrend,
         delta_hpa: float,
         now: datetime,
-    ) -> MoodAssessment:
+    ) -> MoodPayload:
         signals = extract_signals(reading, trend, now)
         evaluated = self._registry.evaluate_all(signals)
         best_mood = max(evaluated, key=lambda mood: evaluated[mood][0])
@@ -360,7 +304,7 @@ class MoodClassifier:
                 best_mood = self._current.mood
 
         _score, reason = evaluated[best_mood]
-        assessment = MoodAssessment(
+        assessment = MoodPayload(
             mood=best_mood,
             pressure_trend=trend,
             pressure_delta_hpa=delta_hpa,

@@ -21,7 +21,6 @@ if not (WEB_UI_DIST / "index.html").is_file():
 
 datas: list[tuple[str, str]] = [
     (str(WEB_UI_DIST), "web_ui/dist"),
-    (str(REPO_ROOT / "pc_daemon" / "alembic.ini"), "pc_daemon"),
     (str(REPO_ROOT / "pc_daemon" / "storage" / "migrations"), "pc_daemon/storage/migrations"),
     (str(REPO_ROOT / "pc_daemon" / "api" / "templates"), "pc_daemon/api/templates"),
     (str(ICON_PATH), "packaging/assets"),
@@ -45,14 +44,14 @@ hiddenimports: list[str] = [
     # SQLAlchemy & Alembic runtime imports
     "sqlalchemy.dialects.sqlite",
     "sqlalchemy.sql.default_comparator",
+    # Imported only by the migrations, which are bundled as data
+    "shared.alembic_env",
     # Windows tray, input, audio, and media plugins
     "pystray._win32",
     "pynput.keyboard._win32",
     "pynput.mouse._win32",
     "pycaw.pycaw",
     "comtypes.stream",
-    # HTTP client (Spotify Web API)
-    "httpx",
 ]
 
 # Collect native WebView2 / pythonnet / clr_loader runtime DLLs and helpers.

@@ -9,8 +9,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import httpx
 
-from pc_daemon.spotify.credentials import SpotifyCredentials
-from pc_daemon.spotify.oauth import TOKEN_URL
+from pi_device.spotify.credentials import SpotifyCredentials
+from pi_device.spotify.oauth import TOKEN_URL
 
 LOGIN_CODE: Final[str] = "login-code"
 Handler = Callable[[httpx.Request], httpx.Response]
@@ -42,6 +42,7 @@ class FakeSpotify:
         self.rotates_refresh_token = False
         self.token_failure: httpx.Response | Exception | None = None
         self.challenge: str | None = None
+        self.redirect_uri: str | None = None
         self.issued = 0
         self.requests: list[httpx.Request] = []
         self.answers: dict[tuple[str, str], Handler] = {}
@@ -61,10 +62,11 @@ class FakeSpotify:
             status, content=content, headers=named
         )
 
-    def approve_login(self, authorize_url: str) -> dict[str, str]:
+    def approve_login(self, login_url: str) -> dict[str, str]:
         """Act as the user accepting access; return the query of the login redirect."""
-        query = _first_values(urlsplit(authorize_url).query)
+        query = _first_values(urlsplit(login_url).query)
         self.challenge = query["code_challenge"]
+        self.redirect_uri = query["redirect_uri"]
         return {"state": query["state"], "code": LOGIN_CODE}
 
     def calls(self, path: str) -> list[httpx.Request]:
@@ -99,4 +101,8 @@ class FakeSpotify:
             return form["refresh_token"] == self.refresh_token
         digest = hashlib.sha256(form["code_verifier"].encode()).digest()
         challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
-        return form["code"] == LOGIN_CODE and challenge == self.challenge
+        return (form["code"], challenge, form["redirect_uri"]) == (
+            LOGIN_CODE,
+            self.challenge,
+            self.redirect_uri,
+        )

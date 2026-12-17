@@ -1,4 +1,3 @@
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -12,7 +11,6 @@ from pc_daemon.engine import (
     MqttConnectionEvent,
     ReloadDbEvent,
 )
-from pc_daemon.mood import MoodClassifier, PressureTrend
 from pc_daemon.plugins.base import ActionPlugin, ExecutionContext, PluginRegistry
 from pc_daemon.steps import (
     ActionStep,
@@ -34,8 +32,10 @@ from shared.protocol import (
     EnvironmentPayload,
     FeedbackPayload,
     ModePayload,
+    Mood,
+    MoodPayload,
+    PressureTrend,
     RfidPayload,
-    SpotifyMood,
 )
 
 
@@ -77,7 +77,6 @@ def test_engine_window_rfid_and_input_routing(tmp_path: Path) -> None:
         reload_snapshot=db.reload_snapshot,
         dispatcher=dispatcher,
         publisher=pub,
-        mood_classifier=MoodClassifier(clock=lambda: datetime(2026, 12, 16, 10, 30)),
     )
     router = MqttRouter(engine.routes())
 
@@ -90,20 +89,25 @@ def test_engine_window_rfid_and_input_routing(tmp_path: Path) -> None:
             PiTopics.APP_BUTTON,
             PiTopics.APP_ENCODER,
             PiTopics.ENVIRONMENT,
+            PiTopics.MOOD,
             PiTopics.MODE,
             PiTopics.STATUS,
         }
         engine.handle_event(MqttConnectionEvent(connected=True))
         engine.handle_event(ActiveWindowEvent(process_name="chrome.exe"))
 
-        # Environment telemetry updates engine state, vibe assessment, and status snapshot
+        # Telemetry from Gizmo updates the status snapshot
         env = EnvironmentPayload(temperature_c=21.4, pressure_hpa=1012.8, humidity_pct=48.5)
         deliver(PiTopics.ENVIRONMENT.name, env.model_dump_json())
-        assert engine.environment == env
         assert engine.get_status().environment == env
-        assert engine.vibe is not None
-        assert engine.vibe.mood == SpotifyMood.FOCUS
-        assert engine.vibe.pressure_trend == PressureTrend.STABLE
+        vibe = MoodPayload(
+            mood=Mood.FOCUS,
+            pressure_trend=PressureTrend.STABLE,
+            pressure_delta_hpa=0.0,
+            reason="workday",
+        )
+        deliver(PiTopics.MOOD.name, vibe.model_dump_json())
+        assert engine.get_status().vibe == vibe
 
         state_msgs = [
             p for t, p in pub.messages if t == PcTopics.APP_STATE and isinstance(p, AppStatePayload)

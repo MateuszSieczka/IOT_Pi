@@ -1,5 +1,19 @@
 import argparse
-from dataclasses import dataclass
+import os
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from pi_device.spotify.mock_client import SpotifyMockScenario
+
+
+def default_data_dir() -> Path:
+    """Return the per-user directory for what Gizmo remembers."""
+    if sys.platform == "win32":
+        # The simulator; the PC app uses the parent directory.
+        return Path(os.environ["LOCALAPPDATA"]) / "Gizmo" / "simulator"
+    base = os.environ.get("XDG_DATA_HOME")
+    return (Path(base) if base else Path.home() / ".local" / "share") / "gizmo"
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,6 +38,20 @@ class PiConfig:
     bme280_bus: int = 1
     bme280_address: int = 0x76
     pins: PinMap = PinMap()
+    data_dir: Path = field(default_factory=default_data_dir)
+    spotify_mock: SpotifyMockScenario | None = None
+
+    @property
+    def database_path(self) -> Path:
+        return self.data_dir / "gizmo.db"
+
+    @property
+    def settings_path(self) -> Path:
+        return self.data_dir / "settings.json"
+
+    @property
+    def spotify_login_path(self) -> Path:
+        return self.data_dir / "spotify_login.json"
 
 
 def parse_args(argv: list[str] | None = None) -> PiConfig:
@@ -45,6 +73,20 @@ def parse_args(argv: list[str] | None = None) -> PiConfig:
         default=0x76,
         help="BME280 I2C address (e.g. 0x76 or 0x77)",
     )
+    parser.add_argument(
+        "--data-dir",
+        type=Path,
+        default=default_data_dir(),
+        help="Directory for the database, settings and the Spotify login",
+    )
+    parser.add_argument(
+        "--spotify-mock",
+        type=SpotifyMockScenario,
+        choices=list(SpotifyMockScenario),
+        nargs="?",
+        const=SpotifyMockScenario.READY,
+        help="Use a simulated Spotify instead of the real one, in the given scenario",
+    )
     args = parser.parse_args(argv)
     return PiConfig(
         broker_host=args.broker,
@@ -54,4 +96,6 @@ def parse_args(argv: list[str] | None = None) -> PiConfig:
         sensor_interval_s=args.sensor_interval,
         bme280_bus=args.i2c_bus,
         bme280_address=args.bme280_address,
+        data_dir=args.data_dir,
+        spotify_mock=args.spotify_mock,
     )

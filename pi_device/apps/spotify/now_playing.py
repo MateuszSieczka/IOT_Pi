@@ -1,6 +1,15 @@
 from pi_device.apps.spotify.controls import NOW_PLAYING_CONTROLS, NowPlayingAction
 from pi_device.apps.spotify.view import OPEN_PLAYLISTS, SpotifyReaction, SpotifyView, ViewId
 from pi_device.apps.views import Open
+from pi_device.spotify.models import (
+    VOLUME_STEP_PCT,
+    SpotifyNextCmd,
+    SpotifyPlayPauseCmd,
+    SpotifyPreviousCmd,
+    SpotifyState,
+    SpotifyStatus,
+    SpotifyVolumeDeltaCmd,
+)
 from pi_device.ui.icons import InlineIcon
 from pi_device.ui.layout import (
     Column,
@@ -12,15 +21,6 @@ from pi_device.ui.layout import (
     TextStyle,
 )
 from pi_device.ui.theme import COLOR_GREEN, COLOR_TEXT
-from shared.protocol import (
-    SPOTIFY_VOLUME_STEP_PCT,
-    SpotifyNextCmd,
-    SpotifyPlayPauseCmd,
-    SpotifyPreviousCmd,
-    SpotifyStatePayload,
-    SpotifyStatus,
-    SpotifyVolumeDeltaCmd,
-)
 
 
 class NowPlayingView(SpotifyView[NowPlayingAction]):
@@ -28,19 +28,19 @@ class NowPlayingView(SpotifyView[NowPlayingAction]):
 
     def __init__(self) -> None:
         super().__init__(NowPlayingAction, NOW_PLAYING_CONTROLS)
-        self._state = SpotifyStatePayload()
+        self._state = SpotifyState()
         self._unconfirmed_volume_delta = 0
 
-    def update(self, state: SpotifyStatePayload) -> None:
+    def update(self, state: SpotifyState) -> None:
         self._state = state
         self._unconfirmed_volume_delta = 0
 
     @property
     def volume_percent(self) -> int | None:
-        """Return the volume including encoder turns the PC has not confirmed yet."""
+        """Return the volume including encoder turns Spotify has not confirmed yet."""
         if self._state.volume_percent is None:
             return None
-        change = self._unconfirmed_volume_delta * SPOTIFY_VOLUME_STEP_PCT
+        change = self._unconfirmed_volume_delta * VOLUME_STEP_PCT
         return max(0, min(100, self._state.volume_percent + change))
 
     def perform(self, action: NowPlayingAction, delta: int) -> SpotifyReaction:

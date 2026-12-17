@@ -2,11 +2,14 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 import pytest
+from fake_apps import create_test_registry
 from PIL import Image, ImageDraw
 from PIL.ImageFont import FreeTypeFont
 from pydantic import BaseModel
 
-from pi_device.apps import create_default_registry
+from pi_device.apps import SpotifyApp
+from pi_device.climate import Climate, ClimateMonitor
+from pi_device.color import RgbColor
 from pi_device.device import CallbackEvent, GizmoDevice, HardwareInputEvent, MqttLinkEvent
 from pi_device.environment import EnvironmentPoller
 from pi_device.hardware import (
@@ -21,6 +24,7 @@ from pi_device.hardware.base import OLED_HEIGHT, OLED_WIDTH, InputCallback
 from pi_device.input_events import ButtonEvent, EncoderEvent, RfidEvent
 from pi_device.shell import AppSwitcher, SwitcherAction
 from pi_device.shell.renderer import FONT_BADGE
+from pi_device.spotify.models import SpotifyState, SpotifyStatus
 from pi_device.ui.fonts import FontFamily, load_font
 from pi_device.ui.icons import load_icon
 from pi_device.ui.theme import COLOR_GREEN, COLOR_OFFLINE
@@ -38,8 +42,6 @@ from shared.protocol import (
     FeedbackPayload,
     ModePayload,
     RfidPayload,
-    SpotifyStatePayload,
-    SpotifyStatus,
     StatusPayload,
 )
 
@@ -73,11 +75,16 @@ class FakePublisher(MqttPublisher[PiOwner]):
         self.messages.append((topic, payload))
 
 
+def show_spotify(device: GizmoDevice, state: SpotifyState) -> None:
+    assert isinstance(device.active_app, SpotifyApp)
+    device.active_app.show(state, device.context)
+
+
 def test_pi_device_app_control_switcher_and_rendering() -> None:
     display = FakeDisplay()
     pub = FakePublisher()
     device = GizmoDevice(
-        registry=create_default_registry(),
+        registry=create_test_registry(),
         display=display,
         inputs=FakeInputs(),
         leds=NullLedBackend(),
@@ -94,9 +101,6 @@ def test_pi_device_app_control_switcher_and_rendering() -> None:
 
     assert set(router.topics) == {
         PcTopics.APP_STATE,
-        PcTopics.SPOTIFY_STATE,
-        PcTopics.SPOTIFY_PLAYLISTS,
-        PcTopics.SPOTIFY_DEVICES,
         PcTopics.FEEDBACK,
         PcTopics.STATUS,
     }
@@ -166,7 +170,7 @@ def test_pi_device_app_control_switcher_and_rendering() -> None:
 
 
 def test_switcher_accepts_any_green_or_red_gesture() -> None:
-    switcher = AppSwitcher(create_default_registry().all())
+    switcher = AppSwitcher(create_test_registry().all())
     for gesture in (ButtonGesture.SHORT, ButtonGesture.DOUBLE, ButtonGesture.LONG):
         switcher.open(AppMode.APP)
         assert switcher.handle_input(ButtonEvent(ButtonControl.GREEN, gesture)) == (
@@ -291,7 +295,7 @@ def test_composite_environment_sensor_combines_sensors_and_deduplicates_close() 
     assert bme.close_count == 1
 
 
-def test_environment_poller_publishes_readings_and_handles_sensor_errors() -> None:
+def test_environment_poller_reports_readings_and_skips_sensor_errors() -> None:
     class FailingSensor(EnvironmentSensorBackend):
         def get_temperature(self) -> float:
             raise OSError("I2C disconnected")
@@ -322,23 +326,32 @@ def test_environment_poller_publishes_readings_and_handles_sensor_errors() -> No
                 humidity_pct=self.get_humidity(),
             )
 
-    pub = FakePublisher()
-    assert EnvironmentPoller(FailingSensor(), pub).poll_once() is None
-    assert pub.messages == []
-
-    reading = EnvironmentPoller(FixedSensor(), pub).poll_once()
-    assert reading == EnvironmentReading(temperature_c=19.2, pressure_hpa=1004.5, humidity_pct=56.0)
-    assert pub.messages == [
-        (
-            PiTopics.ENVIRONMENT,
-            EnvironmentPayload(temperature_c=19.2, pressure_hpa=1004.5, humidity_pct=56.0),
-        )
+    readings: list[EnvironmentPayload] = []
+    EnvironmentPoller(FailingSensor(), readings.append).poll_once()
+    assert readings == []
+    EnvironmentPoller(FixedSensor(), readings.append).poll_once()
+    assert readings == [
+        EnvironmentPayload(temperature_c=19.2, pressure_hpa=1004.5, humidity_pct=56.0)
     ]
+
+
+def test_climate_goes_to_the_pc_and_to_the_listener_when_it_changes() -> None:
+    publisher = FakePublisher()
+    changes: list[Climate] = []
+    monitor = ClimateMonitor(publisher, changes.append)
+    reading = EnvironmentPayload(temperature_c=19.2, pressure_hpa=1004.5, humidity_pct=56.0)
+    monitor.update(reading)
+    monitor.update(reading)
+    assert [climate.environment for climate in changes] == [reading]
+    assert [topic for topic, _payload in publisher.messages] == [
+        PiTopics.ENVIRONMENT,
+        PiTopics.MOOD,
+    ] * 2
 
 
 def test_only_status_topic_marks_pc_online() -> None:
     device = GizmoDevice(
-        registry=create_default_registry(),
+        registry=create_test_registry(),
         display=FakeDisplay(),
         inputs=FakeInputs(),
         leds=NullLedBackend(),
@@ -349,8 +362,6 @@ def test_only_status_topic_marks_pc_online() -> None:
     # Retained app payloads outlive the PC daemon
     app_state = AppStatePayload(profile="Default", app_name="Chrome", process_name="chrome.exe")
     router.dispatch(PcTopics.APP_STATE.name, app_state.model_dump_json())
-    spotify_state = SpotifyStatePayload(status=SpotifyStatus.PLAYING)
-    router.dispatch(PcTopics.SPOTIFY_STATE.name, spotify_state.model_dump_json())
     assert device.context.pc_online is False
 
     router.dispatch(PcTopics.STATUS.name, ONLINE.model_dump_json())
@@ -358,12 +369,12 @@ def test_only_status_topic_marks_pc_online() -> None:
 
 
 @pytest.mark.parametrize("mqtt_connected", [False, True])
-def test_missing_connection_looks_the_same_in_every_app(mqtt_connected: bool) -> None:
+def test_missing_pc_looks_the_same_in_every_app_that_needs_it(mqtt_connected: bool) -> None:
     bodies: set[bytes] = set()
-    for mode in AppMode:
+    for mode in (AppMode.APP, AppMode.HOME, AppMode.POMODORO):
         display = FakeDisplay()
         device = GizmoDevice(
-            registry=create_default_registry(),
+            registry=create_test_registry(),
             display=display,
             inputs=FakeInputs(),
             leds=NullLedBackend(),
@@ -390,17 +401,14 @@ def test_missing_connection_looks_the_same_in_every_app(mqtt_connected: bool) ->
 def test_long_text_in_status_bar_scrolls(device_name: str, moves: bool) -> None:
     display = FakeDisplay()
     device = GizmoDevice(
-        registry=create_default_registry(),
+        registry=create_test_registry(),
         display=display,
         inputs=FakeInputs(),
         leds=NullLedBackend(),
         publisher=FakePublisher(),
         initial_mode=AppMode.SPOTIFY,
     )
-    router = MqttRouter(device.routes())
-    router.dispatch(PcTopics.STATUS.name, ONLINE.model_dump_json())
-    state = SpotifyStatePayload(status=SpotifyStatus.PLAYING, device_name=device_name)
-    router.dispatch(PcTopics.SPOTIFY_STATE.name, state.model_dump_json())
+    show_spotify(device, SpotifyState(SpotifyStatus.PLAYING, device_name=device_name))
 
     for tick in range(100):  # 2 s in 20 ms steps
         device.tick(now=10.0 + tick * 0.02)
@@ -410,9 +418,36 @@ def test_long_text_in_status_bar_scrolls(device_name: str, moves: bool) -> None:
     assert len(icons) == 1
 
 
+@pytest.mark.parametrize(
+    ("status", "color"),
+    [
+        (SpotifyStatus.CONNECTING, COLOR_OFFLINE),
+        (SpotifyStatus.OFFLINE, COLOR_OFFLINE),
+        (SpotifyStatus.UNLINKED, COLOR_OFFLINE),
+        (SpotifyStatus.NO_DEVICES, COLOR_GREEN),
+        (SpotifyStatus.PLAYING, COLOR_GREEN),
+    ],
+)
+def test_spotify_icon_shows_connection_to_spotify_not_to_the_pc(
+    status: SpotifyStatus, color: RgbColor
+) -> None:
+    display = FakeDisplay()
+    device = GizmoDevice(
+        registry=create_test_registry(),
+        display=display,
+        inputs=FakeInputs(),
+        leds=NullLedBackend(),
+        publisher=FakePublisher(),
+        initial_mode=AppMode.SPOTIFY,
+    )
+    show_spotify(device, SpotifyState(status))
+    device.render_now(now=1.0)
+    assert display.frames[-1].getpixel((2, 6)) == color
+
+
 def test_app_menu_opens_from_the_action_menu() -> None:
     device = GizmoDevice(
-        registry=create_default_registry(),
+        registry=create_test_registry(),
         display=FakeDisplay(),
         inputs=FakeInputs(),
         leds=NullLedBackend(),
@@ -433,7 +468,7 @@ def test_app_menu_opens_from_the_action_menu() -> None:
 def test_app_that_needs_pc_gets_no_input_while_offline() -> None:
     publisher = FakePublisher()
     device = GizmoDevice(
-        registry=create_default_registry(),
+        registry=create_test_registry(),
         display=FakeDisplay(),
         inputs=FakeInputs(),
         leds=NullLedBackend(),
@@ -455,7 +490,7 @@ def test_app_that_needs_pc_gets_no_input_while_offline() -> None:
 def test_long_app_name_scrolls_and_still_screen_is_not_redrawn(app_name: str, moves: bool) -> None:
     display = FakeDisplay()
     device = GizmoDevice(
-        registry=create_default_registry(),
+        registry=create_test_registry(),
         display=display,
         inputs=FakeInputs(),
         leds=NullLedBackend(),

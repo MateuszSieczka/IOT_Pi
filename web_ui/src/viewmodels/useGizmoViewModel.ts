@@ -28,13 +28,12 @@ export function useGizmoViewModel() {
 
   const refreshAll = useCallback(async () => {
     try {
-      const [st, profs, appList, mapList, autoList, spotify] = await Promise.all([
+      const [st, profs, appList, mapList, autoList] = await Promise.all([
         apiClient.getStatus(),
         apiClient.listProfiles(),
         apiClient.listApps(),
         apiClient.listMappings(),
         apiClient.listAutomations(),
-        apiClient.getSpotifyAccount(),
       ]);
       setStatus(st);
       setLastRfidUid(st.last_rfid_uid);
@@ -42,7 +41,6 @@ export function useGizmoViewModel() {
       setApps(appList);
       setMappings(mapList);
       setAutomations(autoList);
-      setSpotifyAccount(spotify);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -51,8 +49,33 @@ export function useGizmoViewModel() {
     }
   }, []);
 
+  const attempt = useCallback(async (action: () => Promise<unknown>): Promise<boolean> => {
+    setError(null);
+    try {
+      await action();
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      return false;
+    }
+  }, []);
+
+  const runCommand = useCallback(
+    (action: () => Promise<unknown>) =>
+      attempt(async () => {
+        await action();
+        await refreshAll();
+      }),
+    [attempt, refreshAll],
+  );
+
   useEffect(() => {
     void refreshAll();
+    // Later changes come from Gizmo through the socket and must not be overwritten by this one.
+    void attempt(async () => {
+      const account = await apiClient.getSpotifyAccount();
+      setSpotifyAccount((announced) => announced ?? account);
+    });
     return connectEventsSocket((msg) => {
       if (msg.event === "status") {
         setStatus(msg.data);
@@ -65,22 +88,7 @@ export function useGizmoViewModel() {
         setSpotifyAccount(msg.data);
       }
     });
-  }, [refreshAll]);
-
-  const runCommand = useCallback(
-    async (action: () => Promise<unknown>): Promise<boolean> => {
-      setError(null);
-      try {
-        await action();
-        await refreshAll();
-        return true;
-      } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
-        return false;
-      }
-    },
-    [refreshAll],
-  );
+  }, [attempt, refreshAll]);
 
   return {
     status,
@@ -112,9 +120,9 @@ export function useGizmoViewModel() {
       runCommand(() => apiClient.updateAutomation(id, input)),
     deleteAutomation: (id: number) => runCommand(() => apiClient.deleteAutomation(id)),
     saveSpotifyClientId: (clientId: string) =>
-      runCommand(() => apiClient.updateSpotifyClientId(clientId)),
-    connectSpotify: () => runCommand(() => apiClient.openSpotifyLogin()),
-    disconnectSpotify: () => runCommand(() => apiClient.disconnectSpotify()),
-    removeSpotifyAccount: () => runCommand(() => apiClient.removeSpotifyAccount()),
+      attempt(() => apiClient.updateSpotifyClientId(clientId)),
+    connectSpotify: () => attempt(() => apiClient.openSpotifyLogin()),
+    disconnectSpotify: () => attempt(() => apiClient.disconnectSpotify()),
+    removeSpotifyAccount: () => attempt(() => apiClient.removeSpotifyAccount()),
   };
 }

@@ -1,6 +1,5 @@
 from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import datetime
 from enum import StrEnum
 from typing import Final
 
@@ -32,15 +31,6 @@ class TriggerType(StrEnum):
     PROFILE_ENTER = "profile:enter"
     PROFILE_EXIT = "profile:exit"
     PROFILE_RESCAN = "profile:rescan"
-
-
-class SpotifyMockScenario(StrEnum):
-    """Starting situation simulated by the in-memory Spotify backend."""
-
-    READY = "ready"
-    IDLE_DEVICES = "idle-devices"
-    NO_DEVICES = "no-devices"
-    UNLINKED = "unlinked"
 
 
 class WsEventType(StrEnum):
@@ -99,21 +89,6 @@ class AutomationData:
 @dataclass(frozen=True, slots=True)
 class Automation(AutomationData):
     id: int
-
-
-@dataclass(frozen=True, slots=True)
-class SpotifyPlayEvent:
-    """Detached record of a playlist play captured with ambient sensor context."""
-
-    id: int
-    played_at: datetime
-    profile_id: int | None
-    spotify_user_id: str
-    playlist_uri: str
-    playlist_name: str
-    temperature_c: float
-    pressure_hpa: float
-    humidity_pct: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -229,8 +204,6 @@ __all__ = [
     "Profile",
     "ProfileData",
     "SpecialKey",
-    "SpotifyMockScenario",
-    "SpotifyPlayEvent",
     "TriggerType",
     "WsEventType",
 ]

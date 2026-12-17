@@ -1,7 +1,7 @@
 from dataclasses import dataclass, replace
 from typing import Final
 
-from pc_daemon.spotify.client import SpotifyPlayback
+from pi_device.spotify.client import SpotifyPlayback
 
 EXPECTATION_LIFETIME_S: Final[float] = 3.0
 

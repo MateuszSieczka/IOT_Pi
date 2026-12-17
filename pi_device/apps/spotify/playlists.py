@@ -1,14 +1,14 @@
 from pi_device.apps.spotify.controls import PLAYLISTS_CONTROLS, PlaylistsAction
 from pi_device.apps.spotify.view import SpotifyReaction, SpotifyView
 from pi_device.apps.views import Back, GoHome
+from pi_device.spotify.models import (
+    SpotifyPlaylist,
+    SpotifyPlaylists,
+    SpotifyPlayPlaylistCmd,
+)
 from pi_device.ui.layout import Element, ListBox, ListRow, message
 from pi_device.ui.selectable_list import SelectableList
 from pi_device.ui.theme import COLOR_MUTED
-from shared.protocol import (
-    SpotifyPlaylistItem,
-    SpotifyPlaylistsPayload,
-    SpotifyPlayPlaylistCmd,
-)
 
 
 class PlaylistsView(SpotifyView[PlaylistsAction]):
@@ -16,12 +16,12 @@ class PlaylistsView(SpotifyView[PlaylistsAction]):
 
     def __init__(self) -> None:
         super().__init__(PlaylistsAction, PLAYLISTS_CONTROLS)
-        self._content = SpotifyPlaylistsPayload()
-        self._playlists: SelectableList[SpotifyPlaylistItem] = SelectableList(
+        self._content = SpotifyPlaylists()
+        self._playlists: SelectableList[SpotifyPlaylist] = SelectableList(
             key=lambda item: item.uri
         )
 
-    def update(self, playlists: SpotifyPlaylistsPayload) -> None:
+    def update(self, playlists: SpotifyPlaylists) -> None:
         self._content = playlists
         self._playlists.replace_items(playlists.items)
 

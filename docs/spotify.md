@@ -1,8 +1,10 @@
 # Spotify
 
+Spotify działa w całości na Gizmo (`pi_device/`), także przy wyłączonym komputerze. PC służy do logowania w przeglądarce i do zarządzania kontem na stronie.
+
 Potrzebne są aplikacja w **Spotify Developer Dashboard** i konto, którym użytkownik loguje się w Gizmo:
 
-- Aplikację zakłada osoba ze **Spotify Premium** i dodaje w User Management najwyżej 5 innych kont. Jej `Client ID` wpisuje się w zakładce `Spotify`; nie jest tajny, a `Client Secret` nie jest używany.
+- Aplikację zakłada osoba ze **Spotify Premium** i dodaje w User Management najwyżej 5 innych kont. Jej `Client ID` wpisuje się w zakładce `Spotify` na stronie; nie jest tajny, a `Client Secret` nie jest używany.
 - Adres powrotu w aplikacji (Spotify nie przyjmuje `localhost`):
 
   ```text
@@ -12,84 +14,122 @@ Potrzebne są aplikacja w **Spotify Developer Dashboard** i konto, którym użyt
 
 ---
 
-## Podział odpowiedzialności
+## Kto za co odpowiada
 
-- **`pc_daemon/spotify/`** — jedyny klient Spotify Web API (**`httpx` zamiast `spotipy`**): OAuth 2.0 PKCE, zapis i automatyczne odświeżanie tokenów, historia odsłuchów w SQLite, generowanie rekomendacji, obsługa komend i wybór urządzenia.
-- **`pc_daemon/mood.py`** — klasyfikacja nastroju z czujników; wynik trafia do silnika, API i rekomendacji Spotify.
-- **`shared/`** — typowane tematy i payloady MQTT (rozszerzenie `protocol.py` i `mqtt_topics.py`).
-- **`pi_device/`** — cykliczny odczyt czujników w wątku tła (`EnvironmentSensorBackend`) oraz `SpotifyApp(GizmoApp)` renderujące kompaktowe UI na OLED 96×64 i wysyłające komendy po MQTT. Zero sekretów i zero zapytań HTTP na RPi.
-- **`web_ui/`** — zakładka `Spotify`: `Client ID`, połączenie, rozłączenie i usunięcie konta. Odtwarzacza, playlist i urządzeń celowo nie powtarza, bo do tego jest Gizmo.
+| Gizmo (`pi_device/`) | PC (`pc_daemon/spotify/`) |
+|---|---|
+| konto, `Client ID` i token | otwarcie strony logowania i odebranie odpowiedzi Spotify |
+| odtwarzanie, urządzenia, playlisty | podgląd i zmiana konta przez stronę |
+| historia słuchania, rekomendacje, nastrój | uruchomienie aplikacji Spotify na komputerze |
+
+`web_ui/` celowo nie powtarza odtwarzacza, playlist ani urządzeń, bo do tego jest Gizmo.
+
+### Moduły na Gizmo (`pi_device/spotify/`)
+
+| Moduł | Zadanie |
+|---|---|
+| `system.py` | składa całość (konto prawdziwe lub symulowane) i przekazuje pracę wątkowi Spotify |
+| `worker.py` | jeden wątek, na którym dzieje się wszystko poniżej; dlatego reszta nie potrzebuje blokad |
+| `player.py` | komendy użytkownika, odpytywanie Spotify, stan dla ekranu |
+| `playlist_feed.py` | kiedy wymienić polecane playlisty |
+| `recommender.py`, `discovery.py` | wybór z historii i szukanie nowych dla nastroju |
+| `listening.py` | zapis tego, czego użytkownik słucha |
+| `oauth_account.py`, `oauth.py`, `session.py`, `credentials.py` | konto, logowanie, odnawianie i przechowywanie tokenu |
+| `http_client.py` | Spotify Web API (`httpx`) |
+| `pc_link.py` | wiadomości do PC |
+| `mock_client.py`, `mock_account.py` | symulowane Spotify |
+
+Ekrany są osobno, w `pi_device/apps/spotify/`. Rozmawiają z odtwarzaczem bezpośrednio: komenda idzie przez `SpotifyControl.execute()`, a nowości wracają przez `SpotifyApp.show()`.
 
 ---
 
-## Przepływ end-to-end
+## Logowanie (OAuth 2.0 + PKCE)
 
-### 1. Konto (OAuth 2.0 + PKCE)
-1. Użytkownik klika **Connect** w `web_ui` lub **Zielony (`Login`)** na RPi. `pc_daemon` otwiera stronę logowania Spotify w przeglądarce systemowej na PC.
-2. Spotify wraca na `/api/spotify/callback` z jednorazowym kodem. Daemon sprawdza `state` (link działa raz i 10 minut), wymienia kod na tokeny i pobiera nazwę konta.
-3. **Token dostępu** (godzina) jest tylko w pamięci i odnawia się minutę przed końcem. **Token odświeżania** trafia do Menedżera poświadczeń Windows (`Gizmo/Spotify`), razem z nazwą konta i datą logowania.
-4. Logowanie jest ważne 180 dni i odnawianie tego nie przedłuża. Gdy Spotify odpowie `invalid_grant`, daemon usuwa tokeny i prosi o ponowne połączenie. Przy chwilowej awarii tokeny zostają.
-5. **Disconnect** wylogowuje i zostawia historię uczenia. **Remove account** usuwa także historię tego konta. Zmiana `Client ID` wylogowuje.
+1. Użytkownik klika **Connect** na stronie albo **Login** na Gizmo. Gizmo losuje `state` i sekret (`verifier`).
+2. Gizmo wysyła do PC `SPOTIFY_LOGIN_PAGE`: `Client ID`, `state`, skrót sekretu i zakres uprawnień. **Sekret zostaje na Gizmo.**
+3. PC sam składa adres strony logowania i otwiera przeglądarkę. Host `accounts.spotify.com` jest wpisany na stałe, więc wiadomość z MQTT nie otworzy innej strony.
+4. Spotify wraca na PC z jednorazowym kodem. PC przekazuje go komendą `finish_login`.
+5. Gizmo wymienia kod i sekret na tokeny, pobiera nazwę konta i odsyła `SPOTIFY_LOGIN_RESULT`, który widać w przeglądarce. Kod bez sekretu jest bezużyteczny, a **tokeny nigdy nie idą przez MQTT**.
 
-Kod: `oauth.py` (PKCE i tokeny), `session.py` (odnawianie), `credentials.py` i `windows_credentials.py` (przechowywanie), `oauth_account.py` (konto), `http_client.py` (Web API), `factory.py` (składanie: konto prawdziwe lub mock). Przenosiny na inny system wymagają podmiany tylko `windows_credentials.py`.
+Link działa raz i 10 minut. Logowanie jest ważne 180 dni i odnawianie tego nie przedłuża; gdy Spotify odpowie `invalid_grant`, Gizmo usuwa token i prosi o ponowne połączenie. Przy chwilowej awarii token zostaje.
 
-### 2. Czujniki → Nastrój (`Environment` → `Mood`)
-1. `pi_device` w wątku tła co 30–60 s czyta czujnik **BME280** (I2C `0x76`: temperatura, ciśnienie, wilgotność) i publikuje `PiTopics.ENVIRONMENT` (`gizmo/in/environment`, `retain=True`).
-2. `pc_daemon` utrzymuje krótkie okno historii ciśnienia (trend: spada / stabilne / rośnie) i z histerezą klasyfikuje warunki `(temperatura, ciśnienie, trend, wilgotność, data i godzina)` do jednego z 5 nastrojów: **`Cozy` / `Focus` / `Chill` / `Upbeat` / `Night`**.
+**Disconnect** wylogowuje i zostawia historię uczenia. **Remove account** usuwa także historię tego konta. Zmiana `Client ID` wylogowuje.
 
-### 3. Smart dobór playlist (Cold Start + Learning + Domieszka)
-Bez ręcznego przypisywania playlist i bez dopasowywania po słowach kluczowych w nazwach playlist użytkownika:
-- **Cold start (brak historii):** `GET /v1/search?q=<zapytanie_dla_nastroju>&type=playlist&limit=10` buduje pełną listę polecanych. Każdy nastrój ma kilka zapytań; kolejne odświeżenia biorą następne i zaczynają od dalszego wyniku.
-- **Uczenie z nawyków (SQLite w `gizmo.db`):** gdy `pc_daemon` wykryje w `GET /v1/me/player` odtwarzanie playlisty (`context.type == "playlist"`) trwające > 30 s — niezależnie czy uruchomionej z RPi, PC czy telefonu — zapisuje wpis `(playlist_uri, playlist_name, temperature_c, pressure_hpa, humidity_pct, hour, played_at)`. Ranking liczy podobieństwo do bieżących `(T, P, H)` i częstotliwość.
-- **Domieszka (Mix):** gdy historia już istnieje, lista polecanych (ok. 6 pozycji) łączy top playlisty nauczone z historii użytkownika z **2–3 rotowanymi publicznymi playlistami** z wyszukiwania dla bieżącego nastroju (żeby rekomendacje nie były zawsze identyczne).
-- **Kiedy lista się zmienia:** tylko w chwili wejścia w playlisty, jeśli ostatnie odświeżenie było ponad 15 minut temu (`PLAYLISTS_MAX_AGE_S`) albo zmienił się nastrój. Szybki powrót pokazuje tę samą listę, żeby playlistę widzianą przed chwilą dało się jeszcze wybrać. Na czas szukania RPi pokazuje `Loading...`; po błędzie wraca poprzednia lista.
-- Własne playlisty użytkownika nie mają osobnej listy. Trafiają do polecanych, gdy użytkownik słuchał ich w podobnych warunkach.
-- Bez odczytu z czujników lista jest pusta, bo nie ma do czego dobierać.
+## Dane na Gizmo
 
-### 4. Sterowanie i wybór urządzenia
-1. **Polling:** w trybie `SPOTIFY` co 2,5 s, poza nim co 15 s. Lista urządzeń jest czytana najwyżej co 10 s, jeśli gra znane urządzenie. Po `429` daemon milknie na czas z `Retry-After`, bez usypiania wątku.
-   Spotify przez chwilę po komendzie podaje stary stan, dlatego daemon pamięta oczekiwany wynik przez 3 s (`expected_playback.py`) i sprawdza stan ponownie po 1 s.
-2. **Wykonanie `play` / `play_playlist`:** `pc_daemon` sprawdza `GET /v1/me/player/devices`:
-   - **Jest aktywne urządzenie (`is_active=True`)** → od razu `PUT /v1/me/player/play?device_id=...`.
-   - **Brak aktywnego, ale są widoczne urządzenia** → `pc_daemon` zapisuje `pending_action` i otwiera na RPi wybór urządzenia; po zatwierdzeniu Zielonym natychmiast uruchamia oczekującą playlistę. Oczekująca akcja przepada po `cancel_pending` albo gdy urządzenie stanie się aktywne w inny sposób.
-   - **Lista urządzeń pusta** → RPi pokazuje `No device` + hint `Open PC`; kliknięcie uruchamia aplikację Spotify na Windows, czeka aż pojawi się w `/me/player/devices` i startuje odtwarzanie.
+Katalog: `$XDG_DATA_HOME/gizmo` lub `~/.local/share/gizmo`, w symulatorze `%LOCALAPPDATA%\Gizmo\simulator`, inny przez `--data-dir`.
 
-### 5. Kontrakt MQTT i UI na RPi (OLED 96×64)
-- **Tematy MQTT:**
-  - `PiTopics.ENVIRONMENT` (`gizmo/in/environment`, `retain=True`) — `temperature_c`, `pressure_hpa`, `humidity_pct`.
-  - `PiTopics.SPOTIFY_CMD` (`gizmo/in/spotify/cmd`) — unia komend (`play_pause`, `next`, `previous`, `volume_delta`, `play_playlist`, `select_device`, `cancel_pending`, `open_pc_app`, `request_login`, `open_playlists`).
-  - `PcTopics.SPOTIFY_STATE` (`gizmo/out/spotify/state`, `retain=True`) — `status` (`unlinked` / `no_devices` / `choose_device` / `idle` / `playing` / `paused`), utwór, artysta, głośność, aktywne urządzenie, nastrój + temperatura.
-  - `PcTopics.SPOTIFY_PLAYLISTS` (`gizmo/out/spotify/playlists`, `retain=True`) — nastrój, dwie listy `(uri, name)`: `learned` i `discovered`, oraz `loading` na czas szukania.
-  - `PcTopics.SPOTIFY_DEVICES` (`gizmo/out/spotify/devices`, `retain=True`) — lista `(id, name, is_active)`.
-- **Widoki `SpotifyApp` (`pi_device/apps/spotify/`)** — każdy w osobnym pliku. Domyślne sterowanie wszystkich widoków jest w `controls.py`:
+| Plik | Zawartość |
+|---|---|
+| `gizmo.db` | SQLite z tabelą `spotify_plays`; migracje w `pi_device/storage/migrations/` |
+| `settings.json` | `Client ID` |
+| `spotify_login.json` | token odświeżania, nazwa konta, data logowania |
 
-  | Widok | Enkoder | Zielony `short` | Zielony `double` | Czerwony `short` | Czerwony `double` |
-  |---|---|---|---|---|---|
-  | *Now Playing* | głośność | Play/Pause | Next | Playlists | Previous |
-  | *Playlists* | przewijanie | graj | graj | wstecz | wstecz |
-  | *Devices* | przewijanie | wybierz | wybierz | wstecz | wstecz |
+- Pliki JSON może odczytać tylko konto systemowe, na którym działa Gizmo, i są zapisywane w całości albo wcale, bo urządzenie można w każdej chwili odłączyć od prądu.
+- Token nie jest szyfrowany: Gizmo startuje bez hasła, więc klucz musiałby leżeć obok niego. Token dostępu (godzina) jest tylko w pamięci.
+- **Na wspólnym urządzeniu** warto na koniec kliknąć **Disconnect**, bo każdy z dostępem do tego samego konta systemowego może odczytać token.
 
-  - **Menu akcji (zielony `long`)** jest wspólne dla wszystkich widoków (`apps/views/action_menu.py`). Pokazuje, co da się zrobić w bieżącym widoku i czym: kolor to przycisk, kropka to kliknięcie, dwie kropki to dwa kliknięcia, kapsułka to przytrzymanie, strzałki to enkoder. Zielony od razu wykonuje zaznaczoną akcję. Kolejność: zielony, czerwony, enkoder, akcje bez przycisku (np. *Devices* w *Now Playing*), na końcu menu aplikacji.
-  - **Widok główny zależy od statusu:** *Now Playing*, a bez połączonego konta lub bez urządzeń ekran z jednym brakującym krokiem (`Login`, `Open PC`). Sterowania tych dwóch ekranów nie należy udostępniać do zmiany.
-  - *Now Playing*: artysta, tytuł, a pod nimi głośność | nastrój. Artysta i tytuł przewijają się, gdy się nie mieszczą.
-  - *Playlists*: najpierw wyuczone (`For you`), potem wyszukane dla nastroju (np. `Chill picks`); nagłówek opisuje zaznaczoną pozycję.
-  - *Devices*: otwierany z menu akcji *Now Playing*. Przy `choose_device` otwiera się sam i zamyka, gdy PC potwierdzi odtwarzanie; czerwony wysyła wtedy `cancel_pending`; to samo robi wyjście z aplikacji.
-  - PC odpowiada stanem na każdą komendę, także nieudaną i taką, która nic nie zmieniła. Głośność jest wyjątkiem: RPi od razu pokazuje podgląd, a odpowiedź przychodzi po serii obrotów.
-  - Górny pasek, we wszystkich widokach: logo w kolorze stanu połączenia (zielony, a bez połączenia z PC pomarańczowy), nazwa aktywnego urządzenia i znak `♪` podczas odtwarzania.
+## Nastrój
 
-### 6. Praca bez konta Premium (mock)
+Wątek czujników co 30 s czyta **BME280**. `ClimateMonitor` (`climate.py`) klasyfikuje odczyt do jednego z 5 nastrojów (`mood.py`: temperatura, ciśnienie i jego trend, wilgotność, pora dnia i roku), przekazuje go Spotify i wysyła na PC, gdzie widać go na pasku strony.
 
-`gizmo-pc --spotify-mock [SCENARIUSZ]` podstawia konto w pamięci; z `gizmo-sim` pozwala przejść cały interfejs RPi:
+## Polecane playlisty
+
+- **Wyuczone (`For you`), do 4:** playlista grająca ponad 30 s, skądkolwiek włączona, trafia do historii razem z temperaturą, ciśnieniem, wilgotnością i porą. Ranking liczy podobieństwo do bieżących warunków i jak dawno to było.
+- **Nowe (np. `Chill picks`), dopełniają do 6, co najmniej 2:** wyszukiwanie w Spotify dla nastroju. Każdy nastrój ma kilka zapytań; kolejne odświeżenia biorą następne i zaczynają od dalszego wyniku.
+- **Kiedy lista się zmienia:** tylko w chwili wejścia w playlisty, jeśli ostatnie odświeżenie było ponad 15 minut temu (`PLAYLISTS_MAX_AGE_S`) albo zmienił się nastrój. Szybki powrót pokazuje tę samą listę, żeby playlistę widzianą przed chwilą dało się jeszcze wybrać. Na czas szukania widać `Loading...`; po błędzie wraca poprzednia lista.
+- Własne playlisty użytkownika nie mają osobnej listy. Trafiają do polecanych, gdy słuchał ich w podobnych warunkach.
+
+## Odtwarzanie
+
+- **Odpytywanie:** co 2,5 s przy otwartej aplikacji, w tle co 15 s. Lista urządzeń najwyżej co 10 s, jeśli gra znane urządzenie. Po `429` Gizmo milknie na czas z `Retry-After`.
+- Spotify przez chwilę po komendzie podaje stary stan, dlatego odtwarzacz pamięta oczekiwany wynik przez 3 s (`expected_playback.py`) i sprawdza stan ponownie po 1 s.
+- **Brak aktywnego urządzenia:** odtwarzanie czeka, a Gizmo otwiera listę urządzeń. Czekanie kończy wybór, anulowanie, wyjście z aplikacji albo muzyka włączona gdzie indziej.
+- **Brak urządzeń:** `Open PC` prosi komputer o uruchomienie Spotify i przez 6 s wypatruje nowego urządzenia.
+- **Brak internetu:** po dwóch nieudanych próbach z rzędu Gizmo pokazuje `No internet` i próbuje dalej samo.
+
+## Ekrany (OLED 96×64)
+
+Domyślne sterowanie wszystkich widoków jest w `apps/spotify/controls.py`:
+
+| Widok | Enkoder | Zielony `short` | Zielony `double` | Czerwony `short` | Czerwony `double` |
+|---|---|---|---|---|---|
+| *Now Playing* | głośność | Play/Pause | Next | Playlists | Previous |
+| *Playlists* | przewijanie | graj | graj | wstecz | wstecz |
+| *Devices* | przewijanie | wybierz | wybierz | wstecz | wstecz |
+
+- **Menu akcji (zielony `long`)** pokazuje, co da się zrobić w bieżącym widoku i czym: kolor to przycisk, kropka to kliknięcie, dwie kropki to dwa kliknięcia, kapsułka to przytrzymanie, strzałki to enkoder. *Devices* otwiera się tylko stąd.
+- **Widok główny zależy od statusu:** *Now Playing*, a gdy muzyka nie może grać, ekran z powodem: `Connecting...`, `No internet`, `Not linked` (`Login`), `No device` (`Open PC`). Sterowania tych ekranów nie należy udostępniać do zmiany.
+- Głośność widać od razu po obrocie enkodera, zanim Spotify ją potwierdzi.
+- Górny pasek: logo w kolorze połączenia **ze Spotify** (nie z PC), nazwa aktywnego urządzenia i znak `♪` podczas odtwarzania.
+
+## Tematy MQTT
+
+| Temat | Kierunek | Treść |
+|---|---|---|
+| `gizmo/in/spotify/account` (retain) | Gizmo → PC | stan konta, `Client ID`, nazwa, ważność logowania |
+| `gizmo/in/spotify/login_page` | Gizmo → PC | publiczna część logowania |
+| `gizmo/in/spotify/login_result` | Gizmo → PC | wynik logowania dla danego `state` |
+| `gizmo/in/spotify/launch` | Gizmo → PC | prośba o uruchomienie Spotify |
+| `gizmo/out/spotify/account_cmd` | PC → Gizmo | `set_client_id`, `connect`, `finish_login`, `disconnect`, `remove` |
+
+Modele są w `shared/spotify_protocol.py`.
+
+## Praca bez konta Premium (mock)
+
+`gizmo-sim --spotify-mock [SCENARIUSZ]` (tak samo `gizmo-pi`) podstawia Spotify w pamięci. Do samej muzyki nie trzeba ani brokera, ani `gizmo-pc`, ale `Login` i `Open PC` wymagają włączonego `gizmo-pc`, tak jak naprawdę. Symulowane logowanie pomija tylko stronę w przeglądarce.
 
 | Scenariusz | Sytuacja startowa |
 |---|---|
 | `ready` (domyślny) | połączone konto, aktywny PC |
 | `idle-devices` | urządzenia są, żadne nie jest aktywne |
-| `no-devices` | brak urządzeń; `Open PC` dodaje PC |
-| `unlinked` | konto niepołączone; `Login` je łączy |
+| `no-devices` | brak urządzeń; `Open PC` dodaje PC (wymaga `gizmo-pc`) |
+| `unlinked` | konto niepołączone; `Login` je łączy (wymaga `gizmo-pc`) |
+| `no-internet` | Spotify nieosiągalne |
 
 ---
 
 ## Poza bieżącym etapem
 
-- Krok `SpotifyPlugin` w `ActionDispatcher` / Automations (np. odpalanie playlisty z karty RFID) — odłożony na kolejny etap.
+- Historia słuchania na stronie: lista playlist, usuwanie, „Nie polecaj”.
+- Kroki Spotify w makrach i automatyzacjach, np. playlista z karty RFID.

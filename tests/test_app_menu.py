@@ -1,5 +1,6 @@
+from fake_apps import create_test_registry
+
 from pi_device.apps.placeholder import PlaceholderApp
-from pi_device.apps.registry import create_default_registry
 from pi_device.input_events import EncoderEvent
 from pi_device.shell import AppSwitcher
 from pi_device.ui.icons import Icon, InlineIcon
@@ -38,6 +39,6 @@ def test_menu_shows_every_app_and_follows_the_encoder() -> None:
 
 
 def test_bundled_apps_have_distinct_icons() -> None:
-    apps = create_default_registry().all()
+    apps = create_test_registry().all()
     assert len({app.icon for app in apps}) == len(apps)
     assert len({app.status_icon for app in apps}) == len(apps)

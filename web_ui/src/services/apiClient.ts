@@ -85,9 +85,9 @@ export const apiClient = {
     request<Automation>(`/api/automations/${id}`, { method: "PUT", body: JSON.stringify(body) }),
   deleteAutomation: (id: number) => request<void>(`/api/automations/${id}`, { method: "DELETE" }),
 
-  getSpotifyAccount: () => request<SpotifyAccount>("/api/spotify/account"),
+  getSpotifyAccount: () => request<SpotifyAccount | null>("/api/spotify/account"),
   updateSpotifyClientId: (clientId: string) =>
-    request<SpotifyAccount>("/api/spotify/client-id", {
+    request<void>("/api/spotify/client-id", {
       method: "PUT",
       body: JSON.stringify({ client_id: clientId }),
     }),
