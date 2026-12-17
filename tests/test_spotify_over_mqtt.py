@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 import httpx
 import pytest
-from fake_mqtt import RecordingPublisher
+from fake_mqtt import RecordingPublisher, Wire
 from fake_pc import API_URL
 from fake_spotify import FakeSpotify
 from fastapi.testclient import TestClient
@@ -30,25 +30,12 @@ from pi_device.spotify.models import (
 )
 from pi_device.spotify.system import SpotifySystem, create_spotify
 from pi_device.storage import PiDatabase
-from shared.mqtt_client import MqttPublisher, MqttRoute, MqttRouter
-from shared.mqtt_topics import OwnerT, PayloadT, PcOwner, PiTopics, TopicSpec
+from shared.mqtt_client import MqttRouter
+from shared.mqtt_topics import PcOwner, PiTopics
 from shared.protocol import FeedbackPayload
 from shared.spotify_protocol import SpotifyAccountPayload, SpotifyAccountState
 
 REDIRECT_URI = f"http://127.0.0.1:9000{CALLBACK_PATH}"
-
-
-class Wire(MqttPublisher[OwnerT]):
-    """Delivers messages of one device to the routes of the other."""
-
-    def __init__(self, routes: Callable[[], tuple[MqttRoute[Any], ...]]) -> None:
-        self._routes = routes
-        self.sent: list[str] = []
-
-    def publish(self, topic: TopicSpec[OwnerT, PayloadT], payload: PayloadT) -> None:
-        raw = payload.model_dump_json()
-        self.sent.append(raw)
-        assert MqttRouter(self._routes()).dispatch(topic.name, raw)
 
 
 def eventually(condition: Callable[[], bool]) -> None:
@@ -185,7 +172,8 @@ def test_tokens_and_the_login_secret_never_go_through_mqtt(devices: Devices) -> 
 
     (exchange,) = devices.spotify.calls("/api/token")
     form = dict(httpx.QueryParams(exchange.content.decode()))
-    traffic = " ".join(devices.to_pc.sent + devices.to_gizmo.sent)
+    messages = devices.to_pc.messages + devices.to_gizmo.messages
+    traffic = " ".join(payload.model_dump_json() for _topic, payload in messages)
     assert form["code"] in traffic
     for secret in (form["code_verifier"], "refresh-1", "access-1"):
         assert secret not in traffic

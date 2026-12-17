@@ -272,7 +272,8 @@
           "profile_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "format": "uuid",
+                "type": "string"
               },
               {
                 "type": "null"
@@ -347,7 +348,8 @@
           "profile_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "format": "uuid",
+                "type": "string"
               },
               {
                 "type": "null"
@@ -650,8 +652,9 @@
             "type": "string"
           },
           "profile_id": {
+            "format": "uuid",
             "title": "Profile Id",
-            "type": "integer"
+            "type": "string"
           },
           "slot": {
             "enum": [
@@ -735,8 +738,9 @@
             "type": "string"
           },
           "profile_id": {
+            "format": "uuid",
             "title": "Profile Id",
-            "type": "integer"
+            "type": "string"
           },
           "slot": {
             "enum": [
@@ -901,13 +905,43 @@
         "title": "ProcessAudioTarget",
         "type": "object"
       },
+      "Profile": {
+        "description": "What Gizmo is used for at the moment; programs attach their own settings to its id.\n\nThe id never changes, unlike the name and the card.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "rfid_uid": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rfid Uid"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "Profile",
+        "type": "object"
+      },
       "ProfileIn": {
         "properties": {
-          "is_default": {
-            "default": false,
-            "title": "Is Default",
-            "type": "boolean"
-          },
           "name": {
             "maxLength": 64,
             "minLength": 1,
@@ -933,41 +967,27 @@
         "title": "ProfileIn",
         "type": "object"
       },
-      "ProfileOut": {
+      "ProfilesPayload": {
+        "description": "All profiles at once, so a lost or late message never leaves anyone with half a change.",
         "properties": {
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "is_default": {
-            "default": false,
-            "title": "Is Default",
-            "type": "boolean"
-          },
-          "name": {
-            "maxLength": 64,
-            "minLength": 1,
-            "title": "Name",
+          "active_id": {
+            "format": "uuid",
+            "title": "Active Id",
             "type": "string"
           },
-          "rfid_uid": {
-            "anyOf": [
-              {
-                "maxLength": 64,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Rfid Uid"
+          "profiles": {
+            "items": {
+              "$ref": "#/components/schemas/Profile"
+            },
+            "title": "Profiles",
+            "type": "array"
           }
         },
         "required": [
-          "name",
-          "id"
+          "profiles",
+          "active_id"
         ],
-        "title": "ProfileOut",
+        "title": "ProfilesPayload",
         "type": "object"
       },
       "SetMuteParams": {
@@ -1155,12 +1175,15 @@
             "type": "string"
           },
           "active_profile": {
-            "title": "Active Profile",
-            "type": "string"
-          },
-          "active_profile_id": {
-            "title": "Active Profile Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Profile"
           },
           "broker_host": {
             "title": "Broker Host",
@@ -1219,7 +1242,6 @@
           "pi_mode",
           "broker_host",
           "broker_port",
-          "active_profile_id",
           "active_profile",
           "active_app",
           "active_process",
@@ -1605,7 +1627,8 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "format": "uuid",
+                  "type": "string"
                 },
                 {
                   "type": "null"
@@ -1777,60 +1800,28 @@
     },
     "/api/profiles": {
       "get": {
-        "operationId": "list_profiles_api_profiles_get",
+        "operationId": "get_profiles_api_profiles_get",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/ProfileOut"
-                  },
-                  "title": "Response List Profiles Api Profiles Get",
-                  "type": "array"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ProfilesPayload"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Profiles Api Profiles Get"
                 }
               }
             },
             "description": "Successful Response"
           }
         },
-        "summary": "List Profiles"
-      },
-      "post": {
-        "operationId": "create_profile_api_profiles_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ProfileIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProfileOut"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Create Profile"
+        "summary": "Get Profiles"
       }
     },
     "/api/profiles/{profile_id}": {
@@ -1842,8 +1833,9 @@
             "name": "profile_id",
             "required": true,
             "schema": {
+              "format": "uuid",
               "title": "Profile Id",
-              "type": "integer"
+              "type": "string"
             }
           }
         ],
@@ -1865,15 +1857,17 @@
         "summary": "Delete Profile"
       },
       "put": {
-        "operationId": "update_profile_api_profiles__profile_id__put",
+        "description": "Create the profile with this id or replace it; the client makes ids of new ones.",
+        "operationId": "save_profile_api_profiles__profile_id__put",
         "parameters": [
           {
             "in": "path",
             "name": "profile_id",
             "required": true,
             "schema": {
+              "format": "uuid",
               "title": "Profile Id",
-              "type": "integer"
+              "type": "string"
             }
           }
         ],
@@ -1892,7 +1886,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProfileOut"
+                  "$ref": "#/components/schemas/Profile"
                 }
               }
             },
@@ -1909,7 +1903,40 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Update Profile"
+        "summary": "Save Profile"
+      }
+    },
+    "/api/profiles/{profile_id}/activate": {
+      "post": {
+        "operationId": "activate_profile_api_profiles__profile_id__activate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "profile_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Profile Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Activate Profile"
       }
     },
     "/api/settings/broker": {

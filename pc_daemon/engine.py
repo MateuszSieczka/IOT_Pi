@@ -5,19 +5,20 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 from typing import Any, TypeAlias
+from uuid import UUID
 
 from pc_daemon.dispatcher import ActionDispatcher
 from pc_daemon.models import (
     GLOBAL_APP_PROCESS,
     AppConfig,
     ConfigSnapshot,
-    Profile,
     TriggerType,
 )
 from pc_daemon.plugins.base import ExecutionContext
 from shared.controls import MappingSlot
 from shared.mqtt_client import MqttPublisher, MqttRoute
 from shared.mqtt_topics import PcOwner, PcTopics, PiTopics
+from shared.profile_protocol import Profile, ProfilesPayload
 from shared.protocol import (
     AppMode,
     AppStatePayload,
@@ -41,8 +42,7 @@ class RuntimeStatus:
     mqtt_connected: bool
     pi_online: bool
     pi_mode: AppMode
-    active_profile_id: int
-    active_profile: str
+    active_profile: str | None
     active_app: str
     active_process: str
     last_rfid_uid: str | None
@@ -102,7 +102,7 @@ class DaemonEngine:
         self._on_status_change = on_status_change
         self._on_rfid_scan = on_rfid_scan
 
-        self._active_profile: Profile = snapshot.default_profile
+        self._active_profile: Profile | None = None
         self._active_process: str = GLOBAL_APP_PROCESS
         self._active_app: AppConfig = snapshot.global_app
         self._pi_mode: AppMode = AppMode.APP
@@ -202,35 +202,30 @@ class DaemonEngine:
         self._notify_status()
 
     def _handle_rfid(self, msg: RfidPayload) -> None:
-        uid = msg.uid
-        self._last_rfid_uid = uid
+        self._last_rfid_uid = msg.uid
         if self._on_rfid_scan is not None:
-            self._on_rfid_scan(uid)
-
-        profile = self._snapshot.profiles_by_uid.get(uid)
-        if profile is None:
-            logger.info("Unknown RFID UID: %s", uid)
-            self._publish_feedback(FeedbackPayload(text="Unknown card", ok=False))
-            self._notify_status()
-            return
-
-        if profile.id == self._active_profile.id:
-            self._publish_feedback(FeedbackPayload(text=profile.name, ok=True))
-            self._notify_status()
-            self._run_automations(TriggerType.PROFILE_RESCAN)
-            return
-
-        # Run exit automations for the outgoing profile before switching active state.
-        self._run_automations(TriggerType.PROFILE_EXIT)
-        self._active_profile = profile
-        logger.info("Switched profile to %s (UID=%s)", profile.name, uid)
-        self._publish_app_state()
-        self._publish_feedback(FeedbackPayload(text=f"Prof: {profile.name}", ok=True))
+            self._on_rfid_scan(msg.uid)
         self._notify_status()
-        self._run_automations(TriggerType.PROFILE_ENTER)
+        if msg.is_rescan and self._active_profile is not None:
+            self._run_automations(TriggerType.PROFILE_RESCAN, self._active_profile.id)
+
+    def follow_profiles(self, profiles: ProfilesPayload) -> None:
+        """Take over the active profile from Gizmo; must be called on the engine thread."""
+        previous, current = self._active_profile, profiles.active
+        self._active_profile = current
+        self._notify_status()
+        if previous is not None and previous.id == current.id:
+            return
+
+        logger.info("Active profile: %s", current.name)
+        self._publish_app_state()
+        # The first one was active before this program started, so nothing has been entered.
+        if previous is not None:
+            self._run_automations(TriggerType.PROFILE_EXIT, previous.id)
+            self._run_automations(TriggerType.PROFILE_ENTER, current.id)
 
     def _handle_button(self, inp: ButtonInputPayload) -> None:
-        if self._pi_mode != AppMode.APP:
+        if self._pi_mode != AppMode.APP or self._active_profile is None:
             return
         slot = MappingSlot.from_button(inp.button, inp.gesture)
         mapping = self._snapshot.resolve_mapping(
@@ -244,7 +239,7 @@ class DaemonEngine:
         self._dispatcher.dispatch(mapping.steps, ctx, default_label=mapping.label)
 
     def _handle_encoder(self, inp: EncoderInputPayload) -> None:
-        if self._pi_mode != AppMode.APP or inp.delta == 0:
+        if self._pi_mode != AppMode.APP or self._active_profile is None or inp.delta == 0:
             return
         mapping = self._snapshot.resolve_encoder_mapping(
             self._active_profile.id,
@@ -264,29 +259,27 @@ class DaemonEngine:
             self._publish_feedback(FeedbackPayload(text="DB reload err", ok=False))
             return
 
-        self._active_profile = self._snapshot.profiles_by_id.get(
-            self._active_profile.id,
-            self._snapshot.default_profile,
-        )
         self._active_app = self._snapshot.resolve_app(self._active_process)
         self._publish_app_state()
         self._publish_feedback(FeedbackPayload(text="DB reloaded", ok=True))
         self._notify_status()
         logger.info("Reloaded database snapshot")
 
-    def _run_automations(self, trigger: TriggerType) -> None:
-        automations = self._snapshot.resolve_automations(self._active_profile.id, trigger)
+    def _run_automations(self, trigger: TriggerType, profile_id: UUID) -> None:
+        automations = self._snapshot.resolve_automations(profile_id, trigger)
         ctx = ExecutionContext(active_process=self._active_process)
         for auto in automations:
             self._dispatcher.dispatch(auto.steps, ctx)
 
     def _publish_app_state(self) -> None:
+        """Tell Gizmo what its inputs do now, as soon as it is known for which profile."""
+        if self._active_profile is None:
+            return
         green, red, encoder = self._snapshot.resolve_hints(
             self._active_profile.id,
             self._active_app.id,
         )
         state = AppStatePayload(
-            profile=self._active_profile.name,
             app_name=self._active_app.display_name,
             process_name=self._active_process,
             green_hint=green,
@@ -303,8 +296,7 @@ class DaemonEngine:
             mqtt_connected=self._mqtt_connected,
             pi_online=self._pi_online,
             pi_mode=self._pi_mode,
-            active_profile_id=self._active_profile.id,
-            active_profile=self._active_profile.name,
+            active_profile=self._active_profile.name if self._active_profile else None,
             active_app=self._active_app.display_name,
             active_process=self._active_process,
             last_rfid_uid=self._last_rfid_uid,

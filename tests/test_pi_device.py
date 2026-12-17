@@ -2,25 +2,23 @@ import threading
 from typing import Any
 
 import pytest
-from fake_apps import GREEN, RED_LONG, RecordingSpotify
+from fake_apps import GREEN, RED_LONG
+from fake_gizmo import Gizmo
 from fake_mqtt import RecordingPublisher
 from PIL import Image
 
-from pi_device.apps import SpotifyApp, create_registry
 from pi_device.climate import Climate, ClimateMonitor
-from pi_device.device import CallbackEvent, GizmoDevice, HardwareInputEvent, MqttLinkEvent
+from pi_device.device import CallbackEvent, MqttLinkEvent
 from pi_device.environment import EnvironmentPoller
-from pi_device.hardware import DisplayBackend, EnvironmentSensorBackend, InputBackend
-from pi_device.hardware.base import OLED_HEIGHT, OLED_WIDTH, InputCallback
+from pi_device.hardware import EnvironmentSensorBackend
+from pi_device.hardware.base import OLED_HEIGHT, OLED_WIDTH
 from pi_device.hardware.bme280 import Bme280Sensor
-from pi_device.input_events import ButtonEvent, EncoderEvent, InputEvent, RfidEvent
-from pi_device.profiles import ProfileManager
+from pi_device.input_events import ButtonEvent, EncoderEvent, RfidEvent
 from pi_device.spotify.models import SpotifyState, SpotifyStatus
 from pi_device.storage import PiDatabase
 from pi_device.ui.icons import load_icon
 from pi_device.ui.theme import COLOR_GREEN, COLOR_OFFLINE
-from shared.mqtt_client import MqttRouter
-from shared.mqtt_topics import PayloadT, PcOwner, PcTopics, PiOwner, PiTopics, TopicSpec
+from shared.mqtt_topics import PcTopics, PiOwner, PiTopics
 from shared.profile_protocol import DEFAULT_PROFILE_ID, WORK_PROFILE_ID, ActivateProfileCmd
 from shared.protocol import (
     AppMode,
@@ -28,78 +26,12 @@ from shared.protocol import (
     ButtonControl,
     ButtonGesture,
     ButtonInputPayload,
-    DeviceStatus,
     EncoderInputPayload,
     EnvironmentPayload,
     FeedbackPayload,
     ModePayload,
     RfidPayload,
-    StatusPayload,
 )
-
-
-class RecordingDisplay(DisplayBackend):
-    def __init__(self) -> None:
-        self.frames: list[Image.Image] = []
-
-    def show(self, image: Image.Image) -> None:
-        self.frames.append(image)
-
-    def close(self) -> None:
-        pass
-
-
-class UnpluggedInputs(InputBackend):
-    def start(self, on_event: InputCallback) -> None:
-        pass
-
-    def stop(self) -> None:
-        pass
-
-
-class Gizmo:
-    """Device without hardware; its thread is not running, so every step is made by the test."""
-
-    def __init__(self, database: PiDatabase, mode: AppMode = AppMode.APP) -> None:
-        self.now = 0.0
-        self.display = RecordingDisplay()
-        self.publisher = RecordingPublisher[PiOwner]()
-        self.player = RecordingSpotify()
-        self.spotify = SpotifyApp(self.player)
-        self.device = GizmoDevice(
-            registry=create_registry(self.spotify),
-            display=self.display,
-            inputs=UnpluggedInputs(),
-            publisher=self.publisher,
-            profiles=ProfileManager(database, self.publisher),
-            initial_mode=mode,
-            clock=lambda: self.now,
-        )
-        self._router = MqttRouter(self.device.routes())
-
-    def receive(self, topic: TopicSpec[PcOwner, PayloadT], payload: PayloadT) -> None:
-        raw = payload.model_dump_json()
-        self.device.handle_event(CallbackEvent(lambda: self._router.dispatch(topic.name, raw)))
-
-    def turn_on_pc(self) -> None:
-        self.receive(PcTopics.STATUS, StatusPayload(status=DeviceStatus.ONLINE))
-
-    def use(self, *events: InputEvent) -> None:
-        for event in events:
-            self.device.handle_event(HardwareInputEvent(event))
-
-    def mode(self) -> AppMode:
-        return self.device.active_app.mode
-
-    def tick(self, *, at: float) -> Image.Image:
-        """Let the device do what is due and return what is on the screen."""
-        self.now = at
-        self.device.tick()
-        return self.display.frames[-1]
-
-    def screen(self) -> Image.Image:
-        self.device.render_now()
-        return self.display.frames[-1]
 
 
 @pytest.fixture
@@ -108,9 +40,7 @@ def gizmo(pi_database: PiDatabase) -> Gizmo:
 
 
 def _app_state(app_name: str) -> AppStatePayload:
-    return AppStatePayload(
-        profile="Default", app_name=app_name, process_name="app.exe", encoder_hint="Tabs"
-    )
+    return AppStatePayload(app_name=app_name, process_name="app.exe", encoder_hint="Tabs")
 
 
 def _colors(image: Image.Image) -> set[Any]:
@@ -141,13 +71,13 @@ def test_inputs_reach_the_pc_only_when_it_is_on(gizmo: Gizmo) -> None:
 
 def test_card_switches_the_profile_whatever_is_on_the_screen(gizmo: Gizmo) -> None:
     gizmo.use(RED_LONG, RfidEvent(uid="SIM-WORK"))
-    assert gizmo.device.context.profile.name == "Work"
+    assert gizmo.profile() == "Work"
     (announced,) = gizmo.publisher.sent(PiTopics.PROFILES)
     assert announced.active_id == WORK_PROFILE_ID
 
     gizmo.use(RfidEvent(uid="SIM-WORK"), RfidEvent(uid="AA-BB"))
     assert gizmo.device.context.feedback == FeedbackPayload(text="Unknown card", ok=False)
-    assert gizmo.device.context.profile.name == "Work"
+    assert gizmo.profile() == "Work"
     assert gizmo.publisher.sent(PiTopics.PROFILES) == [announced]
     assert gizmo.publisher.sent(PiTopics.RFID) == [
         RfidPayload(uid="SIM-WORK"),

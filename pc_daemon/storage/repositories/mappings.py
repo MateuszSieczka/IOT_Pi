@@ -1,3 +1,6 @@
+from uuid import UUID
+
+import sqlalchemy as sa
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -20,7 +23,7 @@ def _to_mapping(row: MappingORM) -> Mapping:
 
 
 def list_all(
-    session: Session, *, profile_id: int | None = None, app_id: int | None = None
+    session: Session, *, profile_id: UUID | None = None, app_id: int | None = None
 ) -> tuple[Mapping, ...]:
     stmt = select(MappingORM).order_by(MappingORM.id)
     if profile_id is not None:
@@ -58,3 +61,7 @@ def update_by_id(session: Session, mapping_id: int, data: MappingData) -> Mappin
 
 def delete(session: Session, mapping_id: int) -> bool:
     return delete_by_id(session, MappingORM, mapping_id)
+
+
+def delete_of_profile(session: Session, profile_id: UUID) -> None:
+    session.execute(sa.delete(MappingORM).where(MappingORM.profile_id == profile_id))

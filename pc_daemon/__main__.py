@@ -16,6 +16,7 @@ from pc_daemon.api import ApiServer, WsHub, create_app
 from pc_daemon.api.deps import ApiDeps
 from pc_daemon.api.routes import build_status_dto
 from pc_daemon.api.schemas import (
+    ProfilesWsMessage,
     RfidEventDTO,
     RfidWsMessage,
     SpotifyAccountWsMessage,
@@ -32,6 +33,7 @@ from pc_daemon.engine import (
     RuntimeStatus,
 )
 from pc_daemon.plugins import AudioPlugin, KeyboardPlugin, PluginRegistry
+from pc_daemon.profiles import RemoteProfiles
 from pc_daemon.services import ConfigServices
 from pc_daemon.spotify.account import CALLBACK_PATH, RemoteSpotifyAccount
 from pc_daemon.spotify.desktop_app import launch_spotify
@@ -42,6 +44,7 @@ from pc_daemon.window import DesktopWindow, is_pywebview_available
 from pc_daemon.window_watcher import WindowWatcher
 from shared.mqtt_client import MqttBrokerConfig, MqttClient, MqttRouter
 from shared.mqtt_topics import PcOwner, PcTopics
+from shared.profile_protocol import ProfilesPayload
 from shared.protocol import FeedbackPayload
 from shared.spotify_protocol import SpotifyAccountPayload
 from shared.threads import block_until
@@ -144,6 +147,11 @@ class DaemonApplication:
             on_status_change=self._on_status_change,
             on_rfid_scan=self._on_rfid_scan,
         )
+        self._profiles = RemoteProfiles(
+            publisher=self._mqtt,
+            is_gizmo_online=lambda: self._engine.get_status().pi_online,
+            on_change=self._on_profiles_change,
+        )
         self._spotify = RemoteSpotifyAccount(
             publisher=self._mqtt,
             is_gizmo_online=lambda: self._engine.get_status().pi_online,
@@ -152,10 +160,14 @@ class DaemonApplication:
             launch_spotify=launch_spotify,
             on_change=self._on_spotify_account_change,
         )
-        self._router = MqttRouter((*self._engine.routes(), *self._spotify.routes()))
+        self._router = MqttRouter(
+            (*self._engine.routes(), *self._profiles.routes(), *self._spotify.routes())
+        )
         self._api_deps = ApiDeps(
             config=ConfigServices.create(
-                self._database, on_changed=lambda: self._engine.post(ReloadDbEvent())
+                self._database,
+                self._profiles,
+                on_changed=lambda: self._engine.post(ReloadDbEvent()),
             ),
             engine=self._engine,
             spotify=self._spotify,
@@ -229,6 +241,10 @@ class DaemonApplication:
         if self._tray is not None:
             self._tray.update_status(status)
         self._ws_hub.publish_threadsafe(StatusWsMessage(data=build_status_dto(self._api_deps)))
+
+    def _on_profiles_change(self, profiles: ProfilesPayload) -> None:
+        self._engine.follow_profiles(profiles)
+        self._ws_hub.publish_threadsafe(ProfilesWsMessage(data=profiles))
 
     def _on_spotify_account_change(self, account: SpotifyAccountPayload) -> None:
         self._ws_hub.publish_threadsafe(SpotifyAccountWsMessage(data=account))

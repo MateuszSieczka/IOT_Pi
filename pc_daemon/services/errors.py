@@ -7,7 +7,6 @@ _T = TypeVar("_T")
 
 
 class ConfigEntity(StrEnum):
-    PROFILE = "Profile"
     APP = "App"
     MAPPING = "Mapping"
     AUTOMATION = "Automation"
@@ -16,11 +15,9 @@ class ConfigEntity(StrEnum):
 class ConfigConflict(StrEnum):
     """Collisions detected by database constraints, with the message shown to the user."""
 
-    RFID_UID_TAKEN = "RFID UID already assigned"
     APP_EXISTS = "App process already exists"
     MAPPING_CREATE = "Mapping slot already exists or invalid FK"
     MAPPING_UPDATE = "Mapping slot conflict or invalid FK"
-    UNKNOWN_PROFILE = "Invalid profile_id"
 
 
 class ConfigNotFoundError(NotFoundError):

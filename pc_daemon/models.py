@@ -2,6 +2,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final
+from uuid import UUID
 
 from pc_daemon.steps import ActionStep
 from shared.controls import (
@@ -16,7 +17,6 @@ GLOBAL_APP_PROCESS: Final[str] = "*"
 
 # The longest texts accepted by the API and stored in the database.
 NAME_MAX_LENGTH: Final[int] = 64
-RFID_UID_MAX_LENGTH: Final[int] = 64
 PROCESS_NAME_MAX_LENGTH: Final[int] = 128
 LABEL_MAX_LENGTH: Final[int] = 32
 
@@ -28,21 +28,9 @@ class TriggerType(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
-class ProfileData:
-    """Editable fields of a profile, shared by new profiles that do not have an id yet."""
-
-    name: str
-    rfid_uid: str | None
-    is_default: bool
-
-
-@dataclass(frozen=True, slots=True)
-class Profile(ProfileData):
-    id: int
-
-
-@dataclass(frozen=True, slots=True)
 class AppData:
+    """Editable fields of an app, shared by new apps that do not have an id yet."""
+
     process_name: str
     display_name: str
 
@@ -54,7 +42,9 @@ class AppConfig(AppData):
 
 @dataclass(frozen=True, slots=True)
 class MappingData:
-    profile_id: int
+    """Macro for an input of Gizmo; its profile is on Gizmo and may no longer exist."""
+
+    profile_id: UUID
     app_id: int
     slot: MappingSlot
     label: str
@@ -68,7 +58,9 @@ class Mapping(MappingData):
 
 @dataclass(frozen=True, slots=True)
 class AutomationData:
-    profile_id: int | None
+    """Macro for a change of the profile; without a profile it runs for all of them."""
+
+    profile_id: UUID | None
     trigger: TriggerType
     enabled: bool
     steps: tuple[ActionStep, ...]
@@ -83,11 +75,8 @@ class Automation(AutomationData):
 class ConfigSnapshot:
     """Immutable in-memory configuration snapshot detached from SQLAlchemy ORM."""
 
-    profiles_by_id: dict[int, Profile]
-    profiles_by_uid: dict[str, Profile]
-    default_profile: Profile
     apps_by_process: dict[str, AppConfig]
-    mappings: dict[tuple[int, int, MappingSlot], Mapping]
+    mappings: dict[tuple[UUID, int, MappingSlot], Mapping]
     automations: tuple[Automation, ...]
 
     @property
@@ -100,7 +89,7 @@ class ConfigSnapshot:
 
     def resolve_mapping(
         self,
-        profile_id: int,
+        profile_id: UUID,
         app_id: int,
         slot: MappingSlot,
     ) -> Mapping | None:
@@ -109,21 +98,21 @@ class ConfigSnapshot:
 
     def resolve_encoder_mapping(
         self,
-        profile_id: int,
+        profile_id: UUID,
         app_id: int,
         delta: int,
     ) -> Mapping | None:
         """Prefer directional (CW/CCW) mapping over generic rotate, with '*' fallback."""
         return self._find_mapping(profile_id, app_id, MappingSlot.from_rotation(delta))
 
-    def resolve_hints(self, profile_id: int, app_id: int) -> tuple[str, str, str]:
+    def resolve_hints(self, profile_id: UUID, app_id: int) -> tuple[str, str, str]:
         """Return (green, red, encoder) OLED hint labels for the current context."""
         green = self._first_label(profile_id, app_id, GREEN_HINT_SLOTS)
         red = self._first_label(profile_id, app_id, RED_HINT_SLOTS)
         encoder = self._first_label(profile_id, app_id, ENCODER_HINT_SLOTS)
         return green, red, encoder
 
-    def resolve_automations(self, profile_id: int, trigger: TriggerType) -> tuple[Automation, ...]:
+    def resolve_automations(self, profile_id: UUID, trigger: TriggerType) -> tuple[Automation, ...]:
         return tuple(
             auto
             for auto in self.automations
@@ -137,7 +126,7 @@ class ConfigSnapshot:
 
     def _iter_mappings(
         self,
-        profile_id: int,
+        profile_id: UUID,
         app_id: int,
         slots: tuple[MappingSlot, ...],
     ) -> Iterator[Mapping]:
@@ -148,7 +137,7 @@ class ConfigSnapshot:
 
     def _find_mapping(
         self,
-        profile_id: int,
+        profile_id: UUID,
         app_id: int,
         slots: tuple[MappingSlot, ...],
     ) -> Mapping | None:
@@ -156,7 +145,7 @@ class ConfigSnapshot:
 
     def _first_label(
         self,
-        profile_id: int,
+        profile_id: UUID,
         app_id: int,
         slots: tuple[MappingSlot, ...],
     ) -> str:

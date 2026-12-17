@@ -10,12 +10,13 @@ from pc_daemon.api import create_app
 from pc_daemon.api.deps import ApiDeps
 from pc_daemon.config import load_broker_config, parse_args, save_broker_config
 from shared.mqtt_topics import PiTopics
+from shared.profile_protocol import DEFAULT_PROFILE_ID
 from shared.protocol import EnvironmentPayload, Mood, MoodPayload, PressureTrend
 
 
 def test_web_ui_learns_the_status_at_once_and_on_request(pc: Pc) -> None:
     before = pc.get("/api/status")
-    assert (before["active_profile"], before["environment"]) == ("Default", None)
+    assert (before["active_profile"], before["environment"]) == (None, None)
 
     environment = EnvironmentPayload(temperature_c=22.5, pressure_hpa=1015.2, humidity_pct=46.0)
     vibe = MoodPayload(
@@ -95,8 +96,12 @@ def test_only_macros_that_can_work_are_stored(
     pc: Pc, slot: str, step: dict[str, Any], status: int
 ) -> None:
     app = pc.api.post("/api/apps", json={"process_name": "vlc.exe", "display_name": "VLC"}).json()
-    profile_id = pc.get("/api/profiles")[0]["id"]
-    mapping = {"profile_id": profile_id, "app_id": app["id"], "slot": slot, "steps": [step]}
+    mapping = {
+        "profile_id": str(DEFAULT_PROFILE_ID),
+        "app_id": app["id"],
+        "slot": slot,
+        "steps": [step],
+    }
     assert pc.api.post("/api/mappings", json=mapping).status_code == status
 
 

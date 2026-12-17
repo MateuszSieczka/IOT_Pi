@@ -9,6 +9,9 @@ from pc_daemon.engine import RuntimeStatus
 # Windows refuses a longer one.
 TOOLTIP_MAX_LENGTH: Final[int] = 127
 
+# Shown until Gizmo tells which profile is active.
+NO_PROFILE: Final[str] = "No profile"
+
 
 def _build_icon_image(connected: bool) -> Image.Image:
     image = Image.new("RGB", (64, 64), (24, 28, 36))
@@ -30,7 +33,7 @@ class TrayController:
         self._on_open_ui = on_open_ui
         self._on_quit = on_quit
         self._connected = False
-        self._profile = "Default"
+        self._profile = NO_PROFILE
         self._app = "Desktop"
 
         self._icon = pystray.Icon(
@@ -62,10 +65,10 @@ class TrayController:
         if status.mqtt_connected != self._connected:
             self._icon.icon = _build_icon_image(status.mqtt_connected)
         self._connected = status.mqtt_connected
-        self._profile = status.active_profile
+        self._profile = status.active_profile or NO_PROFILE
         self._app = status.active_app
         state = "Connected" if status.mqtt_connected else "Disconnected"
-        title = f"Gizmo ({state}) - {status.active_profile} / {status.active_app}"
+        title = f"Gizmo ({state}) - {self._profile} / {self._app}"
         self._icon.title = title[:TOOLTIP_MAX_LENGTH]
         if self._icon.visible:
             self._icon.update_menu()

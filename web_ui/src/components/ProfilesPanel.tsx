@@ -1,61 +1,63 @@
 import { useState } from "react";
 
-import type { Automation, Mapping, Profile, ProfileInput } from "../types/api";
+import type { Automation, Mapping, ProfileInput, Profiles } from "../types/api";
 import { DeleteButton, describeCounts } from "./DeleteButton";
 
+/** Every Gizmo has this profile and goes back to it when the active one is deleted. */
+const DEFAULT_PROFILE_ID = "97794510-20a5-4d6d-af43-f883a6479073";
+
 interface Props {
-  profiles: Profile[];
+  profiles: Profiles;
   mappings: Mapping[];
   automations: Automation[];
   lastRfidUid: string | null;
-  onCreate: (input: ProfileInput) => Promise<boolean>;
-  onUpdate: (id: number, input: ProfileInput) => Promise<boolean>;
-  onDelete: (id: number) => Promise<boolean>;
+  onSave: (id: string, input: ProfileInput) => Promise<boolean>;
+  onActivate: (id: string) => Promise<boolean>;
+  onDelete: (id: string) => Promise<boolean>;
 }
 
 export function ProfilesPanel({
-  profiles,
+  profiles: { profiles, active_id: activeId },
   mappings,
   automations,
   lastRfidUid,
-  onCreate,
-  onUpdate,
+  onSave,
+  onActivate,
   onDelete,
 }: Props) {
-  const [editingId, setEditingId] = useState<number | null>(null);
+  // A new profile has its id before it is saved, so saving again does not create another one.
+  const [id, setId] = useState(() => crypto.randomUUID() as string);
   const [name, setName] = useState("");
   const [rfidUid, setRfidUid] = useState("");
-  const [isDefault, setIsDefault] = useState(false);
 
-  const reset = () => {
-    setEditingId(null);
-    setName("");
-    setRfidUid("");
-    setIsDefault(false);
+  const lostIds = [...new Set([...mappings, ...automations].map((macro) => macro.profile_id))]
+    .filter((profileId) => profileId != null)
+    .filter((profileId) => !profiles.some((p) => p.id === profileId));
+
+  const isKnown = profiles.some((p) => p.id === id);
+  const isLost = lostIds.includes(id);
+  const card = rfidUid.trim();
+  const cardOwner = profiles.find((p) => card !== "" && p.rfid_uid === card && p.id !== id);
+
+  const edit = (profileId: string, profileName = "", uid = "") => {
+    setId(profileId);
+    setName(profileName);
+    setRfidUid(uid);
   };
-
-  const startEdit = (p: Profile) => {
-    setEditingId(p.id);
-    setName(p.name);
-    setRfidUid(p.rfid_uid ?? "");
-    setIsDefault(p.is_default);
-  };
-
-  const editingProfile = editingId === null ? null : (profiles.find((p) => p.id === editingId) ?? null);
+  const reset = () => edit(crypto.randomUUID());
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const payload: ProfileInput = {
-      name: name.trim(),
-      rfid_uid: rfidUid.trim() || null,
-      is_default: isDefault,
-    };
-    const ok =
-      editingId === null ? await onCreate(payload) : await onUpdate(editingId, payload);
-    if (ok) {
+    if (await onSave(id, { name: name.trim(), rfid_uid: card || null })) {
       reset();
     }
   };
+
+  const countMacros = (profileId: string) =>
+    describeCounts({
+      mapping: mappings.filter((m) => m.profile_id === profileId).length,
+      automation: automations.filter((a) => a.profile_id === profileId).length,
+    });
 
   return (
     <section>
@@ -79,51 +81,50 @@ export function ProfilesPanel({
         >
           Use last RFID
         </button>
-        <label title={editingProfile?.is_default ? "Set another profile as default to change" : undefined}>
-          <input
-            type="checkbox"
-            checked={isDefault}
-            disabled={editingProfile?.is_default === true}
-            onChange={(e) => setIsDefault(e.target.checked)}
-          />
-          Default
-        </label>
-        <button type="submit">{editingId === null ? "Add" : "Save"}</button>
-        {editingId !== null && (
+        <button type="submit">{isKnown ? "Save" : isLost ? "Restore" : "Add"}</button>
+        {(isKnown || isLost) && (
           <button type="button" onClick={reset}>
             Cancel
           </button>
+        )}
+        {cardOwner && (
+          <span>
+            This card belongs to <strong>{cardOwner.name}</strong> and will be moved.
+          </span>
         )}
       </form>
 
       <table>
         <thead>
           <tr>
-            <th>ID</th>
             <th>Name</th>
             <th>RFID UID</th>
-            <th>Default</th>
             <th>Actions</th>
           </tr>
         </thead>
         <tbody>
           {profiles.map((p) => (
             <tr key={p.id}>
-              <td>{p.id}</td>
-              <td>{p.name}</td>
+              <td>
+                {p.name} {p.id === activeId && <span className="badge-ok">Active</span>}
+              </td>
               <td>
                 <code>{p.rfid_uid ?? "-"}</code>
               </td>
-              <td>{p.is_default ? "yes" : ""}</td>
               <td>
-                <button type="button" onClick={() => startEdit(p)}>
+                <button
+                  type="button"
+                  disabled={p.id === activeId}
+                  onClick={() => void onActivate(p.id)}
+                >
+                  Use
+                </button>{" "}
+                <button type="button" onClick={() => edit(p.id, p.name, p.rfid_uid ?? "")}>
                   Edit
                 </button>{" "}
                 <DeleteButton
-                  alsoDeletes={describeCounts({
-                    mapping: mappings.filter((m) => m.profile_id === p.id).length,
-                    automation: automations.filter((a) => a.profile_id === p.id).length,
-                  })}
+                  alsoDeletes={countMacros(p.id)}
+                  disabled={p.id === DEFAULT_PROFILE_ID}
                   onDelete={() => onDelete(p.id)}
                 />
               </td>
@@ -131,6 +132,34 @@ export function ProfilesPanel({
           ))}
         </tbody>
       </table>
+
+      {lostIds.length > 0 && (
+        <>
+          <h2>Macros without a profile</h2>
+          <p>
+            This Gizmo does not have their profiles. Restore a profile to use its macros again, or
+            delete them.
+          </p>
+          <table>
+            <tbody>
+              {lostIds.map((profileId) => (
+                <tr key={profileId}>
+                  <td>Unknown profile with {countMacros(profileId)}</td>
+                  <td>
+                    <button type="button" onClick={() => edit(profileId)}>
+                      Restore
+                    </button>{" "}
+                    <DeleteButton
+                      alsoDeletes={countMacros(profileId)}
+                      onDelete={() => onDelete(profileId)}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
     </section>
   );
 }

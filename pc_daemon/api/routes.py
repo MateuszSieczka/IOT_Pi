@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, status
 
 from pc_daemon.api.deps import ApiDeps
@@ -10,11 +12,11 @@ from pc_daemon.api.schemas import (
     MappingIn,
     MappingOut,
     ProfileIn,
-    ProfileOut,
     StatusDTO,
     StatusWsMessage,
 )
 from pc_daemon.api.spotify_routes import register_spotify_routes
+from shared.profile_protocol import Profile, ProfilesPayload
 
 
 def build_status_dto(deps: ApiDeps) -> StatusDTO:
@@ -27,7 +29,6 @@ def build_status_dto(deps: ApiDeps) -> StatusDTO:
         pi_mode=rt.pi_mode,
         broker_host=host,
         broker_port=port,
-        active_profile_id=rt.active_profile_id,
         active_profile=rt.active_profile,
         active_app=rt.active_app,
         active_process=rt.active_process,
@@ -70,21 +71,24 @@ def _register_status_routes(router: APIRouter, deps: ApiDeps) -> None:
 
 
 def _register_profile_routes(router: APIRouter, deps: ApiDeps) -> None:
-    @router.get("/profiles", response_model=list[ProfileOut])
-    def list_profiles() -> list[ProfileOut]:
-        return [ProfileOut.model_validate(p) for p in deps.config.profiles.list_all()]
+    @router.get("/profiles", response_model=ProfilesPayload | None)
+    def get_profiles() -> ProfilesPayload | None:
+        return deps.config.profiles.get()
 
-    @router.post("/profiles", response_model=ProfileOut, status_code=status.HTTP_201_CREATED)
-    def create_profile(body: ProfileIn) -> ProfileOut:
-        return ProfileOut.model_validate(deps.config.profiles.create(body.to_data()))
-
-    @router.put("/profiles/{profile_id}", response_model=ProfileOut)
-    def update_profile(profile_id: int, body: ProfileIn) -> ProfileOut:
-        return ProfileOut.model_validate(deps.config.profiles.update(profile_id, body.to_data()))
+    @router.put("/profiles/{profile_id}", response_model=Profile)
+    def save_profile(profile_id: UUID, body: ProfileIn) -> Profile:
+        """Create the profile with this id or replace it; the client makes ids of new ones."""
+        profile = body.to_profile(profile_id)
+        deps.config.profiles.save(profile)
+        return profile
 
     @router.delete("/profiles/{profile_id}", status_code=status.HTTP_204_NO_CONTENT)
-    def delete_profile(profile_id: int) -> None:
+    def delete_profile(profile_id: UUID) -> None:
         deps.config.profiles.delete(profile_id)
+
+    @router.post("/profiles/{profile_id}/activate", status_code=status.HTTP_204_NO_CONTENT)
+    def activate_profile(profile_id: UUID) -> None:
+        deps.config.profiles.activate(profile_id)
 
 
 def _register_app_routes(router: APIRouter, deps: ApiDeps) -> None:
@@ -107,7 +111,9 @@ def _register_app_routes(router: APIRouter, deps: ApiDeps) -> None:
 
 def _register_mapping_routes(router: APIRouter, deps: ApiDeps) -> None:
     @router.get("/mappings", response_model=list[MappingOut])
-    def list_mappings(profile_id: int | None = None, app_id: int | None = None) -> list[MappingOut]:
+    def list_mappings(
+        profile_id: UUID | None = None, app_id: int | None = None
+    ) -> list[MappingOut]:
         mappings = deps.config.mappings.list_all(profile_id=profile_id, app_id=app_id)
         return [MappingOut.model_validate(m) for m in mappings]
 

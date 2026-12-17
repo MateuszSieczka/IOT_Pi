@@ -1,3 +1,6 @@
+from uuid import UUID
+
+import sqlalchemy as sa
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -48,3 +51,7 @@ def update_by_id(session: Session, automation_id: int, data: AutomationData) -> 
 
 def delete(session: Session, automation_id: int) -> bool:
     return delete_by_id(session, AutomationORM, automation_id)
+
+
+def delete_of_profile(session: Session, profile_id: UUID) -> None:
+    session.execute(sa.delete(AutomationORM).where(AutomationORM.profile_id == profile_id))

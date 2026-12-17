@@ -21,7 +21,7 @@ interface Props {
 }
 
 export function MappingsPanel({ profiles, apps, mappings, onCreate, onUpdate, onDelete }: Props) {
-  const [profileId, setProfileId] = useState<number>(profiles[0]?.id ?? 1);
+  const [profileId, setProfileId] = useState<string>(profiles[0].id);
   const [appId, setAppId] = useState<number>(apps[0]?.id ?? 1);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [slot, setSlot] = useState<MappingSlot>("green:short");
@@ -31,7 +31,7 @@ export function MappingsPanel({ profiles, apps, mappings, onCreate, onUpdate, on
   ]);
 
   useEffect(() => {
-    if (profiles.length && !profiles.some((p) => p.id === profileId)) {
+    if (!profiles.some((p) => p.id === profileId)) {
       setProfileId(profiles[0].id);
     }
   }, [profiles, profileId]);
@@ -89,7 +89,7 @@ export function MappingsPanel({ profiles, apps, mappings, onCreate, onUpdate, on
           Profile:{" "}
           <select
             value={profileId}
-            onChange={(e) => showOther(() => setProfileId(Number(e.target.value)))}
+            onChange={(e) => showOther(() => setProfileId(e.target.value))}
           >
             {profiles.map((p) => (
               <option key={p.id} value={p.id}>

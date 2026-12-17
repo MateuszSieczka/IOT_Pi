@@ -55,7 +55,6 @@ class ModePayload(PayloadModel):
 
 
 class AppStatePayload(PayloadModel):
-    profile: str
     app_name: str
     process_name: str
     green_hint: str = ""

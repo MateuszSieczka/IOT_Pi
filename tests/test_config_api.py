@@ -7,10 +7,11 @@ from fake_pc import Pc
 from httpx import Response
 from sqlalchemy.exc import IntegrityError
 
-from pc_daemon.models import ProfileData
-from pc_daemon.services import ConfigServices
+from pc_daemon.models import AppData
+from pc_daemon.services.apps import AppService
 from pc_daemon.services.config_store import ConfigStore
-from pc_daemon.storage.repositories import profiles
+from pc_daemon.storage.repositories import apps
+from shared.profile_protocol import DEFAULT_PROFILE_ID, WORK_PROFILE_ID
 
 MUTE_STEP: Final[dict[str, Any]] = {
     "plugin": "audio",
@@ -23,78 +24,6 @@ MISSING_ID: Final[int] = 9999
 
 def _assert_error(response: Response, status: int, detail: str) -> None:
     assert (response.status_code, response.json()) == (status, {"detail": detail})
-
-
-def _profile(name: str, uid: str | None = None, *, default: bool = False) -> dict[str, Any]:
-    return {"name": name, "rfid_uid": uid, "is_default": default}
-
-
-def _default_ids(pc: Pc) -> list[int]:
-    return [p["id"] for p in pc.get("/api/profiles") if p["is_default"]]
-
-
-def test_exactly_one_profile_stays_default(pc: Pc) -> None:
-    old_default = _default_ids(pc)[0]
-
-    created = pc.api.post("/api/profiles", json=_profile("New", "UID-NEW", default=True))
-    assert created.status_code == 201
-    new_id = created.json()["id"]
-    assert created.json() == {"id": new_id, **_profile("New", "UID-NEW", default=True)}
-    assert _default_ids(pc) == [new_id]
-
-    updated = pc.api.put(
-        f"/api/profiles/{old_default}", json=_profile("Old", "UID-OLD", default=True)
-    )
-    assert updated.json() == {"id": old_default, **_profile("Old", "UID-OLD", default=True)}
-    assert _default_ids(pc) == [old_default]
-    assert pc.take_config_changes() == 2
-
-    _assert_error(
-        pc.api.put(f"/api/profiles/{old_default}", json=_profile("Old")),
-        400,
-        "Cannot unset default profile; mark another profile as default instead",
-    )
-    assert pc.take_config_changes() == 0
-
-
-def test_deleting_default_profile_promotes_another_and_last_one_is_protected(pc: Pc) -> None:
-    pc.api.post("/api/profiles", json=_profile("Third"))
-    pc.take_config_changes()
-    ids = [p["id"] for p in pc.get("/api/profiles")]
-    default_id = _default_ids(pc)[0]
-    remaining = [i for i in ids if i != default_id]
-
-    assert pc.api.delete(f"/api/profiles/{default_id}").status_code == 204
-    assert _default_ids(pc) == [min(remaining)]
-
-    for profile_id in remaining[1:]:
-        assert pc.api.delete(f"/api/profiles/{profile_id}").status_code == 204
-    assert pc.take_config_changes() == len(ids) - 1
-
-    _assert_error(
-        pc.api.delete(f"/api/profiles/{remaining[0]}"), 400, "Cannot delete the last profile"
-    )
-    assert [p["id"] for p in pc.get("/api/profiles")] == remaining[:1]
-    assert pc.take_config_changes() == 0
-
-
-def test_rejected_profile_write_changes_nothing(pc: Pc) -> None:
-    before = pc.get("/api/profiles")
-    taken_uid = next(p["rfid_uid"] for p in before if p["rfid_uid"])
-    other_id = next(p["id"] for p in before if p["rfid_uid"] != taken_uid)
-
-    # The default flag moves before the UID conflict is detected, so both must be rolled back
-    duplicate = _profile("Dup", taken_uid, default=True)
-    _assert_error(
-        pc.api.post("/api/profiles", json=duplicate), 409, "RFID UID already assigned"
-    )
-    _assert_error(
-        pc.api.put(f"/api/profiles/{other_id}", json=duplicate),
-        409,
-        "RFID UID already assigned",
-    )
-    assert pc.get("/api/profiles") == before
-    assert pc.take_config_changes() == 0
 
 
 def test_app_rules(pc: Pc) -> None:
@@ -144,7 +73,7 @@ def test_mapping_crud_filters_and_conflicts(pc: Pc) -> None:
     app_id = pc.api.post(
         "/api/apps", json={"process_name": "blender.exe", "display_name": "Blender"}
     ).json()["id"]
-    profile_id = _default_ids(pc)[0]
+    profile_id = str(WORK_PROFILE_ID)
     body = {
         "profile_id": profile_id,
         "app_id": app_id,
@@ -164,7 +93,7 @@ def test_mapping_crud_filters_and_conflicts(pc: Pc) -> None:
     updated = pc.api.put(f"/api/mappings/{mapping_id}", json=changed)
     assert updated.json() == {"id": mapping_id, **changed}
     assert pc.get(f"/api/mappings?app_id={app_id}") == [updated.json(), second]
-    assert pc.get(f"/api/mappings?app_id={app_id}&profile_id={MISSING_ID}") == []
+    assert pc.get(f"/api/mappings?app_id={app_id}&profile_id={DEFAULT_PROFILE_ID}") == []
     assert pc.take_config_changes() == 3
 
     _assert_error(
@@ -190,7 +119,7 @@ def test_mapping_crud_filters_and_conflicts(pc: Pc) -> None:
     assert pc.take_config_changes() == 1
 
 
-def test_automation_crud_and_conflicts(pc: Pc) -> None:
+def test_automation_crud(pc: Pc) -> None:
     body = {
         "profile_id": None,
         "trigger": "profile:enter",
@@ -208,23 +137,20 @@ def test_automation_crud_and_conflicts(pc: Pc) -> None:
     assert updated.json() in pc.get("/api/automations")
     assert pc.take_config_changes() == 2
 
-    orphan = {**body, "profile_id": MISSING_ID}
-    _assert_error(pc.api.post("/api/automations", json=orphan), 409, "Invalid profile_id")
-    _assert_error(
-        pc.api.put(f"/api/automations/{automation_id}", json=orphan), 409, "Invalid profile_id"
-    )
-    assert pc.take_config_changes() == 0
-
     assert pc.api.delete(f"/api/automations/{automation_id}").status_code == 204
     assert pc.take_config_changes() == 1
 
 
 def test_missing_entities_return_404_and_change_nothing(pc: Pc) -> None:
-    mapping = {"profile_id": 1, "app_id": 1, "slot": "green:short", "steps": [MUTE_STEP]}
+    mapping = {
+        "profile_id": str(WORK_PROFILE_ID),
+        "app_id": 1,
+        "slot": "green:short",
+        "steps": [MUTE_STEP],
+    }
     automation = {"trigger": "profile:enter", "steps": [MUTE_STEP]}
     app = {"process_name": "x.exe", "display_name": "X"}
     cases: list[tuple[str, dict[str, Any], str]] = [
-        ("profiles", _profile("X"), "Profile not found"),
         ("apps", app, "App not found"),
         ("mappings", mapping, "Mapping not found"),
         ("automations", automation, "Automation not found"),
@@ -239,16 +165,16 @@ def test_missing_entities_return_404_and_change_nothing(pc: Pc) -> None:
 def test_unexpected_database_error_is_not_disguised_as_a_conflict(pc: Pc) -> None:
     store = ConfigStore(pc.database, on_changed=lambda: None)
     with pytest.raises(IntegrityError), store.write() as session:
-        profiles.add(session, ProfileData(name="A", rfid_uid="SAME", is_default=False))
-        profiles.add(session, ProfileData(name="B", rfid_uid="SAME", is_default=False))
+        apps.add(session, AppData(process_name="same.exe", display_name="A"))
+        apps.add(session, AppData(process_name="same.exe", display_name="B"))
 
 
 def test_change_is_stored_before_it_is_announced(pc: Pc) -> None:
     seen: list[str] = []
 
     def read_stored_names() -> None:
-        seen.extend(profile.name for profile in services.profiles.list_all())
+        seen.extend(app.display_name for app in service.list_all())
 
-    services = ConfigServices.create(pc.database, on_changed=read_stored_names)
-    services.profiles.create(ProfileData(name="Gaming", rfid_uid=None, is_default=False))
-    assert "Gaming" in seen
+    service = AppService(ConfigStore(pc.database, on_changed=read_stored_names))
+    service.create(AppData(process_name="blender.exe", display_name="Blender"))
+    assert "Blender" in seen

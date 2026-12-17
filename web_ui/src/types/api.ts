@@ -18,7 +18,8 @@ export type PressureTrend = Schemas["PressureTrend"];
 export type DaemonStatus = Schemas["StatusDTO"];
 export type SpotifyAccount = Schemas["SpotifyAccountPayload"];
 export type SpotifyAccountState = Schemas["SpotifyAccountState"];
-export type Profile = Schemas["ProfileOut"];
+export type Profile = Schemas["Profile"];
+export type Profiles = Schemas["ProfilesPayload"];
 export type ProfileInput = Schemas["ProfileIn"];
 export type AppConfig = Schemas["AppOut"];
 export type AppInput = Schemas["AppIn"];
@@ -32,4 +33,5 @@ export type AutomationInput = Schemas["AutomationIn"];
 export type WsMessage =
   | { event: "status"; data: DaemonStatus }
   | { event: "rfid"; data: { uid: string } }
+  | { event: "profiles"; data: Profiles }
   | { event: "spotify_account"; data: SpotifyAccount };

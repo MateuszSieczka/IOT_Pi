@@ -6,7 +6,7 @@ from shared.database import SqliteDatabase
 
 
 class Database(SqliteDatabase):
-    """Configuration of the PC: profiles, apps, mappings and automations."""
+    """Configuration of the PC: apps, mappings and automations."""
 
     def __init__(self, url: str) -> None:
         super().__init__(url, migrations_dir())

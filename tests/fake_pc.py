@@ -9,13 +9,14 @@ from fastapi.testclient import TestClient
 from pc_daemon.api import WsHub, create_app
 from pc_daemon.api.deps import ApiDeps
 from pc_daemon.dispatcher import ActionDispatcher
-from pc_daemon.engine import CallbackEvent, DaemonEngine
+from pc_daemon.engine import CallbackEvent, DaemonEngine, ReloadDbEvent
 from pc_daemon.plugins.base import ActionPlugin, ExecutionContext, PluginRegistry
+from pc_daemon.profiles import RemoteProfiles
 from pc_daemon.services import ConfigServices
 from pc_daemon.spotify.account import RemoteSpotifyAccount
 from pc_daemon.steps import ActionStep, PluginName
 from pc_daemon.storage import Database
-from shared.mqtt_client import MqttRouter
+from shared.mqtt_client import MqttRoute, MqttRouter
 from shared.mqtt_topics import PayloadT, PcOwner, PiOwner, TopicSpec
 from shared.protocol import FeedbackPayload
 
@@ -37,11 +38,11 @@ class RecordingPlugin(ActionPlugin[ActionStep]):
 
 
 class Pc:
-    """PC with the configuration from the first run; Gizmo is turned off."""
+    """PC with the configuration from the first run; Gizmo has not been heard yet."""
 
-    def __init__(self, data_dir: Path) -> None:
+    def __init__(self, data_dir: Path, publisher: RecordingPublisher[PcOwner]) -> None:
         self.database = Database(f"sqlite:///{(data_dir / 'pc.db').as_posix()}")
-        self.publisher = RecordingPublisher[PcOwner]()
+        self.publisher = publisher
         self.keyboard = RecordingPlugin(PluginName.KEYBOARD)
         self.audio = RecordingPlugin(PluginName.AUDIO)
         plugins = PluginRegistry()
@@ -54,18 +55,26 @@ class Pc:
             dispatcher=self.dispatcher,
             publisher=self.publisher,
         )
-        self._router = MqttRouter(self.engine.routes())
+        self.profiles = RemoteProfiles(
+            publisher=self.publisher,
+            is_gizmo_online=self._is_gizmo_online,
+            on_change=self.engine.follow_profiles,
+            answer_timeout_s=0.05,
+        )
+        self._router = MqttRouter(self.routes())
 
         self.broker = ("127.0.0.1", 1883)
         self.windows_shown = 0
         self._config_changes = 0
-        self.config = ConfigServices.create(self.database, on_changed=self._count_change)
+        self.config = ConfigServices.create(
+            self.database, self.profiles, on_changed=self._count_change
+        )
         deps = ApiDeps(
             config=self.config,
             engine=self.engine,
             spotify=RemoteSpotifyAccount(
                 publisher=self.publisher,
-                is_gizmo_online=lambda: False,
+                is_gizmo_online=self._is_gizmo_online,
                 redirect_uri="",
                 open_browser=lambda _url: None,
                 launch_spotify=lambda: None,
@@ -77,6 +86,12 @@ class Pc:
             on_show_window=self._count_window,
         )
         self.api = TestClient(create_app(deps, static_dir=None), base_url=API_URL)
+
+    def routes(self) -> tuple[MqttRoute[Any], ...]:
+        return (*self.engine.routes(), *self.profiles.routes())
+
+    def _is_gizmo_online(self) -> bool:
+        return self.engine.get_status().pi_online
 
     def _count_change(self) -> None:
         self._config_changes += 1
@@ -92,6 +107,10 @@ class Pc:
         raw = payload.model_dump_json()
         self.engine.handle_event(CallbackEvent(lambda: self._router.dispatch(topic.name, raw)))
         self.dispatcher.wait_idle()
+
+    def reload(self) -> None:
+        """Use the changed configuration, as the program does after every change."""
+        self.engine.handle_event(ReloadDbEvent())
 
     def get(self, path: str) -> Any:
         response = self.api.get(path)

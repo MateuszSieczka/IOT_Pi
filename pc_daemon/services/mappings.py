@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from pc_daemon.models import Mapping, MappingData
 from pc_daemon.services.config_store import ConfigStore
 from pc_daemon.services.errors import ConfigConflict, ConfigEntity, ConfigNotFoundError, require
@@ -11,7 +13,7 @@ class MappingService:
         self._store = store
 
     def list_all(
-        self, *, profile_id: int | None = None, app_id: int | None = None
+        self, *, profile_id: UUID | None = None, app_id: int | None = None
     ) -> tuple[Mapping, ...]:
         with self._store.read() as session:
             return mappings.list_all(session, profile_id=profile_id, app_id=app_id)

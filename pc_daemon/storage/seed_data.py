@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from typing import Final
+from uuid import UUID
 
 from pc_daemon.models import GLOBAL_APP_PROCESS, TriggerType
 from pc_daemon.steps import (
@@ -23,26 +24,20 @@ from pc_daemon.steps import (
     TapParams,
 )
 from shared.controls import MappingSlot
+from shared.profile_protocol import DEFAULT_PROFILE_ID, WORK_PROFILE_ID
 
 _CTRL: Final[SpecialKey] = SpecialKey.CTRL
 _SHIFT: Final[SpecialKey] = SpecialKey.SHIFT
 _TAB: Final[SpecialKey] = SpecialKey.TAB
 
-_DEFAULT: Final[str] = "Default"
-_WORK: Final[str] = "Work"
+_DEFAULT: Final[UUID] = DEFAULT_PROFILE_ID
+_WORK: Final[UUID] = WORK_PROFILE_ID
 
 _ANY_APP: Final[str] = GLOBAL_APP_PROCESS
 _CHROME: Final[str] = "chrome.exe"
 _SPOTIFY: Final[str] = "spotify.exe"
 _VS_CODE: Final[str] = "code.exe"
 _DISCORD: Final[str] = "discord.exe"
-
-
-@dataclass(frozen=True, slots=True)
-class SeedProfile:
-    name: str
-    rfid_uid: str
-    is_default: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,7 +48,7 @@ class SeedApp:
 
 @dataclass(frozen=True, slots=True)
 class SeedMapping:
-    profile: str
+    profile_id: UUID
     process_name: str
     slot: MappingSlot
     label: str
@@ -62,15 +57,15 @@ class SeedMapping:
 
 @dataclass(frozen=True, slots=True)
 class SeedAutomation:
-    profile: str
+    profile_id: UUID
     trigger: TriggerType
     steps: tuple[ActionStep, ...]
 
 
 def _map(
-    profile: str, process_name: str, slot: MappingSlot, label: str, *steps: ActionStep
+    profile_id: UUID, process_name: str, slot: MappingSlot, label: str, *steps: ActionStep
 ) -> SeedMapping:
-    return SeedMapping(profile, process_name, slot, label, steps)
+    return SeedMapping(profile_id, process_name, slot, label, steps)
 
 
 def _tap(key: KeySpec) -> KeyboardTapStep:
@@ -99,11 +94,6 @@ _FORMAT_AND_SAVE: Final[tuple[ActionStep, ...]] = (
 )
 _MUTE_DISCORD: Final[AudioSetMuteStep] = AudioSetMuteStep(
     params=SetMuteParams(target=ProcessAudioTarget(process=_DISCORD), muted=True)
-)
-
-PROFILES: Final[tuple[SeedProfile, ...]] = (
-    SeedProfile(_DEFAULT, "SIM-DEFAULT", is_default=True),
-    SeedProfile(_WORK, "SIM-WORK"),
 )
 
 APPS: Final[tuple[SeedApp, ...]] = (

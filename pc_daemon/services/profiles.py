@@ -1,42 +1,38 @@
-from pc_daemon.models import Profile, ProfileData
+from uuid import UUID
+
+from pc_daemon.profiles import RemoteProfiles
 from pc_daemon.services.config_store import ConfigStore
-from pc_daemon.services.errors import ConfigConflict, ConfigEntity, ConfigRuleError, require
-from pc_daemon.storage.repositories import profiles
+from pc_daemon.services.errors import ConfigRuleError
+from pc_daemon.storage.repositories import automations, mappings
+from shared.profile_protocol import DEFAULT_PROFILE_ID, Profile, ProfilesPayload
 
 
 class ProfileService:
-    """Keeps at least one profile and exactly one default among them."""
+    """Manages profiles on Gizmo together with what this computer keeps for them."""
 
-    def __init__(self, store: ConfigStore) -> None:
+    def __init__(self, store: ConfigStore, remote: RemoteProfiles) -> None:
         self._store = store
+        self._remote = remote
 
-    def list_all(self) -> tuple[Profile, ...]:
-        with self._store.read() as session:
-            return profiles.list_all(session)
+    def get(self) -> ProfilesPayload | None:
+        """Return the profiles, or None if Gizmo has not been heard yet."""
+        return self._remote.get()
 
-    def create(self, data: ProfileData) -> Profile:
-        with self._store.write(ConfigConflict.RFID_UID_TAKEN) as session:
-            if data.is_default:
-                profiles.clear_default(session)
-            return profiles.add(session, data)
+    def save(self, profile: Profile) -> None:
+        self._remote.save(profile)
 
-    def update(self, profile_id: int, data: ProfileData) -> Profile:
-        with self._store.write(ConfigConflict.RFID_UID_TAKEN) as session:
-            current = require(profiles.get(session, profile_id), ConfigEntity.PROFILE)
-            if current.is_default and not data.is_default:
-                raise ConfigRuleError(
-                    "Cannot unset default profile; mark another profile as default instead"
-                )
-            if data.is_default:
-                profiles.clear_default(session)
-            updated = profiles.update_by_id(session, profile_id, data)
-            return require(updated, ConfigEntity.PROFILE)
+    def activate(self, profile_id: UUID) -> None:
+        self._remote.activate(profile_id)
 
-    def delete(self, profile_id: int) -> None:
+    def delete(self, profile_id: UUID) -> None:
+        """Delete a profile with its macros, or only the macros if Gizmo has no such profile.
+
+        Gizmo goes first. If anything fails later, the macros that stay never run, because
+        their profile cannot be active, and deleting can be repeated.
+        """
+        if profile_id == DEFAULT_PROFILE_ID:
+            raise ConfigRuleError("Cannot delete the default profile")
+        self._remote.delete(profile_id)
         with self._store.write() as session:
-            if profiles.count(session) <= 1:
-                raise ConfigRuleError("Cannot delete the last profile")
-            profile = require(profiles.get(session, profile_id), ConfigEntity.PROFILE)
-            profiles.delete(session, profile_id)
-            if profile.is_default:
-                profiles.promote_first(session)
+            mappings.delete_of_profile(session, profile_id)
+            automations.delete_of_profile(session, profile_id)

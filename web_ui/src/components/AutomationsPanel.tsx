@@ -38,13 +38,13 @@ export function AutomationsPanel({
     },
   ]);
 
-  const profileName = (id: number | null | undefined) =>
-    id == null ? "All" : (profiles.find((p) => p.id === id)?.name ?? `#${id}`);
+  const profileName = (id: string | null | undefined) =>
+    id == null ? "All" : (profiles.find((p) => p.id === id)?.name ?? "Unknown profile");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     await onCreate({
-      profile_id: profileId ? Number(profileId) : null,
+      profile_id: profileId || null,
       trigger,
       enabled: true,
       steps,
@@ -67,7 +67,7 @@ export function AutomationsPanel({
           <select value={profileId} onChange={(e) => setProfileId(e.target.value)}>
             <option value="">All profiles</option>
             {profiles.map((p) => (
-              <option key={p.id} value={String(p.id)}>
+              <option key={p.id} value={p.id}>
                 {p.name}
               </option>
             ))}

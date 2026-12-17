@@ -9,6 +9,7 @@ import type {
   MappingInput,
   Profile,
   ProfileInput,
+  Profiles,
   SpotifyAccount,
   WsMessage,
 } from "../types/api";
@@ -59,12 +60,12 @@ export const apiClient = {
       body: JSON.stringify(body),
     }),
 
-  listProfiles: () => request<Profile[]>("/api/profiles"),
-  createProfile: (body: ProfileInput) =>
-    request<Profile>("/api/profiles", { method: "POST", body: JSON.stringify(body) }),
-  updateProfile: (id: number, body: ProfileInput) =>
+  getProfiles: () => request<Profiles | null>("/api/profiles"),
+  saveProfile: (id: string, body: ProfileInput) =>
     request<Profile>(`/api/profiles/${id}`, { method: "PUT", body: JSON.stringify(body) }),
-  deleteProfile: (id: number) => request<void>(`/api/profiles/${id}`, { method: "DELETE" }),
+  activateProfile: (id: string) =>
+    request<void>(`/api/profiles/${id}/activate`, { method: "POST" }),
+  deleteProfile: (id: string) => request<void>(`/api/profiles/${id}`, { method: "DELETE" }),
 
   listApps: () => request<AppConfig[]>("/api/apps"),
   createApp: (body: AppInput) =>

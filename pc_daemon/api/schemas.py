@@ -1,5 +1,6 @@
 from enum import StrEnum
 from typing import Annotated, Literal, TypeAlias
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, WithJsonSchema, field_validator
 
@@ -8,15 +9,19 @@ from pc_daemon.models import (
     LABEL_MAX_LENGTH,
     NAME_MAX_LENGTH,
     PROCESS_NAME_MAX_LENGTH,
-    RFID_UID_MAX_LENGTH,
     AppData,
     AutomationData,
     MappingData,
-    ProfileData,
     TriggerType,
 )
 from pc_daemon.steps import ActionStep
 from shared.controls import RESERVED_SYSTEM_SLOTS, MappingSlot
+from shared.profile_protocol import (
+    PROFILE_NAME_MAX_LENGTH,
+    RFID_UID_MAX_LENGTH,
+    Profile,
+    ProfilesPayload,
+)
 from shared.protocol import AppMode, EnvironmentPayload, MoodPayload
 from shared.spotify_protocol import SpotifyAccountPayload
 
@@ -43,8 +48,7 @@ class StatusDTO(BaseModel):
     pi_mode: AppMode
     broker_host: str
     broker_port: int
-    active_profile_id: int
-    active_profile: str
+    active_profile: str | None
     active_app: str
     active_process: str
     last_rfid_uid: str | None
@@ -53,22 +57,16 @@ class StatusDTO(BaseModel):
 
 
 class ProfileIn(_ApiInput):
-    name: str = Field(min_length=1, max_length=NAME_MAX_LENGTH)
+    name: str = Field(min_length=1, max_length=PROFILE_NAME_MAX_LENGTH)
     rfid_uid: str | None = Field(default=None, max_length=RFID_UID_MAX_LENGTH)
-    is_default: bool = False
 
     @field_validator("rfid_uid")
     @classmethod
     def _empty_uid_to_none(cls, value: str | None) -> str | None:
         return value or None
 
-    def to_data(self) -> ProfileData:
-        return ProfileData(name=self.name, rfid_uid=self.rfid_uid, is_default=self.is_default)
-
-
-class ProfileOut(ProfileIn):
-    model_config = ConfigDict(from_attributes=True, str_strip_whitespace=True)
-    id: int
+    def to_profile(self, profile_id: UUID) -> Profile:
+        return Profile(id=profile_id, name=self.name, rfid_uid=self.rfid_uid)
 
 
 class AppIn(_ApiInput):
@@ -102,7 +100,7 @@ _AssignableSlot: TypeAlias = Annotated[
 
 
 class MappingBase(_ApiInput):
-    profile_id: int
+    profile_id: UUID
     app_id: int
     slot: _AssignableSlot
     label: str = Field(default="", max_length=LABEL_MAX_LENGTH)
@@ -133,7 +131,7 @@ class MappingOut(MappingBase):
 
 
 class AutomationIn(_ApiInput):
-    profile_id: int | None = None
+    profile_id: UUID | None = None
     trigger: TriggerType
     enabled: bool = True
     steps: list[ActionStep] = Field(min_length=1)
@@ -155,6 +153,7 @@ class AutomationOut(AutomationIn):
 class WsEventType(StrEnum):
     STATUS = "status"
     RFID = "rfid"
+    PROFILES = "profiles"
     SPOTIFY_ACCOUNT = "spotify_account"
 
 
@@ -172,9 +171,16 @@ class RfidWsMessage(BaseModel):
     data: RfidEventDTO
 
 
+class ProfilesWsMessage(BaseModel):
+    event: Literal[WsEventType.PROFILES] = WsEventType.PROFILES
+    data: ProfilesPayload
+
+
 class SpotifyAccountWsMessage(BaseModel):
     event: Literal[WsEventType.SPOTIFY_ACCOUNT] = WsEventType.SPOTIFY_ACCOUNT
     data: SpotifyAccountPayload
 
 
-WsMessage: TypeAlias = StatusWsMessage | RfidWsMessage | SpotifyAccountWsMessage
+WsMessage: TypeAlias = (
+    StatusWsMessage | RfidWsMessage | ProfilesWsMessage | SpotifyAccountWsMessage
+)

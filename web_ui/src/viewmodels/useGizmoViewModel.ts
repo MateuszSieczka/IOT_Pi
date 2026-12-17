@@ -9,15 +9,15 @@ import type {
   DaemonStatus,
   Mapping,
   MappingInput,
-  Profile,
   ProfileInput,
+  Profiles,
   SpotifyAccount,
 } from "../types/api";
 
 /** MVVM ViewModel holding daemon state and exposing typed commands to views. */
 export function useGizmoViewModel() {
   const [status, setStatus] = useState<DaemonStatus | null>(null);
-  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [profiles, setProfiles] = useState<Profiles | null>(null);
   const [apps, setApps] = useState<AppConfig[]>([]);
   const [mappings, setMappings] = useState<Mapping[]>([]);
   const [automations, setAutomations] = useState<Automation[]>([]);
@@ -28,16 +28,14 @@ export function useGizmoViewModel() {
 
   const refreshAll = useCallback(async () => {
     try {
-      const [st, profs, appList, mapList, autoList] = await Promise.all([
+      const [st, appList, mapList, autoList] = await Promise.all([
         apiClient.getStatus(),
-        apiClient.listProfiles(),
         apiClient.listApps(),
         apiClient.listMappings(),
         apiClient.listAutomations(),
       ]);
       setStatus(st);
       setLastRfidUid(st.last_rfid_uid);
-      setProfiles(profs);
       setApps(appList);
       setMappings(mapList);
       setAutomations(autoList);
@@ -71,7 +69,11 @@ export function useGizmoViewModel() {
 
   useEffect(() => {
     void refreshAll();
-    // Later changes come from Gizmo through the socket and must not be overwritten by this one.
+    // Later changes come from Gizmo through the socket and must not be overwritten by these.
+    void attempt(async () => {
+      const known = await apiClient.getProfiles();
+      setProfiles((announced) => announced ?? known);
+    });
     void attempt(async () => {
       const account = await apiClient.getSpotifyAccount();
       setSpotifyAccount((announced) => announced ?? account);
@@ -84,6 +86,8 @@ export function useGizmoViewModel() {
         }
       } else if (msg.event === "rfid") {
         setLastRfidUid(msg.data.uid);
+      } else if (msg.event === "profiles") {
+        setProfiles(msg.data);
       } else if (msg.event === "spotify_account") {
         setSpotifyAccount(msg.data);
       }
@@ -103,10 +107,10 @@ export function useGizmoViewModel() {
     clearError: () => setError(null),
     saveBroker: (host: string, port: number) =>
       runCommand(() => apiClient.updateBroker({ host, port })),
-    createProfile: (input: ProfileInput) => runCommand(() => apiClient.createProfile(input)),
-    updateProfile: (id: number, input: ProfileInput) =>
-      runCommand(() => apiClient.updateProfile(id, input)),
-    deleteProfile: (id: number) => runCommand(() => apiClient.deleteProfile(id)),
+    saveProfile: (id: string, input: ProfileInput) =>
+      attempt(() => apiClient.saveProfile(id, input)),
+    activateProfile: (id: string) => attempt(() => apiClient.activateProfile(id)),
+    deleteProfile: (id: string) => runCommand(() => apiClient.deleteProfile(id)),
     createApp: (input: AppInput) => runCommand(() => apiClient.createApp(input)),
     updateApp: (id: number, input: AppInput) => runCommand(() => apiClient.updateApp(id, input)),
     deleteApp: (id: number) => runCommand(() => apiClient.deleteApp(id)),

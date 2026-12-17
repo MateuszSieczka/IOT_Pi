@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import type { SpotifyAccount, SpotifyAccountState } from "../types/api";
+import { GizmoOffline } from "./GizmoOffline";
 
 const STATE_LABELS: Record<SpotifyAccountState, string> = {
   disconnected: "Not connected",
@@ -25,13 +26,9 @@ export function SpotifyPanel({
 }: Props) {
   if (!gizmoOnline || !account) {
     return (
-      <section>
-        <h2>Spotify account</h2>
-        <p>
-          <span className="badge-off">Gizmo is offline</span> The account is kept on Gizmo. Turn it
-          on to manage the account here.
-        </p>
-      </section>
+      <GizmoOffline title="Spotify account">
+        The account is kept on Gizmo. Turn it on to manage the account here.
+      </GizmoOffline>
     );
   }
   return (

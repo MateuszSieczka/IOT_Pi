@@ -119,11 +119,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Profiles */
-        get: operations["list_profiles_api_profiles_get"];
+        /** Get Profiles */
+        get: operations["get_profiles_api_profiles_get"];
         put?: never;
-        /** Create Profile */
-        post: operations["create_profile_api_profiles_post"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -138,11 +137,31 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Update Profile */
-        put: operations["update_profile_api_profiles__profile_id__put"];
+        /**
+         * Save Profile
+         * @description Create the profile with this id or replace it; the client makes ids of new ones.
+         */
+        put: operations["save_profile_api_profiles__profile_id__put"];
         post?: never;
         /** Delete Profile */
         delete: operations["delete_profile_api_profiles__profile_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/profiles/{profile_id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Activate Profile */
+        post: operations["activate_profile_api_profiles__profile_id__activate_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -376,7 +395,7 @@ export interface components {
              */
             enabled: boolean;
             /** Profile Id */
-            profile_id?: number | null;
+            profile_id?: string | null;
             /** Steps */
             steps: (components["schemas"]["KeyboardTapStep"] | components["schemas"]["KeyboardComboStep"] | components["schemas"]["KeyboardTextStep"] | components["schemas"]["AudioChangeVolumeStep"] | components["schemas"]["AudioSetVolumeStep"] | components["schemas"]["AudioToggleMuteStep"] | components["schemas"]["AudioSetMuteStep"] | components["schemas"]["AudioPlayPauseStep"] | components["schemas"]["AudioNextStep"] | components["schemas"]["AudioPreviousStep"] | components["schemas"]["DelaySleepStep"])[];
             trigger: components["schemas"]["TriggerType"];
@@ -391,7 +410,7 @@ export interface components {
             /** Id */
             id: number;
             /** Profile Id */
-            profile_id?: number | null;
+            profile_id?: string | null;
             /** Steps */
             steps: (components["schemas"]["KeyboardTapStep"] | components["schemas"]["KeyboardComboStep"] | components["schemas"]["KeyboardTextStep"] | components["schemas"]["AudioChangeVolumeStep"] | components["schemas"]["AudioSetVolumeStep"] | components["schemas"]["AudioToggleMuteStep"] | components["schemas"]["AudioSetMuteStep"] | components["schemas"]["AudioPlayPauseStep"] | components["schemas"]["AudioNextStep"] | components["schemas"]["AudioPreviousStep"] | components["schemas"]["DelaySleepStep"])[];
             trigger: components["schemas"]["TriggerType"];
@@ -513,8 +532,11 @@ export interface components {
              * @default
              */
             label: string;
-            /** Profile Id */
-            profile_id: number;
+            /**
+             * Profile Id
+             * Format: uuid
+             */
+            profile_id: string;
             /** @enum {string} */
             slot: "green:short" | "green:long" | "green:double" | "red:short" | "red:double" | "encoder:rotate" | "encoder:rotate_cw" | "encoder:rotate_ccw";
             /** Steps */
@@ -531,8 +553,11 @@ export interface components {
              * @default
              */
             label: string;
-            /** Profile Id */
-            profile_id: number;
+            /**
+             * Profile Id
+             * Format: uuid
+             */
+            profile_id: string;
             /** @enum {string} */
             slot: "green:short" | "green:long" | "green:double" | "red:short" | "red:double" | "encoder:rotate" | "encoder:rotate_cw" | "encoder:rotate_ccw";
             /** Steps */
@@ -584,31 +609,42 @@ export interface components {
             /** Process */
             process: string;
         };
-        /** ProfileIn */
-        ProfileIn: {
+        /**
+         * Profile
+         * @description What Gizmo is used for at the moment; programs attach their own settings to its id.
+         *
+         *     The id never changes, unlike the name and the card.
+         */
+        Profile: {
             /**
-             * Is Default
-             * @default false
+             * Id
+             * Format: uuid
              */
-            is_default: boolean;
+            id: string;
             /** Name */
             name: string;
             /** Rfid Uid */
             rfid_uid?: string | null;
         };
-        /** ProfileOut */
-        ProfileOut: {
-            /** Id */
-            id: number;
-            /**
-             * Is Default
-             * @default false
-             */
-            is_default: boolean;
+        /** ProfileIn */
+        ProfileIn: {
             /** Name */
             name: string;
             /** Rfid Uid */
             rfid_uid?: string | null;
+        };
+        /**
+         * ProfilesPayload
+         * @description All profiles at once, so a lost or late message never leaves anyone with half a change.
+         */
+        ProfilesPayload: {
+            /**
+             * Active Id
+             * Format: uuid
+             */
+            active_id: string;
+            /** Profiles */
+            profiles: components["schemas"]["Profile"][];
         };
         /** SetMuteParams */
         SetMuteParams: {
@@ -662,9 +698,7 @@ export interface components {
             /** Active Process */
             active_process: string;
             /** Active Profile */
-            active_profile: string;
-            /** Active Profile Id */
-            active_profile_id: number;
+            active_profile: string | null;
             /** Broker Host */
             broker_host: string;
             /** Broker Port */
@@ -953,7 +987,7 @@ export interface operations {
     list_mappings_api_mappings_get: {
         parameters: {
             query?: {
-                profile_id?: number | null;
+                profile_id?: string | null;
                 app_id?: number | null;
             };
             header?: never;
@@ -1079,7 +1113,7 @@ export interface operations {
             };
         };
     };
-    list_profiles_api_profiles_get: {
+    get_profiles_api_profiles_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -1094,50 +1128,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ProfileOut"][];
+                    "application/json": components["schemas"]["ProfilesPayload"] | null;
                 };
             };
         };
     };
-    create_profile_api_profiles_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ProfileIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProfileOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_profile_api_profiles__profile_id__put: {
+    save_profile_api_profiles__profile_id__put: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                profile_id: number;
+                profile_id: string;
             };
             cookie?: never;
         };
@@ -1153,7 +1154,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ProfileOut"];
+                    "application/json": components["schemas"]["Profile"];
                 };
             };
             /** @description Validation Error */
@@ -1172,7 +1173,36 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                profile_id: number;
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    activate_profile_api_profiles__profile_id__activate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
             };
             cookie?: never;
         };

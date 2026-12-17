@@ -1,6 +1,6 @@
 from pc_daemon.models import Automation, AutomationData
 from pc_daemon.services.config_store import ConfigStore
-from pc_daemon.services.errors import ConfigConflict, ConfigEntity, ConfigNotFoundError, require
+from pc_daemon.services.errors import ConfigEntity, ConfigNotFoundError, require
 from pc_daemon.storage.repositories import automations
 
 
@@ -15,11 +15,11 @@ class AutomationService:
             return automations.list_all(session)
 
     def create(self, data: AutomationData) -> Automation:
-        with self._store.write(ConfigConflict.UNKNOWN_PROFILE) as session:
+        with self._store.write() as session:
             return automations.add(session, data)
 
     def update(self, automation_id: int, data: AutomationData) -> Automation:
-        with self._store.write(ConfigConflict.UNKNOWN_PROFILE) as session:
+        with self._store.write() as session:
             updated = automations.update_by_id(session, automation_id, data)
             return require(updated, ConfigEntity.AUTOMATION)
 

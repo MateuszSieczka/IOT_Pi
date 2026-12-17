@@ -2,6 +2,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from fake_mqtt import RecordingPublisher
 from fake_pc import Pc
 
 from pi_device.storage import PiDatabase
@@ -9,7 +10,7 @@ from pi_device.storage import PiDatabase
 
 @pytest.fixture
 def pc(tmp_path: Path) -> Iterator[Pc]:
-    computer = Pc(tmp_path)
+    computer = Pc(tmp_path, publisher=RecordingPublisher())
     with computer.api:
         yield computer
     computer.close()

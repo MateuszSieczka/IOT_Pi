@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { AppsPanel } from "./components/AppsPanel";
 import { AutomationsPanel } from "./components/AutomationsPanel";
+import { GizmoOffline } from "./components/GizmoOffline";
 import { MappingsPanel } from "./components/MappingsPanel";
 import { ProfilesPanel } from "./components/ProfilesPanel";
 import { SpotifyPanel } from "./components/SpotifyPanel";
@@ -10,9 +11,13 @@ import { useGizmoViewModel } from "./viewmodels/useGizmoViewModel";
 
 type Tab = "mappings" | "profiles" | "apps" | "automations" | "spotify";
 
+const NEEDS_PROFILES: ReadonlySet<Tab> = new Set(["mappings", "profiles", "automations"]);
+
 export function App() {
   const vm = useGizmoViewModel();
   const [tab, setTab] = useState<Tab>("mappings");
+  const gizmoOnline = vm.status?.pi_online ?? false;
+  const profilesUnavailable = tab === "profiles" ? !gizmoOnline || !vm.profiles : !vm.profiles;
 
   return (
     <div className="container">
@@ -50,9 +55,14 @@ export function App() {
         <p>Loading...</p>
       ) : (
         <>
-          {tab === "mappings" && (
+          {profilesUnavailable && NEEDS_PROFILES.has(tab) && (
+            <GizmoOffline title="Profiles">
+              Profiles are kept on Gizmo, and macros belong to them. Turn it on to edit them here.
+            </GizmoOffline>
+          )}
+          {tab === "mappings" && vm.profiles && (
             <MappingsPanel
-              profiles={vm.profiles}
+              profiles={vm.profiles.profiles}
               apps={vm.apps}
               mappings={vm.mappings}
               onCreate={vm.createMapping}
@@ -60,14 +70,14 @@ export function App() {
               onDelete={vm.deleteMapping}
             />
           )}
-          {tab === "profiles" && (
+          {tab === "profiles" && gizmoOnline && vm.profiles && (
             <ProfilesPanel
               profiles={vm.profiles}
               mappings={vm.mappings}
               automations={vm.automations}
               lastRfidUid={vm.lastRfidUid}
-              onCreate={vm.createProfile}
-              onUpdate={vm.updateProfile}
+              onSave={vm.saveProfile}
+              onActivate={vm.activateProfile}
               onDelete={vm.deleteProfile}
             />
           )}
@@ -81,9 +91,9 @@ export function App() {
               onDelete={vm.deleteApp}
             />
           )}
-          {tab === "automations" && (
+          {tab === "automations" && vm.profiles && (
             <AutomationsPanel
-              profiles={vm.profiles}
+              profiles={vm.profiles.profiles}
               apps={vm.apps}
               automations={vm.automations}
               onCreate={vm.createAutomation}

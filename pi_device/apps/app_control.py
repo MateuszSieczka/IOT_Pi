@@ -25,11 +25,7 @@ class AppControlApp(GizmoApp):
     needs_pc = True
 
     def __init__(self) -> None:
-        self._state: AppStatePayload = AppStatePayload(
-            profile="Default",
-            app_name="Waiting PC",
-            process_name="*",
-        )
+        self._state = AppStatePayload(app_name="Waiting PC", process_name="*")
 
     def routes(self, ctx: AppContext) -> tuple[MqttRoute[Any], ...]:
         return (MqttRoute(PcTopics.APP_STATE, lambda state: self._handle_app_state(state, ctx)),)
