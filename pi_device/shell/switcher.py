@@ -1,4 +1,4 @@
-from typing import Any, Final
+from typing import Final, Never
 
 from pi_device.apps.base import GizmoApp
 from pi_device.apps.views import Action, Actions, Controls, MenuAction, Reaction, View
@@ -17,7 +17,7 @@ _CONTROLS: Final[Controls[MenuAction]] = {
 }
 
 
-class AppSwitcher(View[MenuAction, Any, AppMode]):
+class AppSwitcher(View[MenuAction, Never, AppMode]):
     """Menu of all apps, drawn over the active one; its command is the app to switch to."""
 
     def __init__(self, apps: tuple[GizmoApp, ...]) -> None:
@@ -39,24 +39,24 @@ class AppSwitcher(View[MenuAction, Any, AppMode]):
         self._selected_index = [app.mode for app in self._apps].index(current_mode)
         self._open = True
 
-    def actions(self) -> Actions[MenuAction, Any, AppMode]:
+    def actions(self) -> Actions[MenuAction, Never, AppMode]:
         return {
             MenuAction.CONFIRM: Action("OK", self._choose_selected),
             MenuAction.SCROLL: Action("Scroll", self._scroll),
             MenuAction.CLOSE: Action("Back", self._close),
         }
 
-    def _choose_selected(self, _movement: int) -> Reaction[Any, AppMode]:
+    def _choose_selected(self, _movement: int) -> Reaction[Never, AppMode]:
         self._open = False
         return Reaction(command=self.selected_mode)
 
-    def _scroll(self, movement: int) -> Reaction[Any, AppMode]:
+    def _scroll(self, movement: int) -> Reaction[Never, AppMode]:
         """Move by one app, however fast the encoder turns, and go round at both ends."""
         step = (movement > 0) - (movement < 0)
         self._selected_index = (self._selected_index + step) % len(self._apps)
         return Reaction()
 
-    def _close(self, _movement: int) -> Reaction[Any, AppMode]:
+    def _close(self, _movement: int) -> Reaction[Never, AppMode]:
         self._open = False
         return Reaction()
 

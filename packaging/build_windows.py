@@ -6,8 +6,6 @@ Usage:
     python packaging/build_windows.py --expected-version 0.2.0 --require-installer
 """
 
-from __future__ import annotations
-
 import argparse
 import hashlib
 import json

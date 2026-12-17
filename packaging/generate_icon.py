@@ -1,7 +1,5 @@
 """Generate the multi-resolution Gizmo Windows application icon (packaging/assets/gizmo.ico)."""
 
-from __future__ import annotations
-
 from pathlib import Path
 from typing import Final
 

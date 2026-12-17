@@ -1,5 +1,5 @@
 import threading
-from typing import Any, Protocol
+from typing import Protocol
 
 from pi_device.hardware.base import EnvironmentSensorBackend
 from shared.protocol import EnvironmentPayload
@@ -16,14 +16,16 @@ class _Bme280Sample(Protocol):
     def humidity(self) -> float: ...
 
 
-class _Bme280Driver(Protocol):
-    def load_calibration_params(self, bus: Any, address: int) -> Any: ...
-
-    def sample(self, bus: Any, address: int, compensation_params: Any) -> _Bme280Sample: ...
-
-
 class _ClosableBus(Protocol):
     def close(self) -> None: ...
+
+
+class _Bme280Driver(Protocol):
+    def load_calibration_params(self, bus: _ClosableBus, address: int) -> object: ...
+
+    def sample(
+        self, bus: _ClosableBus, address: int, compensation_params: object
+    ) -> _Bme280Sample: ...
 
 
 class Bme280Sensor(EnvironmentSensorBackend):
@@ -42,7 +44,7 @@ class Bme280Sensor(EnvironmentSensorBackend):
         self._i2c: _ClosableBus | None = i2c
         self._owns_bus = i2c is None
         self._driver: _Bme280Driver | None = driver
-        self._calibration: Any | None = None
+        self._calibration: object | None = None
         self._lock = threading.Lock()
 
     def read(self) -> EnvironmentPayload:
@@ -63,7 +65,7 @@ class Bme280Sensor(EnvironmentSensorBackend):
         with self._lock:
             self._reset_locked()
 
-    def _ensure_initialized(self) -> tuple[_ClosableBus, _Bme280Driver, Any]:
+    def _ensure_initialized(self) -> tuple[_ClosableBus, _Bme280Driver, object]:
         if self._driver is None:
             import bme280
 

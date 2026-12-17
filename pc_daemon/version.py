@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import importlib.metadata
 import tomllib
 from functools import lru_cache

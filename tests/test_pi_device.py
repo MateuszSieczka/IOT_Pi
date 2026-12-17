@@ -198,11 +198,11 @@ class FakeBme280:
         self.fails = False
         self.calibrations = 0
 
-    def load_calibration_params(self, bus: Any, address: int) -> object:
+    def load_calibration_params(self, bus: object, address: int) -> object:
         self.calibrations += 1
         return object()
 
-    def sample(self, bus: Any, address: int, compensation_params: Any) -> Self:
+    def sample(self, bus: object, address: int, compensation_params: object) -> Self:
         if self.fails:
             raise OSError("I2C bus error")
         return self

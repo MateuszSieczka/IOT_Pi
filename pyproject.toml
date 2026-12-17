@@ -79,7 +79,7 @@ target-version = "py311"
 line-length = 100
 
 [tool.ruff.lint]
-extend-select = ["E501", "I"]
+extend-select = ["E501", "I", "UP"]
 
 [tool.mypy]
 strict = true

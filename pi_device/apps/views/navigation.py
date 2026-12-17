@@ -1,9 +1,8 @@
 from collections.abc import Callable
 from dataclasses import dataclass
-from enum import StrEnum
 from typing import Generic, TypeAlias, TypeVar
 
-ViewIdT = TypeVar("ViewIdT", bound=StrEnum)
+ViewIdT = TypeVar("ViewIdT")
 
 
 @dataclass(frozen=True, slots=True)

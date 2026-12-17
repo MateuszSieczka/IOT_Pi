@@ -55,19 +55,23 @@ class View(ABC, Generic[ActionIdT, ViewIdT, CommandT]):
         return action.effect(movement) if action.enabled else Reaction()
 
     def get_hints(self) -> Hints:
+        actions = self.actions()
         return Hints(
-            green=self._hint(GREEN_HINT_SLOTS), red=self._hint(RED_HINT_SLOTS) or APP_MENU_HINT
+            green=self._hint(GREEN_HINT_SLOTS, actions),
+            red=self._hint(RED_HINT_SLOTS, actions) or APP_MENU_HINT,
         )
 
     def input_of(self, action_id: ActionIdT) -> MappingSlot | None:
         """Return the input that performs the action directly, if there is one."""
         return next((slot for slot in MappingSlot if self._controls.get(slot) == action_id), None)
 
-    def _hint(self, slots: Iterable[MappingSlot]) -> Hint | None:
+    def _hint(
+        self, slots: Iterable[MappingSlot], actions: Actions[ActionIdT, ViewIdT, CommandT]
+    ) -> Hint | None:
         slot = next((slot for slot in slots if slot in self._controls), None)
         if slot is None:
             return None
-        action = self.actions()[self._controls[slot]]
+        action = actions[self._controls[slot]]
         return Hint(action.label, slot) if action.enabled else None
 
     def _bound_to(self, slots: Iterable[MappingSlot]) -> ActionIdT | None:
