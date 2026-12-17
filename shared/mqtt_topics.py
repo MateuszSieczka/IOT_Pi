@@ -3,6 +3,7 @@ from typing import Final, Generic, TypeVar
 
 from pydantic import BaseModel, TypeAdapter
 
+from shared.profile_protocol import PROFILE_COMMAND_ADAPTER, ProfilesPayload
 from shared.protocol import (
     AppStatePayload,
     ButtonInputPayload,
@@ -84,6 +85,7 @@ class PiTopics:
     """MQTT topics published by Raspberry Pi (any peer may subscribe to a subset)."""
 
     RFID: Final = _pi("gizmo/in/rfid", RfidPayload)
+    PROFILES: Final = _pi("gizmo/in/profiles", ProfilesPayload, qos=1, retain=True)
     APP_BUTTON: Final = _pi("gizmo/in/app/button", ButtonInputPayload)
     APP_ENCODER: Final = _pi("gizmo/in/app/encoder", EncoderInputPayload)
     ENVIRONMENT: Final = _pi("gizmo/in/environment", EnvironmentPayload, retain=True)
@@ -104,6 +106,9 @@ class PcTopics:
     """MQTT topics published by PC daemon (any peer may subscribe to a subset)."""
 
     APP_STATE: Final = _pc("gizmo/out/app/state", AppStatePayload, retain=True)
+    PROFILE_CMD: Final = _pc.from_adapter(
+        "gizmo/out/profile_cmd", PROFILE_COMMAND_ADAPTER, qos=1
+    )
     SPOTIFY_ACCOUNT_CMD: Final = _pc.from_adapter(
         "gizmo/out/spotify/account_cmd", SPOTIFY_ACCOUNT_COMMAND_ADAPTER, qos=1
     )

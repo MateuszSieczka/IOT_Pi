@@ -14,11 +14,14 @@ from pi_device.hardware import DisplayBackend, EnvironmentSensorBackend, InputBa
 from pi_device.hardware.base import OLED_HEIGHT, OLED_WIDTH, InputCallback
 from pi_device.hardware.bme280 import Bme280Sensor
 from pi_device.input_events import ButtonEvent, EncoderEvent, InputEvent, RfidEvent
+from pi_device.profiles import ProfileManager
 from pi_device.spotify.models import SpotifyState, SpotifyStatus
+from pi_device.storage import PiDatabase
 from pi_device.ui.icons import load_icon
 from pi_device.ui.theme import COLOR_GREEN, COLOR_OFFLINE
 from shared.mqtt_client import MqttRouter
 from shared.mqtt_topics import PayloadT, PcOwner, PcTopics, PiOwner, PiTopics, TopicSpec
+from shared.profile_protocol import DEFAULT_PROFILE_ID, WORK_PROFILE_ID, ActivateProfileCmd
 from shared.protocol import (
     AppMode,
     AppStatePayload,
@@ -57,7 +60,7 @@ class UnpluggedInputs(InputBackend):
 class Gizmo:
     """Device without hardware; its thread is not running, so every step is made by the test."""
 
-    def __init__(self, mode: AppMode = AppMode.APP) -> None:
+    def __init__(self, database: PiDatabase, mode: AppMode = AppMode.APP) -> None:
         self.now = 0.0
         self.display = RecordingDisplay()
         self.publisher = RecordingPublisher[PiOwner]()
@@ -68,6 +71,7 @@ class Gizmo:
             display=self.display,
             inputs=UnpluggedInputs(),
             publisher=self.publisher,
+            profiles=ProfileManager(database, self.publisher),
             initial_mode=mode,
             clock=lambda: self.now,
         )
@@ -98,6 +102,11 @@ class Gizmo:
         return self.display.frames[-1]
 
 
+@pytest.fixture
+def gizmo(pi_database: PiDatabase) -> Gizmo:
+    return Gizmo(pi_database)
+
+
 def _app_state(app_name: str) -> AppStatePayload:
     return AppStatePayload(
         profile="Default", app_name=app_name, process_name="app.exe", encoder_hint="Tabs"
@@ -108,8 +117,7 @@ def _colors(image: Image.Image) -> set[Any]:
     return {image.getpixel((x, y)) for x in range(image.width) for y in range(image.height)}
 
 
-def test_inputs_reach_the_pc_only_when_it_is_on() -> None:
-    gizmo = Gizmo()
+def test_inputs_reach_the_pc_only_when_it_is_on(gizmo: Gizmo) -> None:
     # A state remembered by the broker outlives the PC program
     gizmo.receive(PcTopics.APP_STATE, _app_state("Chrome"))
     gizmo.use(GREEN, EncoderEvent(delta=-2))
@@ -131,15 +139,38 @@ def test_inputs_reach_the_pc_only_when_it_is_on() -> None:
     assert len(gizmo.publisher.messages) == 2
 
 
-def test_card_is_reported_whatever_is_on_the_screen() -> None:
-    gizmo = Gizmo()
-    gizmo.use(RED_LONG, RfidEvent(uid="AA-BB"))
-    assert gizmo.publisher.sent(PiTopics.RFID) == [RfidPayload(uid="AA-BB")]
+def test_card_switches_the_profile_whatever_is_on_the_screen(gizmo: Gizmo) -> None:
+    gizmo.use(RED_LONG, RfidEvent(uid="SIM-WORK"))
+    assert gizmo.device.context.profile.name == "Work"
+    (announced,) = gizmo.publisher.sent(PiTopics.PROFILES)
+    assert announced.active_id == WORK_PROFILE_ID
+
+    gizmo.use(RfidEvent(uid="SIM-WORK"), RfidEvent(uid="AA-BB"))
+    assert gizmo.device.context.feedback == FeedbackPayload(text="Unknown card", ok=False)
+    assert gizmo.device.context.profile.name == "Work"
+    assert gizmo.publisher.sent(PiTopics.PROFILES) == [announced]
+    assert gizmo.publisher.sent(PiTopics.RFID) == [
+        RfidPayload(uid="SIM-WORK"),
+        RfidPayload(uid="SIM-WORK", is_rescan=True),
+        RfidPayload(uid="AA-BB"),
+    ]
+
+
+def test_profile_chosen_on_the_pc_is_shown_at_once(gizmo: Gizmo) -> None:
+    gizmo.turn_on_pc()
+    default = gizmo.tick(at=1.0).tobytes()
+    gizmo.receive(PcTopics.PROFILE_CMD, ActivateProfileCmd(profile_id=WORK_PROFILE_ID))
+    assert gizmo.tick(at=2.0).tobytes() != default
+
+
+def test_pc_learns_the_profiles_when_the_broker_is_back(gizmo: Gizmo) -> None:
+    gizmo.device.handle_event(MqttLinkEvent(connected=True))
+    (announced,) = gizmo.publisher.sent(PiTopics.PROFILES)
+    assert announced.active_id == DEFAULT_PROFILE_ID
 
 
 @pytest.mark.parametrize("gesture", list(ButtonGesture))
-def test_app_is_chosen_from_the_menu(gesture: ButtonGesture) -> None:
-    gizmo = Gizmo()
+def test_app_is_chosen_from_the_menu(gizmo: Gizmo, gesture: ButtonGesture) -> None:
     gizmo.device.handle_event(MqttLinkEvent(connected=True))
     # The menu goes round: the app before the first one is the last one
     gizmo.use(RED_LONG, EncoderEvent(delta=-1))
@@ -160,8 +191,7 @@ def test_app_is_chosen_from_the_menu(gesture: ButtonGesture) -> None:
     assert gizmo.mode() == AppMode.APP
 
 
-def test_spotify_knows_whether_anyone_looks_at_it() -> None:
-    gizmo = Gizmo()
+def test_spotify_knows_whether_anyone_looks_at_it(gizmo: Gizmo) -> None:
     next_app = (RED_LONG, EncoderEvent(delta=1), GREEN)
     gizmo.use(*next_app, *next_app)
     assert (gizmo.mode(), gizmo.player.is_active) == (AppMode.SPOTIFY, True)
@@ -169,8 +199,7 @@ def test_spotify_knows_whether_anyone_looks_at_it() -> None:
     assert not gizmo.player.is_active
 
 
-def test_playing_music_is_announced_in_every_app() -> None:
-    gizmo = Gizmo()
+def test_playing_music_is_announced_in_every_app(gizmo: Gizmo) -> None:
     silent = gizmo.screen()
     gizmo.spotify.show(SpotifyState(SpotifyStatus.PLAYING), gizmo.device.context)
     playing = gizmo.screen()
@@ -179,11 +208,11 @@ def test_playing_music_is_announced_in_every_app() -> None:
     assert playing.crop(badge).tobytes() != silent.crop(badge).tobytes()
 
 
-def test_error_in_one_event_does_not_freeze_the_device() -> None:
+def test_error_in_one_event_does_not_freeze_the_device(gizmo: Gizmo) -> None:
     def fail() -> None:
         raise ValueError("unexpected")
 
-    device, reached = Gizmo().device, threading.Event()
+    device, reached = gizmo.device, threading.Event()
     device.start()
     device.post(CallbackEvent(fail))
     device.post(CallbackEvent(reached.set))
@@ -191,8 +220,7 @@ def test_error_in_one_event_does_not_freeze_the_device() -> None:
     device.stop()
 
 
-def test_feedback_is_shown_for_its_time() -> None:
-    gizmo = Gizmo()
+def test_feedback_is_shown_for_its_time(gizmo: Gizmo) -> None:
     gizmo.turn_on_pc()
     before = gizmo.tick(at=2.0).tobytes()
     gizmo.receive(PcTopics.FEEDBACK, FeedbackPayload(text="Vol 50%", duration_ms=500))
@@ -200,10 +228,10 @@ def test_feedback_is_shown_for_its_time() -> None:
     assert gizmo.tick(at=2.6).tobytes() == before
 
 
-def test_missing_pc_looks_the_same_in_every_app_that_needs_it() -> None:
+def test_missing_pc_looks_the_same_in_every_app_that_needs_it(pi_database: PiDatabase) -> None:
     bodies: set[bytes] = set()
     for mode in (AppMode.APP, AppMode.HOME, AppMode.POMODORO):
-        gizmo = Gizmo(mode)
+        gizmo = Gizmo(pi_database, mode)
         icon = load_icon(gizmo.device.active_app.status_icon)
         icon_pixel = (2 + next(x for x in range(icon.width) if icon.getpixel((x, 5)) == 255), 6)
 
@@ -215,9 +243,9 @@ def test_missing_pc_looks_the_same_in_every_app_that_needs_it() -> None:
     assert len(bodies) == 1
 
 
-def test_screen_is_redrawn_only_when_something_moves() -> None:
+def test_screen_is_redrawn_only_when_something_moves(pi_database: PiDatabase) -> None:
     def frames_in_two_seconds(app_name: str) -> int:
-        gizmo = Gizmo()
+        gizmo = Gizmo(pi_database)
         gizmo.turn_on_pc()
         gizmo.receive(PcTopics.APP_STATE, _app_state(app_name))
         for step in range(100):

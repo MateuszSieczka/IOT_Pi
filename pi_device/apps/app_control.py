@@ -50,7 +50,7 @@ class AppControlApp(GizmoApp):
 
     def compose(self, ctx: AppContext) -> Element:
         lines = [
-            Text(self._state.profile, TextStyle.SMALL, COLOR_PROFILE, Overflow.SCROLL),
+            Text(ctx.profile.name, TextStyle.SMALL, COLOR_PROFILE, Overflow.SCROLL),
             Text(self._state.app_name, TextStyle.LARGE, COLOR_APP, Overflow.SCROLL),
         ]
         if self._state.encoder_hint:

@@ -35,7 +35,10 @@ class StrictPayloadModel(PayloadModel):
 
 
 class RfidPayload(PayloadModel):
+    """Card put on the reader; is_rescan when its profile was already active."""
+
     uid: str
+    is_rescan: bool = False
 
 
 class ButtonInputPayload(PayloadModel):

@@ -1,11 +1,24 @@
 from datetime import datetime
+from uuid import UUID
 
 from sqlalchemy import DateTime, Float, String
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+from shared.profile_protocol import PROFILE_NAME_MAX_LENGTH, RFID_UID_MAX_LENGTH
+
 
 class Base(DeclarativeBase):
     pass
+
+
+class ProfileORM(Base):
+    __tablename__ = "profiles"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(PROFILE_NAME_MAX_LENGTH), nullable=False)
+    rfid_uid: Mapped[str | None] = mapped_column(
+        String(RFID_UID_MAX_LENGTH), unique=True, nullable=True
+    )
 
 
 class SpotifyPlayORM(Base):

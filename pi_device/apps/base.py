@@ -10,6 +10,7 @@ from pi_device.ui.layout import Element
 from pi_device.ui.theme import COLOR_TEXT
 from shared.mqtt_client import MqttPublisher, MqttRoute
 from shared.mqtt_topics import PiOwner
+from shared.profile_protocol import Profile
 from shared.protocol import AppMode, FeedbackPayload
 
 # Hint for views where the red button only opens the app menu.
@@ -36,14 +37,21 @@ class AppContext:
         publisher: MqttPublisher[PiOwner],
         request_redraw: Callable[[], None],
         open_app_menu: Callable[[], None],
+        get_profile: Callable[[], Profile],
     ) -> None:
         self.publisher = publisher
         self.request_redraw = request_redraw
         self.open_app_menu = open_app_menu
+        self._get_profile = get_profile
         self.mqtt_connected: bool = False
         self.pc_online: bool = False
         self.feedback: FeedbackPayload | None = None
         self.feedback_expires_at: float = 0.0
+
+    @property
+    def profile(self) -> Profile:
+        """Profile that is active now."""
+        return self._get_profile()
 
 
 class GizmoApp(ABC):

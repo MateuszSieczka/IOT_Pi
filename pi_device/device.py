@@ -10,16 +10,17 @@ from typing import Any, Final, TypeAlias
 from pi_device.apps import AppContext, AppRegistry, GizmoApp
 from pi_device.hardware.base import DisplayBackend, InputBackend
 from pi_device.input_events import ButtonEvent, InputEvent, RfidEvent
+from pi_device.profiles import ProfileManager
 from pi_device.shell import AppSwitcher, OledRenderer
 from shared.controls import RESERVED_SYSTEM_SLOTS, MappingSlot
 from shared.mqtt_client import MqttPublisher, MqttRoute
 from shared.mqtt_topics import PcTopics, PiOwner, PiTopics
+from shared.profile_protocol import ProfileCommand
 from shared.protocol import (
     AppMode,
     DeviceStatus,
     FeedbackPayload,
     ModePayload,
-    RfidPayload,
     StatusPayload,
 )
 from shared.threads import THREAD_STOP_TIMEOUT_S, run_step
@@ -62,6 +63,7 @@ class GizmoDevice:
         display: DisplayBackend,
         inputs: InputBackend,
         publisher: MqttPublisher[PiOwner],
+        profiles: ProfileManager,
         initial_mode: AppMode = AppMode.APP,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
@@ -69,6 +71,7 @@ class GizmoDevice:
         self._display = display
         self._inputs = inputs
         self._publisher = publisher
+        self._profiles = profiles
         self._clock = clock
 
         self._renderer = OledRenderer()
@@ -85,6 +88,7 @@ class GizmoDevice:
             publisher=self._publisher,
             request_redraw=self.mark_dirty,
             open_app_menu=self._open_app_menu,
+            get_profile=lambda: self._profiles.active,
         )
 
     def routes(self) -> tuple[MqttRoute[Any], ...]:
@@ -92,6 +96,7 @@ class GizmoDevice:
         system_routes: tuple[MqttRoute[Any], ...] = (
             MqttRoute(PcTopics.FEEDBACK, self.show_feedback),
             MqttRoute(PcTopics.STATUS, self._handle_pc_status),
+            MqttRoute(PcTopics.PROFILE_CMD, self._handle_profile_command),
         )
         app_routes = tuple(route for app in self._registry.all() for route in app.routes(self._ctx))
         return (*system_routes, *app_routes)
@@ -134,6 +139,7 @@ class GizmoDevice:
                 self._ctx.mqtt_connected = connected
                 if connected:
                     self._publish_mode(self._active_app.mode)
+                    self._profiles.announce()
                 else:
                     self._ctx.pc_online = False
                 self._dirty = True
@@ -189,7 +195,7 @@ class GizmoDevice:
 
     def _handle_input(self, event: InputEvent) -> None:
         if isinstance(event, RfidEvent):
-            self._publisher.publish(PiTopics.RFID, RfidPayload(uid=event.uid))
+            self._scan_card(event.uid)
             return
 
         # The reserved gesture always opens the App Switcher and never reaches apps.
@@ -211,6 +217,14 @@ class GizmoDevice:
         if self._active_app.is_available(self._ctx):
             self._active_app.on_input(event, self._ctx)
 
+    def _scan_card(self, uid: str) -> None:
+        profile = self._profiles.scan(uid)
+        if profile is None:
+            logger.info("Unknown RFID UID: %s", uid)
+            self.show_feedback(FeedbackPayload(text="Unknown card", ok=False))
+        else:
+            self.show_feedback(FeedbackPayload(text=f"Prof: {profile.name}"))
+
     def show_feedback(self, fb: FeedbackPayload) -> None:
         self._ctx.feedback = fb
         self._ctx.feedback_expires_at = self._clock() + fb.duration_ms / 1000.0
@@ -218,6 +232,10 @@ class GizmoDevice:
 
     def _handle_pc_status(self, msg: StatusPayload) -> None:
         self._ctx.pc_online = msg.status == DeviceStatus.ONLINE
+        self._dirty = True
+
+    def _handle_profile_command(self, command: ProfileCommand) -> None:
+        self._profiles.execute(command)
         self._dirty = True
 
     def _open_app_menu(self) -> None:
