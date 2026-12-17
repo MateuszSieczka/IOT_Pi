@@ -60,8 +60,9 @@ flowchart LR
    - Serwisy (`services/`, po jednym na encję) pilnują reguł i wyznaczają transakcję. Zapis konfiguracji idzie zawsze przez `ConfigStore.write()`, które po commicie przeładowuje silnik. Dostają `Database`, nigdy gotową `Session`, bo wołają je różne wątki.
    - `storage/repositories/` (po jednym module na encję) to zapytania zwracające dataclassy z `models.py`. Działają w sesji wołającego i nigdy nie robią commita.
 8. **Jedna kopia programu na PC:** `main()` od razu zajmuje port API. Jeśli jest zajęty przez Gizmo, pokazuje okno działającej kopii; jeśli przez inny program, kończy z wpisem w logu.
-9. **Automatyzacje startują w kolejności zdarzeń, ale na siebie nie czekają.** Przy zmianie profilu najpierw rusza wyjście, potem wejście. Opóźnienie w automatyzacji wyjścia nie wstrzymuje więc przełączenia profilu, ale jej dalsze kroki mogą wykonać się po automatyzacji wejścia.
-10. **Testy sprawdzają zachowanie, każde raz, na najniższym poziomie, który je pokazuje.**
+9. **Z API korzystają tylko strony z tego komputera.** `api/local_only.py` odrzuca żądania i WebSockety z obcych stron (nagłówek `Origin`) oraz pod obcą nazwą hosta. Nowy endpoint nie wymaga niczego dodatkowego.
+10. **Automatyzacje startują w kolejności zdarzeń, ale na siebie nie czekają.** Przy zmianie profilu najpierw rusza wyjście, potem wejście. Opóźnienie w automatyzacji wyjścia nie wstrzymuje więc przełączenia profilu, ale jej dalsze kroki mogą wykonać się po automatyzacji wejścia.
+11. **Testy sprawdzają zachowanie, każde raz, na najniższym poziomie, który je pokazuje.**
    - Nie testują bibliotek (np. serializacji Pydantic), prywatnych pól ani wyglądu kodu. To, co sprawdza `mypy` albo `require_all()` przy starcie, nie potrzebuje testu.
    - Przejście przez kilka warstw ma po jednym teście: `test_spotify_flow.py` (ekran i odtwarzacz) oraz `test_spotify_over_mqtt.py` (Gizmo i PC).
    - Atrapy są wspólne: `fake_mqtt.py`, `fake_pc.py` (cały program PC bez Windows), `fake_apps.py`, `fake_screen.py`, `fake_spotify.py`, a bazy i PC daje `conftest.py`.

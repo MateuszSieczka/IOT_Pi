@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 import httpx
 import pytest
 from fake_mqtt import RecordingPublisher
+from fake_pc import API_URL
 from fake_spotify import FakeSpotify
 from fastapi.testclient import TestClient
 
@@ -98,7 +99,7 @@ class Devices:
             on_change=lambda _account: None,
             login_result_timeout_s=5.0,
         )
-        self.http = TestClient(create_app(self._deps(), static_dir=None))
+        self.http = TestClient(create_app(self._deps(), static_dir=None), base_url=API_URL)
         self.gizmo.start()
         self.gizmo.announce_account()
 

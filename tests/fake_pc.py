@@ -1,7 +1,7 @@
 """PC program without Windows: real configuration, engine and API, with recorded output."""
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 from fake_mqtt import RecordingPublisher
 from fastapi.testclient import TestClient
@@ -18,6 +18,10 @@ from pc_daemon.storage import Database
 from shared.mqtt_client import MqttRouter
 from shared.mqtt_topics import PayloadT, PcOwner, PiOwner, TopicSpec
 from shared.protocol import FeedbackPayload
+
+API_URL: Final[str] = "http://127.0.0.1"
+# The test client ignores its base address when it opens a WebSocket.
+EVENTS_URL: Final[str] = "ws://127.0.0.1/api/ws"
 
 
 class RecordingPlugin(ActionPlugin[ActionStep]):
@@ -72,7 +76,7 @@ class Pc:
             set_broker=self._set_broker,
             on_show_window=self._count_window,
         )
-        self.api = TestClient(create_app(deps, static_dir=None))
+        self.api = TestClient(create_app(deps, static_dir=None), base_url=API_URL)
 
     def _count_change(self) -> None:
         self._config_changes += 1

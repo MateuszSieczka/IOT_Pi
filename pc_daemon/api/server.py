@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 
 from pc_daemon.api.deps import ApiDeps
 from pc_daemon.api.errors import register_error_handlers
+from pc_daemon.api.local_only import allow_only_local_pages
 from pc_daemon.api.routes import create_router
 from pc_daemon.paths import web_ui_dist_dir
 from pc_daemon.version import get_app_version
@@ -37,6 +38,7 @@ def create_app(deps: ApiDeps, static_dir: Path | None = DEFAULT_STATIC_DIR) -> F
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    allow_only_local_pages(app)
     register_error_handlers(app)
     app.include_router(create_router(deps))
 

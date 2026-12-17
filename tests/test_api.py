@@ -3,7 +3,8 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
-from fake_pc import Pc
+from fake_pc import EVENTS_URL, Pc
+from starlette.testclient import WebSocketDenialResponse
 
 from pc_daemon.api import create_app
 from pc_daemon.api.deps import ApiDeps
@@ -28,12 +29,12 @@ def test_web_ui_learns_the_status_at_once_and_on_request(pc: Pc) -> None:
     status = pc.get("/api/status")
     assert status["environment"] == environment.model_dump(mode="json")
     assert status["vibe"] == vibe.model_dump(mode="json")
-    with pc.api.websocket_connect("/api/ws") as ws:
+    with pc.api.websocket_connect(EVENTS_URL) as ws:
         assert ws.receive_json() == {"event": "status", "data": status}
 
 
 def test_broker_can_be_changed(pc: Pc) -> None:
-    with pc.api.websocket_connect("/api/ws") as ws:
+    with pc.api.websocket_connect(EVENTS_URL) as ws:
         ws.receive_json()
         address = {"host": "192.168.1.42", "port": 1884}
         assert pc.api.put("/api/settings/broker", json=address).json() == address
@@ -49,6 +50,21 @@ def test_broker_can_be_changed(pc: Pc) -> None:
 def test_second_start_of_the_program_shows_the_window_of_the_first(pc: Pc) -> None:
     assert pc.api.post("/api/window/show").json() == {"shown": True}
     assert pc.windows_shown == 1
+
+
+def test_pages_of_other_sites_cannot_use_the_api(pc: Pc) -> None:
+    foreign = {"Origin": "https://evil.example"}
+    # Without a body such a request needs no permission, so the browser would really send it
+    assert pc.api.post("/api/spotify/login", headers=foreign).status_code == 403
+    with pytest.raises(WebSocketDenialResponse), pc.api.websocket_connect(
+        EVENTS_URL, headers=foreign
+    ):
+        pass
+    # The name of a foreign site can be made to lead to this computer
+    assert pc.api.get("/api/status", headers={"Host": "evil.example"}).status_code == 400
+
+    for page in ("http://127.0.0.1:8765", "http://localhost:5173"):
+        assert pc.api.get("/api/status", headers={"Origin": page}).status_code == 200
 
 
 def _step(plugin: str, action: str, **params: Any) -> dict[str, Any]:
