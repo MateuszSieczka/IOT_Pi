@@ -106,6 +106,23 @@ class ButtonStateMachine:
         return events
 
 
+class CardDetector:
+    """Reports a card when it is put on the reader, not all the time it lies there."""
+
+    def __init__(self, gone_after_s: float = 1.0) -> None:
+        # The reader misses many reads of a card that does not move.
+        self._gone_after_s = gone_after_s
+        self._uid: str | None = None
+        self._seen_at = 0.0
+
+    def is_new(self, uid: str, now: float) -> bool:
+        """Tell whether the card that was just read has not been there a moment ago."""
+        stays = uid == self._uid and now - self._seen_at < self._gone_after_s
+        self._uid = uid
+        self._seen_at = now
+        return not stays
+
+
 class QuadratureDecoder:
     """Decodes 2-bit Gray-code quadrature transitions into signed detents."""
 

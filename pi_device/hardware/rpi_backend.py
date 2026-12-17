@@ -11,6 +11,7 @@ from pi_device.config import PinMap
 from pi_device.gestures import (
     ButtonDebouncer,
     ButtonStateMachine,
+    CardDetector,
     EncoderAggregator,
     QuadratureDecoder,
 )
@@ -22,7 +23,6 @@ from shared.threads import THREAD_STOP_TIMEOUT_S, run_step
 logger = logging.getLogger(__name__)
 
 RFID_POLL_INTERVAL_S: Final[float] = 0.1
-RFID_COOLDOWN_S: Final[float] = 1.5
 GESTURE_TICK_S: Final[float] = 0.01
 
 
@@ -41,8 +41,7 @@ class RpiInputBackend(InputBackend):
         }
         self._encoder_decoder: QuadratureDecoder | None = None
         self._encoder_agg = EncoderAggregator()
-        self._last_uid: str | None = None
-        self._last_uid_at = 0.0
+        self._card_detector = CardDetector()
 
         self._timer_thread: threading.Thread | None = None
         self._rfid_thread: threading.Thread | None = None
@@ -150,15 +149,9 @@ class RpiInputBackend(InputBackend):
             return
 
         uid = "-".join(f"{byte:02X}" for byte in raw_uid)
-        now = time.monotonic()
-        # Cooldown suppresses repeated reads while a card stays near MFRC522.
-        if uid == self._last_uid and (now - self._last_uid_at) < RFID_COOLDOWN_S:
-            return
-
-        self._last_uid = uid
-        self._last_uid_at = now
-        logger.info("RFID card scanned: %s", uid)
-        self._emit(RfidEvent(uid=uid))
+        if self._card_detector.is_new(uid, time.monotonic()):
+            logger.info("RFID card scanned: %s", uid)
+            self._emit(RfidEvent(uid=uid))
 
     def _emit(self, event: InputEvent) -> None:
         if self._on_event is not None:

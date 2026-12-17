@@ -1,6 +1,7 @@
 from pi_device.gestures import (
     ButtonDebouncer,
     ButtonStateMachine,
+    CardDetector,
     EncoderAggregator,
     QuadratureDecoder,
 )
@@ -75,3 +76,13 @@ def test_encoder_aggregator_batches_pulses() -> None:
     assert agg.poll(1.04) is None
     assert agg.poll(1.06) == EncoderEvent(delta=3)
     assert agg.poll(1.20) is None
+
+
+def test_card_is_new_when_it_is_put_down_and_not_while_it_lies() -> None:
+    cards = CardDetector(gone_after_s=1.0)
+    assert cards.is_new("WORK", 0.0)
+    assert not any(cards.is_new("WORK", 0.2 * step) for step in range(1, 50))
+    assert cards.is_new("HOME", 9.9)
+    assert cards.is_new("WORK", 10.0)
+    # Taken away and put down again
+    assert cards.is_new("WORK", 11.5)
