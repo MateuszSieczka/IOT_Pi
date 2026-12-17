@@ -1,5 +1,5 @@
 from enum import StrEnum
-from typing import Annotated, Literal, TypeAlias
+from typing import Annotated, Final, Literal, TypeAlias
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
@@ -175,7 +175,7 @@ SpotifyCommand: TypeAlias = Annotated[
     Field(discriminator="action"),
 ]
 
-SPOTIFY_COMMAND_ADAPTER: TypeAdapter[SpotifyCommand] = TypeAdapter(SpotifyCommand)
+SPOTIFY_COMMAND_ADAPTER: Final[TypeAdapter[SpotifyCommand]] = TypeAdapter(SpotifyCommand)
 
 
 class SpotifyStatePayload(_PayloadModel):

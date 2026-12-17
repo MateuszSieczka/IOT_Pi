@@ -3,8 +3,9 @@ from __future__ import annotations
 import os
 import sys
 from pathlib import Path
+from typing import Final
 
-APP_DIR_NAME = "Gizmo"
+APP_DIR_NAME: Final[str] = "Gizmo"
 
 
 def is_frozen() -> bool:

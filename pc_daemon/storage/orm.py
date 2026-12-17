@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any
+from typing import Any, Final
 
 from sqlalchemy import (
     JSON,
@@ -15,7 +15,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from pc_daemon.models import MappingSlot
 
-_VALID_MAPPING_SLOTS_SQL = ", ".join(f"'{slot.value}'" for slot in MappingSlot)
+_VALID_MAPPING_SLOTS_SQL: Final[str] = ", ".join(f"'{slot.value}'" for slot in MappingSlot)
 
 
 class Base(DeclarativeBase):

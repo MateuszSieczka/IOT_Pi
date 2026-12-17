@@ -1,5 +1,6 @@
 import logging
 import threading
+from typing import Final
 
 from pi_device.hardware.base import EnvironmentReading, EnvironmentSensorBackend
 from shared.mqtt_client import MqttPublisher
@@ -8,7 +9,7 @@ from shared.protocol import EnvironmentPayload
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_POLL_INTERVAL_S = 30.0
+DEFAULT_POLL_INTERVAL_S: Final[float] = 30.0
 
 
 class EnvironmentPoller:

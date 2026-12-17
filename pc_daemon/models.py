@@ -2,6 +2,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
+from typing import Final
 
 from pc_daemon.steps import (
     ActionStep,
@@ -18,7 +19,7 @@ from pc_daemon.steps import (
 )
 from shared.protocol import ButtonControl, ButtonGesture
 
-GLOBAL_APP_PROCESS = "*"
+GLOBAL_APP_PROCESS: Final[str] = "*"
 
 
 class MappingSlot(StrEnum):
@@ -39,7 +40,7 @@ class MappingSlot(StrEnum):
         return _BUTTON_TO_SLOT[(button, gesture)]
 
 
-_BUTTON_TO_SLOT: dict[tuple[ButtonControl, ButtonGesture], MappingSlot] = {
+_BUTTON_TO_SLOT: Final[dict[tuple[ButtonControl, ButtonGesture], MappingSlot]] = {
     (ButtonControl.GREEN, ButtonGesture.SHORT): MappingSlot.GREEN_SHORT,
     (ButtonControl.GREEN, ButtonGesture.LONG): MappingSlot.GREEN_LONG,
     (ButtonControl.GREEN, ButtonGesture.DOUBLE): MappingSlot.GREEN_DOUBLE,
@@ -50,19 +51,19 @@ _BUTTON_TO_SLOT: dict[tuple[ButtonControl, ButtonGesture], MappingSlot] = {
 
 # System-reserved slots (currently App Switcher shortcut). Kept separate from MappingSlot
 # so changing the menu shortcut is a runtime policy change, not a schema/enum migration.
-RESERVED_SYSTEM_SLOTS: frozenset[MappingSlot] = frozenset({MappingSlot.RED_LONG})
+RESERVED_SYSTEM_SLOTS: Final[frozenset[MappingSlot]] = frozenset({MappingSlot.RED_LONG})
 
-GREEN_HINT_SLOTS: tuple[MappingSlot, ...] = (
+GREEN_HINT_SLOTS: Final[tuple[MappingSlot, ...]] = (
     MappingSlot.GREEN_SHORT,
     MappingSlot.GREEN_LONG,
     MappingSlot.GREEN_DOUBLE,
 )
-RED_HINT_SLOTS: tuple[MappingSlot, ...] = (
+RED_HINT_SLOTS: Final[tuple[MappingSlot, ...]] = (
     MappingSlot.RED_SHORT,
     MappingSlot.RED_LONG,
     MappingSlot.RED_DOUBLE,
 )
-ENCODER_HINT_SLOTS: tuple[MappingSlot, ...] = (
+ENCODER_HINT_SLOTS: Final[tuple[MappingSlot, ...]] = (
     MappingSlot.ENCODER_ROTATE,
     MappingSlot.ENCODER_ROTATE_CW,
     MappingSlot.ENCODER_ROTATE_CCW,

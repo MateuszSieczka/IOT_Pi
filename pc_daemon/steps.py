@@ -1,6 +1,6 @@
 from collections.abc import Iterable
 from enum import StrEnum
-from typing import Annotated, Any, Literal, TypeAlias
+from typing import Annotated, Any, Final, Literal, TypeAlias
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, TypeAdapter
 
@@ -230,7 +230,7 @@ AudioStep: TypeAlias = AudioVolumeStep | AudioMediaStep
 DelayStep: TypeAlias = DelaySleepStep
 ActionStep: TypeAlias = KeyboardStep | AudioStep | DelayStep
 
-_ACTION_STEP_ADAPTER: TypeAdapter[ActionStep] = TypeAdapter(ActionStep)
+_ACTION_STEP_ADAPTER: Final[TypeAdapter[ActionStep]] = TypeAdapter(ActionStep)
 
 
 def parse_action_step(raw: object) -> ActionStep:

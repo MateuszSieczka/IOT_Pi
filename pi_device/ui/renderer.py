@@ -1,28 +1,31 @@
+from typing import Final
+
 from PIL import Image, ImageDraw, ImageFont
 
-from pi_device.apps.base import AppContext, GizmoApp, Hints, StatusBadge
+from pi_device.apps.base import AppContext, GizmoApp, Hints, Rect, StatusBadge
+from pi_device.hardware.base import RgbColor
 from pi_device.ui.fonts import load_font
 from pi_device.ui.switcher import AppSwitcher
 
-OLED_WIDTH = 96
-OLED_HEIGHT = 64
+OLED_WIDTH: Final[int] = 96
+OLED_HEIGHT: Final[int] = 64
 
-TOP_BAR_HEIGHT = 12
-BOTTOM_BAR_Y = 51
-BODY_BOX = (0, TOP_BAR_HEIGHT + 1, OLED_WIDTH, BOTTOM_BAR_Y)
+TOP_BAR_HEIGHT: Final[int] = 12
+BOTTOM_BAR_Y: Final[int] = 51
+BODY_BOX: Final[Rect] = (0, TOP_BAR_HEIGHT + 1, OLED_WIDTH, BOTTOM_BAR_Y)
 
-FONT_TINY = load_font(8)
-FONT_SMALL = load_font(9)
+FONT_TINY: Final[ImageFont.FreeTypeFont] = load_font(8)
+FONT_SMALL: Final[ImageFont.FreeTypeFont] = load_font(9)
 
-BG_MAIN = (10, 12, 18)
-BG_BAR = (20, 26, 38)
-BORDER = (45, 56, 76)
-COLOR_GREEN = (46, 213, 115)
-COLOR_RED = (255, 95, 95)
-COLOR_AMBER = (245, 180, 60)
-COLOR_TEXT = (235, 240, 248)
-COLOR_MUTED = (145, 160, 180)
-COLOR_HIGHLIGHT = (38, 86, 150)
+BG_MAIN: Final[RgbColor] = (10, 12, 18)
+BG_BAR: Final[RgbColor] = (20, 26, 38)
+BORDER: Final[RgbColor] = (45, 56, 76)
+COLOR_GREEN: Final[RgbColor] = (46, 213, 115)
+COLOR_RED: Final[RgbColor] = (255, 95, 95)
+COLOR_AMBER: Final[RgbColor] = (245, 180, 60)
+COLOR_TEXT: Final[RgbColor] = (235, 240, 248)
+COLOR_MUTED: Final[RgbColor] = (145, 160, 180)
+COLOR_HIGHLIGHT: Final[RgbColor] = (38, 86, 150)
 
 
 def _clip(

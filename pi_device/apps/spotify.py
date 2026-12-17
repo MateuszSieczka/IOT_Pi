@@ -1,8 +1,10 @@
-from typing import Any
+from typing import Any, Final
 
 from PIL.ImageDraw import ImageDraw
+from PIL.ImageFont import FreeTypeFont
 
 from pi_device.apps.base import AppContext, GizmoApp, Hints, Rect, StatusBadge
+from pi_device.hardware.base import RgbColor
 from pi_device.input_events import ButtonEvent, InputEvent
 from pi_device.ui.fonts import load_font, truncate_text
 from shared.mqtt_client import MqttRoute
@@ -24,13 +26,13 @@ from shared.protocol import (
     SpotifyStatus,
 )
 
-FONT_SMALL = load_font(9)
-FONT_MAIN = load_font(11)
+FONT_SMALL: Final[FreeTypeFont] = load_font(9)
+FONT_MAIN: Final[FreeTypeFont] = load_font(11)
 
-COLOR_ACCENT = (46, 213, 115)
-COLOR_TEXT = (245, 248, 255)
-COLOR_MUTED = (160, 175, 195)
-COLOR_OFFLINE = (235, 165, 80)
+COLOR_ACCENT: Final[RgbColor] = (46, 213, 115)
+COLOR_TEXT: Final[RgbColor] = (245, 248, 255)
+COLOR_MUTED: Final[RgbColor] = (160, 175, 195)
+COLOR_OFFLINE: Final[RgbColor] = (235, 165, 80)
 
 
 class SpotifyApp(GizmoApp):

@@ -6,6 +6,7 @@ import time
 import tkinter as tk
 from collections.abc import Callable
 from ctypes import wintypes
+from typing import Final
 
 from PIL import Image, ImageTk
 
@@ -21,13 +22,13 @@ from pi_device.input_events import InputEvent, RfidEvent
 from pi_device.ui.renderer import OLED_HEIGHT, OLED_WIDTH
 from shared.protocol import ButtonControl
 
-SIM_SCALE = 4
-GWL_WNDPROC = -4
-GWL_EXSTYLE = -20
-WS_EX_NOACTIVATE = 0x08000000
-WM_MOUSEACTIVATE = 0x0021
-MA_NOACTIVATE = 3
-SWP_FRAME_FLAGS = 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020
+SIM_SCALE: Final[int] = 4
+GWL_WNDPROC: Final[int] = -4
+GWL_EXSTYLE: Final[int] = -20
+WS_EX_NOACTIVATE: Final[int] = 0x08000000
+WM_MOUSEACTIVATE: Final[int] = 0x0021
+MA_NOACTIVATE: Final[int] = 3
+SWP_FRAME_FLAGS: Final[int] = 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020
 
 _LRESULT = ctypes.c_ssize_t
 _WNDPROC = ctypes.WINFUNCTYPE(
@@ -38,20 +39,20 @@ _WNDPROC = ctypes.WINFUNCTYPE(
     wintypes.LPARAM,
 )
 
-SIM_CARDS: tuple[tuple[str, str], ...] = (
+SIM_CARDS: Final[tuple[tuple[str, str], ...]] = (
     ("Default", "SIM-DEFAULT"),
     ("Work", "SIM-WORK"),
     ("Unknown", "SIM-UNKNOWN"),
 )
 
-SIM_ENV_PRESETS: tuple[tuple[str, EnvironmentReading], ...] = (
+SIM_ENV_PRESETS: Final[tuple[tuple[str, EnvironmentReading], ...]] = (
     ("Cold", EnvironmentReading(temperature_c=17.0, pressure_hpa=998.0, humidity_pct=65.0)),
     ("Mild", EnvironmentReading(temperature_c=21.0, pressure_hpa=1013.0, humidity_pct=50.0)),
     ("Warm", EnvironmentReading(temperature_c=26.0, pressure_hpa=1022.0, humidity_pct=40.0)),
     ("Storm", EnvironmentReading(temperature_c=18.0, pressure_hpa=988.0, humidity_pct=85.0)),
 )
 
-ENV_SLIDER_DEBOUNCE_S = 0.12
+ENV_SLIDER_DEBOUNCE_S: Final[float] = 0.12
 
 
 class SimulatorHost(DisplayBackend, InputBackend, EnvironmentSensorBackend):

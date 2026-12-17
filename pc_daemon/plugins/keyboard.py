@@ -1,3 +1,5 @@
+from typing import Final
+
 from pynput.keyboard import Controller, Key, KeyCode
 
 from pc_daemon.plugins.base import ActionPlugin, ExecutionContext
@@ -12,7 +14,7 @@ from pc_daemon.steps import (
 )
 from shared.protocol import FeedbackPayload
 
-SPECIAL_KEYS: dict[SpecialKey, Key] = {
+SPECIAL_KEYS: Final[dict[SpecialKey, Key]] = {
     SpecialKey.CTRL: Key.ctrl_l,
     SpecialKey.SHIFT: Key.shift_l,
     SpecialKey.ALT: Key.alt_l,

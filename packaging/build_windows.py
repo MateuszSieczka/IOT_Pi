@@ -24,16 +24,17 @@ import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
+from typing import Final
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-WEB_UI_DIR = REPO_ROOT / "web_ui"
-SPEC_FILE = REPO_ROOT / "packaging" / "pyinstaller" / "gizmo.spec"
-ISS_FILE = REPO_ROOT / "packaging" / "windows" / "gizmo.iss"
-BUILD_DIR = REPO_ROOT / "build"
-DIST_APP_DIR = REPO_ROOT / "dist" / "Gizmo"
-RELEASE_DIR = REPO_ROOT / "dist" / "release"
+REPO_ROOT: Final[Path] = Path(__file__).resolve().parent.parent
+WEB_UI_DIR: Final[Path] = REPO_ROOT / "web_ui"
+SPEC_FILE: Final[Path] = REPO_ROOT / "packaging" / "pyinstaller" / "gizmo.spec"
+ISS_FILE: Final[Path] = REPO_ROOT / "packaging" / "windows" / "gizmo.iss"
+BUILD_DIR: Final[Path] = REPO_ROOT / "build"
+DIST_APP_DIR: Final[Path] = REPO_ROOT / "dist" / "Gizmo"
+RELEASE_DIR: Final[Path] = REPO_ROOT / "dist" / "release"
 
-SEMVER_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$")
+SEMVER_RE: Final[re.Pattern[str]] = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$")
 
 
 def read_project_version() -> str:

@@ -4,10 +4,11 @@ import importlib.metadata
 import tomllib
 from functools import lru_cache
 from pathlib import Path
+from typing import Final
 
-APP_NAME = "Gizmo"
-PACKAGE_NAME = "gizmo-iot"
-FALLBACK_VERSION = "0.0.0-dev"
+APP_NAME: Final[str] = "Gizmo"
+PACKAGE_NAME: Final[str] = "gizmo-iot"
+FALLBACK_VERSION: Final[str] = "0.0.0-dev"
 
 
 @lru_cache(maxsize=1)

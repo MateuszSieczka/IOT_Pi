@@ -2,6 +2,7 @@ import asyncio
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from typing import Final
 
 import comtypes
 import psutil
@@ -35,7 +36,7 @@ from pc_daemon.steps import (
 )
 from shared.protocol import FeedbackPayload
 
-SESSION_CACHE_TTL_S = 2.0
+SESSION_CACHE_TTL_S: Final[float] = 2.0
 
 
 def _init_com_thread() -> None:

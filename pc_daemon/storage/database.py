@@ -1,4 +1,6 @@
 from contextlib import AbstractContextManager
+from pathlib import Path
+from typing import Final
 
 from alembic import command
 from alembic.config import Config as AlembicConfig
@@ -12,7 +14,7 @@ from pc_daemon.paths import alembic_ini_path, migrations_dir
 from pc_daemon.storage.seed import seed_if_empty
 from pc_daemon.storage.snapshot import load_snapshot
 
-ALEMBIC_INI_PATH = alembic_ini_path()
+ALEMBIC_INI_PATH: Final[Path] = alembic_ini_path()
 
 
 def _enable_sqlite_foreign_keys(

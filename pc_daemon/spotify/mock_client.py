@@ -1,6 +1,7 @@
 import threading
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Final
 
 from pc_daemon.spotify.client import SpotifyClientError, SpotifyPlayback, SpotifyUser
 from shared.protocol import (
@@ -18,7 +19,7 @@ class _MockPlaylistSpec:
     tracks: tuple[tuple[str, str], ...]
 
 
-_DEFAULT_MOCK_CATALOG: tuple[_MockPlaylistSpec, ...] = (
+_DEFAULT_MOCK_CATALOG: Final[tuple[_MockPlaylistSpec, ...]] = (
     _MockPlaylistSpec(
         uri="spotify:playlist:mock-cozy-1",
         name="Cozy Rain Acoustic",
@@ -113,7 +114,7 @@ _DEFAULT_MOCK_CATALOG: tuple[_MockPlaylistSpec, ...] = (
     ),
 )
 
-_DEFAULT_USER_PLAYLISTS: tuple[_MockPlaylistSpec, ...] = (
+_DEFAULT_USER_PLAYLISTS: Final[tuple[_MockPlaylistSpec, ...]] = (
     _MockPlaylistSpec(
         uri="spotify:playlist:mock-user-fav",
         name="Desk Favorites",

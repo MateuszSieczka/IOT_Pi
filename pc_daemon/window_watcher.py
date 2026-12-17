@@ -3,7 +3,7 @@ import logging
 import threading
 from collections.abc import Callable
 from ctypes import wintypes
-from typing import TypeAlias
+from typing import Final, TypeAlias
 
 import psutil
 import win32api
@@ -13,8 +13,8 @@ import win32process
 
 logger = logging.getLogger(__name__)
 
-EVENT_SYSTEM_FOREGROUND = 0x0003
-WINEVENT_OUTOFCONTEXT = 0x0000
+EVENT_SYSTEM_FOREGROUND: Final[int] = 0x0003
+WINEVENT_OUTOFCONTEXT: Final[int] = 0x0000
 
 WIN_EVENT_PROC = ctypes.WINFUNCTYPE(
     None,

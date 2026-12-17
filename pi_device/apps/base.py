@@ -5,7 +5,7 @@ from typing import Any, TypeAlias
 
 from PIL.ImageDraw import ImageDraw
 
-from pi_device.hardware.base import LedBackend
+from pi_device.hardware.base import LedBackend, RgbColor
 from pi_device.input_events import InputEvent
 from shared.mqtt_client import MqttPublisher, MqttRoute
 from shared.mqtt_topics import PiOwner
@@ -23,7 +23,7 @@ class Hints:
 @dataclass(frozen=True, slots=True)
 class StatusBadge:
     text: str
-    color: tuple[int, int, int] = (140, 220, 255)
+    color: RgbColor = (140, 220, 255)
 
 
 class AppContext:

@@ -1,18 +1,18 @@
 import math
 import threading
-from typing import Any, Protocol
+from typing import Any, Final, Protocol
 
 from pi_device.hardware.base import EnvironmentReading, EnvironmentSensorBackend
 
-DEFAULT_BME280_BUS = 1
-DEFAULT_BME280_ADDRESS = 0x76
+DEFAULT_BME280_BUS: Final[int] = 1
+DEFAULT_BME280_ADDRESS: Final[int] = 0x76
 
-BME280_MIN_TEMP_C = -40.0
-BME280_MAX_TEMP_C = 85.0
-BME280_MIN_PRESSURE_HPA = 300.0
-BME280_MAX_PRESSURE_HPA = 1100.0
-BME280_MIN_HUMIDITY_PCT = 0.0
-BME280_MAX_HUMIDITY_PCT = 100.0
+BME280_MIN_TEMP_C: Final[float] = -40.0
+BME280_MAX_TEMP_C: Final[float] = 85.0
+BME280_MIN_PRESSURE_HPA: Final[float] = 300.0
+BME280_MAX_PRESSURE_HPA: Final[float] = 1100.0
+BME280_MIN_HUMIDITY_PCT: Final[float] = 0.0
+BME280_MAX_HUMIDITY_PCT: Final[float] = 100.0
 
 
 class _Bme280Sample(Protocol):

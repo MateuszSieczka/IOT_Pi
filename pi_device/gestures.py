@@ -1,8 +1,10 @@
+from typing import Final
+
 from pi_device.input_events import ButtonEvent, EncoderEvent
 from shared.protocol import ButtonControl, ButtonGesture
 
 # Gray-code quadrature transition table indexed by (prev_ab << 2) | curr_ab.
-_QUAD_TABLE: tuple[int, ...] = (
+_QUAD_TABLE: Final[tuple[int, ...]] = (
     0,
     -1,
     1,

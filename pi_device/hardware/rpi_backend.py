@@ -1,6 +1,7 @@
 import logging
 import threading
 import time
+from typing import Final
 
 from mfrc522 import MFRC522
 from RPi import GPIO
@@ -18,9 +19,9 @@ from shared.protocol import ButtonControl
 
 logger = logging.getLogger(__name__)
 
-RFID_POLL_INTERVAL_S = 0.1
-RFID_COOLDOWN_S = 1.5
-GESTURE_TICK_S = 0.01
+RFID_POLL_INTERVAL_S: Final[float] = 0.1
+RFID_COOLDOWN_S: Final[float] = 1.5
+GESTURE_TICK_S: Final[float] = 0.01
 
 
 class RpiInputBackend(InputBackend):

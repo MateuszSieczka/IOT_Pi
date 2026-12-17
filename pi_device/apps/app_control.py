@@ -1,21 +1,23 @@
-from typing import Any
+from typing import Any, Final
 
 from PIL.ImageDraw import ImageDraw
+from PIL.ImageFont import FreeTypeFont
 
 from pi_device.apps.base import AppContext, GizmoApp, Hints, Rect
+from pi_device.hardware.base import RgbColor
 from pi_device.input_events import ButtonEvent, EncoderEvent, InputEvent
 from pi_device.ui.fonts import load_font, truncate_text
 from shared.mqtt_client import MqttRoute
 from shared.mqtt_topics import PcTopics, PiTopics
 from shared.protocol import AppMode, AppStatePayload, ButtonInputPayload, EncoderInputPayload
 
-FONT_SMALL = load_font(9)
-FONT_MAIN = load_font(12)
+FONT_SMALL: Final[FreeTypeFont] = load_font(9)
+FONT_MAIN: Final[FreeTypeFont] = load_font(12)
 
-COLOR_PROFILE = (100, 210, 255)
-COLOR_APP = (255, 255, 255)
-COLOR_ENCODER = (160, 175, 195)
-COLOR_OFFLINE = (235, 165, 80)
+COLOR_PROFILE: Final[RgbColor] = (100, 210, 255)
+COLOR_APP: Final[RgbColor] = (255, 255, 255)
+COLOR_ENCODER: Final[RgbColor] = (160, 175, 195)
+COLOR_OFFLINE: Final[RgbColor] = (235, 165, 80)
 
 
 class AppControlApp(GizmoApp):

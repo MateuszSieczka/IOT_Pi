@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Final
 
 from PIL import Image, ImageDraw
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-OUTPUT_ICO = REPO_ROOT / "packaging" / "assets" / "gizmo.ico"
-ICON_SIZES = [(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)]
+REPO_ROOT: Final[Path] = Path(__file__).resolve().parent.parent
+OUTPUT_ICO: Final[Path] = REPO_ROOT / "packaging" / "assets" / "gizmo.ico"
+ICON_SIZES: Final[list[tuple[int, int]]] = [
+    (size, size) for size in (16, 24, 32, 48, 64, 128, 256)
+]
 
 
 def render_icon(size: int = 512) -> Image.Image:

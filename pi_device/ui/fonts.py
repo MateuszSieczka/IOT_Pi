@@ -4,7 +4,7 @@ from typing import Final
 
 from PIL import ImageDraw, ImageFont
 
-FONTS_DIR: Final = Path(__file__).resolve().parent.parent / "assets" / "fonts"
+FONTS_DIR: Final[Path] = Path(__file__).resolve().parent.parent / "assets" / "fonts"
 
 
 class FontFamily(StrEnum):
@@ -15,7 +15,7 @@ class FontFamily(StrEnum):
 
 
 # The one place that selects the typeface of the whole OLED UI.
-ACTIVE_FONT: Final = FontFamily.DEJAVU_SANS_CONDENSED
+ACTIVE_FONT: Final[FontFamily] = FontFamily.DEJAVU_SANS_CONDENSED
 
 
 def load_font(size: int, family: FontFamily = ACTIVE_FONT) -> ImageFont.FreeTypeFont:

@@ -3,6 +3,7 @@ import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Final
 
 import uvicorn
 from fastapi import FastAPI
@@ -15,7 +16,7 @@ from pc_daemon.api.routes import ApiDeps, create_router
 from pc_daemon.paths import web_ui_dist_dir
 from pc_daemon.version import get_app_version
 
-DEFAULT_STATIC_DIR = web_ui_dist_dir()
+DEFAULT_STATIC_DIR: Final[Path] = web_ui_dist_dir()
 
 
 def create_app(deps: ApiDeps, static_dir: Path | None = DEFAULT_STATIC_DIR) -> FastAPI:
