@@ -81,23 +81,32 @@ class WsEventType(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
-class Profile:
-    id: int
+class ProfileData:
+    """Editable fields of a profile, shared by new profiles that do not have an id yet."""
+
     name: str
     rfid_uid: str | None
     is_default: bool
 
 
 @dataclass(frozen=True, slots=True)
-class AppConfig:
+class Profile(ProfileData):
     id: int
+
+
+@dataclass(frozen=True, slots=True)
+class AppData:
     process_name: str
     display_name: str
 
 
 @dataclass(frozen=True, slots=True)
-class Mapping:
+class AppConfig(AppData):
     id: int
+
+
+@dataclass(frozen=True, slots=True)
+class MappingData:
     profile_id: int
     app_id: int
     slot: MappingSlot
@@ -106,12 +115,21 @@ class Mapping:
 
 
 @dataclass(frozen=True, slots=True)
-class Automation:
+class Mapping(MappingData):
     id: int
+
+
+@dataclass(frozen=True, slots=True)
+class AutomationData:
     profile_id: int | None
     trigger: TriggerType
     enabled: bool
     steps: tuple[ActionStep, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Automation(AutomationData):
+    id: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -234,19 +252,23 @@ __all__ = [
     "ActionStep",
     "ActiveAudioTarget",
     "AppConfig",
+    "AppData",
     "AudioAction",
     "AudioTarget",
     "AudioTargetKind",
     "Automation",
+    "AutomationData",
     "ConfigSnapshot",
     "DelayAction",
     "KeyboardAction",
     "Mapping",
+    "MappingData",
     "MappingSlot",
     "MasterAudioTarget",
     "PluginName",
     "ProcessAudioTarget",
     "Profile",
+    "ProfileData",
     "SpecialKey",
     "SpotifyPlayEvent",
     "TriggerType",

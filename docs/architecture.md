@@ -38,3 +38,7 @@ flowchart LR
 4. **Jedno źródło prawdy i danych na PC:** konfiguracja (`gizmo.toml`), baza (`gizmo.db`), logi i tokeny OAuth żyją w `default_data_dir()` (`%LOCALAPPDATA%/Gizmo/` w buildzie spakowanym, bieżący katalog w devie).
 5. **Enkapsulacja aplikacji na RPi:** każdy tryb (`APP`, `HOME`, `SPOTIFY`, `POMODORO`) to osobna klasa `GizmoApp` rejestrowana w `pi_device/apps/registry.py`, posiadająca własne `routes()`, `on_input()` i `render_body()` — bez rozlewania `if mode == ...` po `GizmoDevice`.
 6. **Jeden font dla całego UI OLED:** krój wybiera stała `ACTIVE_FONT` w `pi_device/ui/fonts.py`; pliki `.ttf` i licencje leżą w `pi_device/assets/fonts/`.
+7. **Warstwy na PC: route → serwis → repozytorium → ORM.** Zależności idą tylko w tę stronę.
+   - `api/` zna wyłącznie HTTP: zamienia DTO na dane domenowe i woła serwis. Błędy serwisów na kody HTTP zamienia tylko `api/errors.py`.
+   - Serwisy (`services/`, po jednym na encję, oraz `spotify/service.py`) pilnują reguł i wyznaczają transakcję. Zapis konfiguracji idzie zawsze przez `ConfigStore.write()`, które po commicie przeładowuje silnik. Dostają `Database`, nigdy gotową `Session`, bo wołają je różne wątki.
+   - `storage/repositories/` (po jednym module na encję) to zapytania zwracające dataclassy z `models.py`. Działają w sesji wołającego i nigdy nie robią commita.

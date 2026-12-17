@@ -18,9 +18,10 @@ from pc_daemon.config import (
     save_spotify_config,
 )
 from pc_daemon.dispatcher import ActionDispatcher
-from pc_daemon.engine import CallbackEvent, DaemonEngine
+from pc_daemon.engine import CallbackEvent, DaemonEngine, ReloadDbEvent
 from pc_daemon.mood import MoodClassifier
 from pc_daemon.plugins import PluginRegistry
+from pc_daemon.services import ConfigServices
 from pc_daemon.storage import Database
 from shared.mqtt_client import MqttPublisher, MqttRouter
 from shared.mqtt_topics import PayloadT, PcOwner, PiTopics, TopicSpec
@@ -53,7 +54,7 @@ def test_api_crud_openapi_and_websocket(tmp_path: Path) -> None:
         broker_port = port
 
     deps = ApiDeps(
-        database=db,
+        config=ConfigServices.create(db, on_changed=lambda: engine.post(ReloadDbEvent())),
         engine=engine,
         ws_hub=ws_hub,
         get_broker=lambda: (broker_host, broker_port),

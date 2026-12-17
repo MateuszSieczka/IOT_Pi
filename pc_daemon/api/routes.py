@@ -1,10 +1,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect, status
-from sqlalchemy import func, select, update
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect, status
 
 from pc_daemon.api.schemas import (
     AppIn,
@@ -21,29 +18,18 @@ from pc_daemon.api.schemas import (
     VibeDTO,
 )
 from pc_daemon.api.ws_hub import WsHub
-from pc_daemon.engine import DaemonEngine, ReloadDbEvent
-from pc_daemon.models import GLOBAL_APP_PROCESS
-from pc_daemon.storage import Database
-from pc_daemon.storage.orm import AppORM, AutomationORM, MappingORM, ProfileORM
+from pc_daemon.engine import DaemonEngine
+from pc_daemon.services import ConfigServices
 
 
 @dataclass(frozen=True, slots=True)
 class ApiDeps:
-    database: Database
+    config: ConfigServices
     engine: DaemonEngine
     ws_hub: WsHub
     get_broker: Callable[[], tuple[str, int]]
     set_broker: Callable[[str, int], None]
     on_show_window: Callable[[], None] | None = None
-
-
-def _commit_or_conflict(session: Session, detail: str) -> None:
-    """Commit the session or translate SQLite unique/FK violations into HTTP 409."""
-    try:
-        session.commit()
-    except IntegrityError as exc:
-        session.rollback()
-        raise HTTPException(status_code=409, detail=detail) from exc
 
 
 def build_status_dto(deps: ApiDeps) -> StatusDTO:
@@ -102,204 +88,71 @@ def _register_status_routes(router: APIRouter, deps: ApiDeps) -> None:
 def _register_profile_routes(router: APIRouter, deps: ApiDeps) -> None:
     @router.get("/profiles", response_model=list[ProfileOut])
     def list_profiles() -> list[ProfileOut]:
-        with deps.database.session() as session:
-            rows = session.scalars(select(ProfileORM).order_by(ProfileORM.id)).all()
-            return [ProfileOut.model_validate(r) for r in rows]
+        return [ProfileOut.model_validate(p) for p in deps.config.profiles.list_all()]
 
     @router.post("/profiles", response_model=ProfileOut, status_code=status.HTTP_201_CREATED)
     def create_profile(body: ProfileIn) -> ProfileOut:
-        with deps.database.session() as session:
-            if body.is_default:
-                session.execute(update(ProfileORM).values(is_default=False))
-            row = ProfileORM(name=body.name, rfid_uid=body.rfid_uid, is_default=body.is_default)
-            session.add(row)
-            _commit_or_conflict(session, "RFID UID already assigned")
-            session.refresh(row)
-            out = ProfileOut.model_validate(row)
-        deps.engine.post(ReloadDbEvent())
-        return out
+        return ProfileOut.model_validate(deps.config.profiles.create(body.to_data()))
 
     @router.put("/profiles/{profile_id}", response_model=ProfileOut)
     def update_profile(profile_id: int, body: ProfileIn) -> ProfileOut:
-        with deps.database.session() as session:
-            row = session.get(ProfileORM, profile_id)
-            if row is None:
-                raise HTTPException(status_code=404, detail="Profile not found")
-            if row.is_default and not body.is_default:
-                raise HTTPException(
-                    status_code=400,
-                    detail="Cannot unset default profile; mark another profile as default instead",
-                )
-            if body.is_default:
-                session.execute(update(ProfileORM).values(is_default=False))
-            row.name = body.name
-            row.rfid_uid = body.rfid_uid
-            row.is_default = body.is_default
-            _commit_or_conflict(session, "RFID UID already assigned")
-            session.refresh(row)
-            out = ProfileOut.model_validate(row)
-        deps.engine.post(ReloadDbEvent())
-        return out
+        return ProfileOut.model_validate(deps.config.profiles.update(profile_id, body.to_data()))
 
     @router.delete("/profiles/{profile_id}", status_code=status.HTTP_204_NO_CONTENT)
     def delete_profile(profile_id: int) -> None:
-        with deps.database.session() as session:
-            total = session.scalar(select(func.count(ProfileORM.id))) or 0
-            if total <= 1:
-                raise HTTPException(status_code=400, detail="Cannot delete the last profile")
-            row = session.get(ProfileORM, profile_id)
-            if row is None:
-                raise HTTPException(status_code=404, detail="Profile not found")
-            was_default = row.is_default
-            session.delete(row)
-            session.flush()
-            if was_default:
-                first = session.scalars(select(ProfileORM).order_by(ProfileORM.id)).first()
-                if first is not None:
-                    first.is_default = True
-            session.commit()
-        deps.engine.post(ReloadDbEvent())
+        deps.config.profiles.delete(profile_id)
 
 
 def _register_app_routes(router: APIRouter, deps: ApiDeps) -> None:
     @router.get("/apps", response_model=list[AppOut])
     def list_apps() -> list[AppOut]:
-        with deps.database.session() as session:
-            rows = session.scalars(select(AppORM).order_by(AppORM.id)).all()
-            return [AppOut.model_validate(r) for r in rows]
+        return [AppOut.model_validate(a) for a in deps.config.apps.list_all()]
 
     @router.post("/apps", response_model=AppOut, status_code=status.HTTP_201_CREATED)
     def create_app(body: AppIn) -> AppOut:
-        with deps.database.session() as session:
-            row = AppORM(
-                process_name=body.process_name,
-                display_name=body.display_name,
-            )
-            session.add(row)
-            _commit_or_conflict(session, "App process already exists")
-            session.refresh(row)
-            out = AppOut.model_validate(row)
-        deps.engine.post(ReloadDbEvent())
-        return out
+        return AppOut.model_validate(deps.config.apps.create(body.to_data()))
 
     @router.delete("/apps/{app_id}", status_code=status.HTTP_204_NO_CONTENT)
     def delete_app(app_id: int) -> None:
-        with deps.database.session() as session:
-            row = session.get(AppORM, app_id)
-            if row is None:
-                raise HTTPException(status_code=404, detail="App not found")
-            if row.process_name == GLOBAL_APP_PROCESS:
-                raise HTTPException(status_code=400, detail="Cannot delete global '*' app")
-            session.delete(row)
-            session.commit()
-        deps.engine.post(ReloadDbEvent())
+        deps.config.apps.delete(app_id)
 
 
 def _register_mapping_routes(router: APIRouter, deps: ApiDeps) -> None:
     @router.get("/mappings", response_model=list[MappingOut])
     def list_mappings(profile_id: int | None = None, app_id: int | None = None) -> list[MappingOut]:
-        stmt = select(MappingORM).order_by(MappingORM.id)
-        if profile_id is not None:
-            stmt = stmt.where(MappingORM.profile_id == profile_id)
-        if app_id is not None:
-            stmt = stmt.where(MappingORM.app_id == app_id)
-        with deps.database.session() as session:
-            rows = session.scalars(stmt).all()
-            return [MappingOut.model_validate(r) for r in rows]
+        mappings = deps.config.mappings.list_all(profile_id=profile_id, app_id=app_id)
+        return [MappingOut.model_validate(m) for m in mappings]
 
     @router.post("/mappings", response_model=MappingOut, status_code=status.HTTP_201_CREATED)
     def create_mapping(body: MappingIn) -> MappingOut:
-        with deps.database.session() as session:
-            row = MappingORM(
-                profile_id=body.profile_id,
-                app_id=body.app_id,
-                slot=body.slot.value,
-                label=body.label,
-                steps=[s.model_dump(mode="json") for s in body.steps],
-            )
-            session.add(row)
-            _commit_or_conflict(session, "Mapping slot already exists or invalid FK")
-            session.refresh(row)
-            out = MappingOut.model_validate(row)
-        deps.engine.post(ReloadDbEvent())
-        return out
+        return MappingOut.model_validate(deps.config.mappings.create(body.to_data()))
 
     @router.put("/mappings/{mapping_id}", response_model=MappingOut)
     def update_mapping(mapping_id: int, body: MappingIn) -> MappingOut:
-        with deps.database.session() as session:
-            row = session.get(MappingORM, mapping_id)
-            if row is None:
-                raise HTTPException(status_code=404, detail="Mapping not found")
-            row.profile_id = body.profile_id
-            row.app_id = body.app_id
-            row.slot = body.slot.value
-            row.label = body.label
-            row.steps = [s.model_dump(mode="json") for s in body.steps]
-            _commit_or_conflict(session, "Mapping slot conflict or invalid FK")
-            session.refresh(row)
-            out = MappingOut.model_validate(row)
-        deps.engine.post(ReloadDbEvent())
-        return out
+        return MappingOut.model_validate(deps.config.mappings.update(mapping_id, body.to_data()))
 
     @router.delete("/mappings/{mapping_id}", status_code=status.HTTP_204_NO_CONTENT)
     def delete_mapping(mapping_id: int) -> None:
-        with deps.database.session() as session:
-            row = session.get(MappingORM, mapping_id)
-            if row is None:
-                raise HTTPException(status_code=404, detail="Mapping not found")
-            session.delete(row)
-            session.commit()
-        deps.engine.post(ReloadDbEvent())
+        deps.config.mappings.delete(mapping_id)
 
 
 def _register_automation_routes(router: APIRouter, deps: ApiDeps) -> None:
     @router.get("/automations", response_model=list[AutomationOut])
     def list_automations() -> list[AutomationOut]:
-        with deps.database.session() as session:
-            rows = session.scalars(select(AutomationORM).order_by(AutomationORM.id)).all()
-            return [AutomationOut.model_validate(r) for r in rows]
+        return [AutomationOut.model_validate(a) for a in deps.config.automations.list_all()]
 
     @router.post("/automations", response_model=AutomationOut, status_code=status.HTTP_201_CREATED)
     def create_automation(body: AutomationIn) -> AutomationOut:
-        with deps.database.session() as session:
-            row = AutomationORM(
-                profile_id=body.profile_id,
-                trigger=body.trigger.value,
-                enabled=body.enabled,
-                steps=[s.model_dump(mode="json") for s in body.steps],
-            )
-            session.add(row)
-            _commit_or_conflict(session, "Invalid profile_id")
-            session.refresh(row)
-            out = AutomationOut.model_validate(row)
-        deps.engine.post(ReloadDbEvent())
-        return out
+        return AutomationOut.model_validate(deps.config.automations.create(body.to_data()))
 
     @router.put("/automations/{automation_id}", response_model=AutomationOut)
     def update_automation(automation_id: int, body: AutomationIn) -> AutomationOut:
-        with deps.database.session() as session:
-            row = session.get(AutomationORM, automation_id)
-            if row is None:
-                raise HTTPException(status_code=404, detail="Automation not found")
-            row.profile_id = body.profile_id
-            row.trigger = body.trigger.value
-            row.enabled = body.enabled
-            row.steps = [s.model_dump(mode="json") for s in body.steps]
-            _commit_or_conflict(session, "Invalid profile_id")
-            session.refresh(row)
-            out = AutomationOut.model_validate(row)
-        deps.engine.post(ReloadDbEvent())
-        return out
+        automation = deps.config.automations.update(automation_id, body.to_data())
+        return AutomationOut.model_validate(automation)
 
     @router.delete("/automations/{automation_id}", status_code=status.HTTP_204_NO_CONTENT)
     def delete_automation(automation_id: int) -> None:
-        with deps.database.session() as session:
-            row = session.get(AutomationORM, automation_id)
-            if row is None:
-                raise HTTPException(status_code=404, detail="Automation not found")
-            session.delete(row)
-            session.commit()
-        deps.engine.post(ReloadDbEvent())
+        deps.config.automations.delete(automation_id)
 
 
 def create_router(deps: ApiDeps) -> APIRouter:

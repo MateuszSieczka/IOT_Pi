@@ -211,4 +211,3 @@ def seed_if_empty(session: Session) -> None:
             ),
         ]
     )
-    session.commit()

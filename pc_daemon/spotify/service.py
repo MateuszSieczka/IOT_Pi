@@ -56,6 +56,7 @@ VOLUME_STEP_PCT: Final[int] = 5
 OPEN_PC_WAIT_S: Final[float] = 6.0
 OPEN_PC_POLL_STEP_S: Final[float] = 0.5
 WORKER_TICK_S: Final[float] = 0.1
+COMMAND_FAILED_FEEDBACK: Final[FeedbackPayload] = FeedbackPayload(text="Spotify error", ok=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -284,7 +285,7 @@ class SpotifyService:
                     self.poll_once(now=ts, refresh_playlists=True, force_publish=True)
         except SpotifyClientError as exc:
             logger.warning("Spotify command %s failed: %s", cmd.action.value, exc)
-            self._emit_feedback(FeedbackPayload(text="Spotify error", ok=False))
+            self._emit_feedback(COMMAND_FAILED_FEEDBACK)
 
     def poll_once(
         self,
@@ -331,7 +332,7 @@ class SpotifyService:
             self._refresh_playlists(force_publish=force_publish)
 
     def _run(self) -> None:
-        self._run_guarded(lambda: self.poll_once(refresh_playlists=True, force_publish=True))
+        self._run_guarded(partial(self.poll_once, refresh_playlists=True, force_publish=True))
         while True:
             try:
                 event = self._queue.get(timeout=WORKER_TICK_S)
@@ -342,7 +343,7 @@ class SpotifyService:
                 return
             handled = self._run_guarded(partial(self.handle_event, event))
             if not handled and isinstance(event, _CommandEvent):
-                self._emit_feedback(FeedbackPayload(text="Spotify error", ok=False))
+                self._emit_feedback(COMMAND_FAILED_FEEDBACK)
             self._run_guarded(self.tick)
 
     def _run_guarded(self, step: Callable[[], None]) -> bool:
@@ -542,7 +543,7 @@ class SpotifyService:
             self._tracker.rearm()
             return False
 
-        with self._database.session() as session:
+        with self._database.transaction() as session:
             record_spotify_play(
                 session,
                 spotify_user_id=user.id,

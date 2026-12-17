@@ -2,7 +2,16 @@ from typing import Literal, TypeAlias
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from pc_daemon.models import RESERVED_SYSTEM_SLOTS, MappingSlot, TriggerType, WsEventType
+from pc_daemon.models import (
+    RESERVED_SYSTEM_SLOTS,
+    AppData,
+    AutomationData,
+    MappingData,
+    MappingSlot,
+    ProfileData,
+    TriggerType,
+    WsEventType,
+)
 from pc_daemon.mood import PressureTrend
 from pc_daemon.steps import ActionStep
 from shared.protocol import AppMode, EnvironmentPayload, SpotifyMood
@@ -58,6 +67,9 @@ class ProfileIn(_ApiInput):
     def _empty_uid_to_none(cls, value: str | None) -> str | None:
         return value or None
 
+    def to_data(self) -> ProfileData:
+        return ProfileData(name=self.name, rfid_uid=self.rfid_uid, is_default=self.is_default)
+
 
 class ProfileOut(ProfileIn):
     model_config = ConfigDict(from_attributes=True, str_strip_whitespace=True)
@@ -72,6 +84,9 @@ class AppIn(_ApiInput):
     @classmethod
     def _normalize_process_name(cls, value: str) -> str:
         return value.lower()
+
+    def to_data(self) -> AppData:
+        return AppData(process_name=self.process_name, display_name=self.display_name)
 
 
 class AppOut(AppIn):
@@ -95,6 +110,15 @@ class MappingIn(MappingBase):
             raise ValueError(f"Slot '{value.value}' is reserved by the system")
         return value
 
+    def to_data(self) -> MappingData:
+        return MappingData(
+            profile_id=self.profile_id,
+            app_id=self.app_id,
+            slot=self.slot,
+            label=self.label,
+            steps=tuple(self.steps),
+        )
+
 
 class MappingOut(MappingBase):
     model_config = ConfigDict(from_attributes=True, str_strip_whitespace=True)
@@ -106,6 +130,14 @@ class AutomationIn(_ApiInput):
     trigger: TriggerType
     enabled: bool = True
     steps: list[ActionStep] = Field(min_length=1)
+
+    def to_data(self) -> AutomationData:
+        return AutomationData(
+            profile_id=self.profile_id,
+            trigger=self.trigger,
+            enabled=self.enabled,
+            steps=tuple(self.steps),
+        )
 
 
 class AutomationOut(AutomationIn):

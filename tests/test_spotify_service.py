@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 from pydantic import BaseModel
 
-from pc_daemon.__main__ import _to_spotify_context
+from pc_daemon.__main__ import to_spotify_context
 from pc_daemon.engine import RuntimeStatus
 from pc_daemon.mood import MoodAssessment, PressureTrend
 from pc_daemon.spotify import (
@@ -390,7 +390,7 @@ def test_engine_status_is_translated_to_spotify_context() -> None:
             reason="low pressure",
         ),
     )
-    assert _to_spotify_context(status) == SpotifyContext(
+    assert to_spotify_context(status) == SpotifyContext(
         mqtt_connected=True,
         pi_online=True,
         pi_mode=AppMode.SPOTIFY,
@@ -398,4 +398,4 @@ def test_engine_status_is_translated_to_spotify_context() -> None:
         environment=environment,
         mood=Mood.COZY,
     )
-    assert _to_spotify_context(replace(status, vibe=None)).mood is None
+    assert to_spotify_context(replace(status, vibe=None)).mood is None

@@ -12,8 +12,9 @@ from pc_daemon.api import WsHub, create_app
 from pc_daemon.api.routes import ApiDeps
 from pc_daemon.config import parse_args
 from pc_daemon.dispatcher import ActionDispatcher
-from pc_daemon.engine import DaemonEngine
+from pc_daemon.engine import DaemonEngine, ReloadDbEvent
 from pc_daemon.plugins import PluginRegistry
+from pc_daemon.services import ConfigServices
 from pc_daemon.storage import Database
 from pc_daemon.window import DesktopWindow
 from shared.mqtt_client import MqttPublisher
@@ -103,7 +104,7 @@ def test_window_show_endpoint_triggers_callback(tmp_path: Path) -> None:
     )
     shown_calls: list[bool] = []
     deps = ApiDeps(
-        database=db,
+        config=ConfigServices.create(db, on_changed=lambda: engine.post(ReloadDbEvent())),
         engine=engine,
         ws_hub=WsHub(),
         get_broker=lambda: ("127.0.0.1", 1883),

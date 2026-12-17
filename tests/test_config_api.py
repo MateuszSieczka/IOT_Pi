@@ -1,7 +1,7 @@
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,13 +12,18 @@ from pc_daemon.api.routes import ApiDeps
 from pc_daemon.dispatcher import ActionDispatcher
 from pc_daemon.engine import DaemonEngine
 from pc_daemon.plugins import PluginRegistry
+from pc_daemon.services import ConfigServices
 from pc_daemon.storage import Database
 from shared.mqtt_client import MqttPublisher
 from shared.mqtt_topics import PayloadT, PcOwner, TopicSpec
 
-MUTE_STEP = {"plugin": "audio", "action": "toggle_mute", "params": {"target": {"kind": "master"}}}
-SLEEP_STEP = {"plugin": "delay", "action": "sleep", "params": {"ms": 50}}
-MISSING_ID = 9999
+MUTE_STEP: Final[dict[str, Any]] = {
+    "plugin": "audio",
+    "action": "toggle_mute",
+    "params": {"target": {"kind": "master"}},
+}
+SLEEP_STEP: Final[dict[str, Any]] = {"plugin": "delay", "action": "sleep", "params": {"ms": 50}}
+MISSING_ID: Final[int] = 9999
 
 
 class NullPublisher(MqttPublisher[PcOwner]):
@@ -26,22 +31,29 @@ class NullPublisher(MqttPublisher[PcOwner]):
         pass
 
 
-@dataclass
+class ReloadCounter:
+    def __init__(self) -> None:
+        self._count = 0
+
+    def __call__(self) -> None:
+        self._count += 1
+
+    def take(self) -> int:
+        """Return how many reloads were requested since the last call."""
+        count, self._count = self._count, 0
+        return count
+
+
+@dataclass(frozen=True, slots=True)
 class Api:
     client: TestClient
-    engine: DaemonEngine
-
-    def take_reloads(self) -> int:
-        """Return how many engine reloads were requested since the last call."""
-        count = self.engine._queue.qsize()
-        while not self.engine._queue.empty():
-            self.engine._queue.get_nowait()
-        return count
+    reloads: ReloadCounter
 
     def get(self, path: str) -> list[dict[str, Any]]:
         response = self.client.get(path)
         assert response.status_code == 200
-        return response.json()
+        items: list[dict[str, Any]] = response.json()
+        return items
 
     def default_ids(self) -> list[int]:
         return [p["id"] for p in self.get("/api/profiles") if p["is_default"]]
@@ -57,15 +69,16 @@ def api(tmp_path: Path) -> Iterator[Api]:
         dispatcher=dispatcher,
         publisher=NullPublisher(),
     )
+    reloads = ReloadCounter()
     deps = ApiDeps(
-        database=db,
+        config=ConfigServices.create(db, on_changed=reloads),
         engine=engine,
         ws_hub=WsHub(),
         get_broker=lambda: ("127.0.0.1", 1883),
         set_broker=lambda _host, _port: None,
     )
     with TestClient(create_app(deps, static_dir=None)) as client:
-        yield Api(client=client, engine=engine)
+        yield Api(client=client, reloads=reloads)
     dispatcher.close()
     db.close()
 
@@ -92,19 +105,19 @@ def test_exactly_one_profile_stays_default(api: Api) -> None:
     )
     assert updated.json() == {"id": old_default, **_profile("Old", "UID-OLD", default=True)}
     assert api.default_ids() == [old_default]
-    assert api.take_reloads() == 2
+    assert api.reloads.take() == 2
 
     _assert_error(
         api.client.put(f"/api/profiles/{old_default}", json=_profile("Old")),
         400,
         "Cannot unset default profile; mark another profile as default instead",
     )
-    assert api.take_reloads() == 0
+    assert api.reloads.take() == 0
 
 
 def test_deleting_default_profile_promotes_another_and_last_one_is_protected(api: Api) -> None:
     api.client.post("/api/profiles", json=_profile("Third"))
-    api.take_reloads()
+    api.reloads.take()
     ids = [p["id"] for p in api.get("/api/profiles")]
     default_id = api.default_ids()[0]
     remaining = [i for i in ids if i != default_id]
@@ -114,13 +127,13 @@ def test_deleting_default_profile_promotes_another_and_last_one_is_protected(api
 
     for profile_id in remaining[1:]:
         assert api.client.delete(f"/api/profiles/{profile_id}").status_code == 204
-    assert api.take_reloads() == len(ids) - 1
+    assert api.reloads.take() == len(ids) - 1
 
     _assert_error(
         api.client.delete(f"/api/profiles/{remaining[0]}"), 400, "Cannot delete the last profile"
     )
     assert [p["id"] for p in api.get("/api/profiles")] == remaining[:1]
-    assert api.take_reloads() == 0
+    assert api.reloads.take() == 0
 
 
 def test_rejected_profile_write_changes_nothing(api: Api) -> None:
@@ -139,7 +152,7 @@ def test_rejected_profile_write_changes_nothing(api: Api) -> None:
         "RFID UID already assigned",
     )
     assert api.get("/api/profiles") == before
-    assert api.take_reloads() == 0
+    assert api.reloads.take() == 0
 
 
 def test_app_rules(api: Api) -> None:
@@ -161,11 +174,11 @@ def test_app_rules(api: Api) -> None:
     _assert_error(
         api.client.delete(f"/api/apps/{global_id}"), 400, "Cannot delete global '*' app"
     )
-    assert api.take_reloads() == 1
+    assert api.reloads.take() == 1
 
     assert api.client.delete(f"/api/apps/{app_id}").status_code == 204
     assert expected not in api.get("/api/apps")
-    assert api.take_reloads() == 1
+    assert api.reloads.take() == 1
 
 
 def test_mapping_crud_filters_and_conflicts(api: Api) -> None:
@@ -180,7 +193,7 @@ def test_mapping_crud_filters_and_conflicts(api: Api) -> None:
         "label": "Mute",
         "steps": [MUTE_STEP, SLEEP_STEP],
     }
-    api.take_reloads()
+    api.reloads.take()
 
     first = api.client.post("/api/mappings", json=body)
     assert first.status_code == 201
@@ -193,7 +206,7 @@ def test_mapping_crud_filters_and_conflicts(api: Api) -> None:
     assert updated.json() == {"id": mapping_id, **changed}
     assert api.get(f"/api/mappings?app_id={app_id}") == [updated.json(), second]
     assert api.get(f"/api/mappings?app_id={app_id}&profile_id={MISSING_ID}") == []
-    assert api.take_reloads() == 3
+    assert api.reloads.take() == 3
 
     _assert_error(
         api.client.post("/api/mappings", json=body),
@@ -211,11 +224,11 @@ def test_mapping_crud_filters_and_conflicts(api: Api) -> None:
         "Mapping slot conflict or invalid FK",
     )
     assert api.get(f"/api/mappings?app_id={app_id}") == [updated.json(), second]
-    assert api.take_reloads() == 0
+    assert api.reloads.take() == 0
 
     assert api.client.delete(f"/api/mappings/{mapping_id}").status_code == 204
     assert api.get(f"/api/mappings?app_id={app_id}") == [second]
-    assert api.take_reloads() == 1
+    assert api.reloads.take() == 1
 
 
 def test_automation_crud_and_conflicts(api: Api) -> None:
@@ -234,17 +247,17 @@ def test_automation_crud_and_conflicts(api: Api) -> None:
     updated = api.client.put(f"/api/automations/{automation_id}", json=changed)
     assert updated.json() == {"id": automation_id, **changed}
     assert updated.json() in api.get("/api/automations")
-    assert api.take_reloads() == 2
+    assert api.reloads.take() == 2
 
     orphan = {**body, "profile_id": MISSING_ID}
     _assert_error(api.client.post("/api/automations", json=orphan), 409, "Invalid profile_id")
     _assert_error(
         api.client.put(f"/api/automations/{automation_id}", json=orphan), 409, "Invalid profile_id"
     )
-    assert api.take_reloads() == 0
+    assert api.reloads.take() == 0
 
     assert api.client.delete(f"/api/automations/{automation_id}").status_code == 204
-    assert api.take_reloads() == 1
+    assert api.reloads.take() == 1
 
 
 def test_missing_entities_return_404_without_reload(api: Api) -> None:
@@ -261,4 +274,4 @@ def test_missing_entities_return_404_without_reload(api: Api) -> None:
         if body is not None:
             _assert_error(api.client.put(url, json=body), 404, detail)
         _assert_error(api.client.delete(url), 404, detail)
-    assert api.take_reloads() == 0
+    assert api.reloads.take() == 0

@@ -1,5 +1,6 @@
+from collections.abc import Iterable
 from enum import StrEnum
-from typing import Annotated, Literal, TypeAlias
+from typing import Annotated, Any, Literal, TypeAlias
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, TypeAdapter
 
@@ -235,3 +236,12 @@ _ACTION_STEP_ADAPTER: TypeAdapter[ActionStep] = TypeAdapter(ActionStep)
 def parse_action_step(raw: object) -> ActionStep:
     """Validate and deserialize a raw dict into a typed ActionStep variant."""
     return _ACTION_STEP_ADAPTER.validate_python(raw)
+
+
+def parse_action_steps(raw_steps: Iterable[object]) -> tuple[ActionStep, ...]:
+    return tuple(parse_action_step(raw) for raw in raw_steps)
+
+
+def dump_action_steps(steps: Iterable[ActionStep]) -> list[dict[str, Any]]:
+    """Serialize steps to the JSON form stored in the database."""
+    return [step.model_dump(mode="json") for step in steps]

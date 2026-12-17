@@ -1,3 +1,5 @@
+from contextlib import AbstractContextManager
+
 from alembic import command
 from alembic.config import Config as AlembicConfig
 from sqlalchemy import create_engine, event
@@ -7,8 +9,8 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from pc_daemon.models import ConfigSnapshot
 from pc_daemon.paths import alembic_ini_path, migrations_dir
-from pc_daemon.storage.repository import load_snapshot
 from pc_daemon.storage.seed import seed_if_empty
+from pc_daemon.storage.snapshot import load_snapshot
 
 ALEMBIC_INI_PATH = alembic_ini_path()
 
@@ -34,9 +36,9 @@ class Database:
     def initialize(self) -> ConfigSnapshot:
         """Run pending Alembic migrations, seed if empty, and load initial snapshot."""
         self.migrate()
-        with self._session_factory() as session:
+        with self.transaction() as session:
             seed_if_empty(session)
-            return load_snapshot(session)
+        return self.reload_snapshot()
 
     def migrate(self) -> None:
         """Apply all Alembic migrations up to head."""
@@ -47,11 +49,16 @@ class Database:
 
     def reload_snapshot(self) -> ConfigSnapshot:
         """Load a fresh immutable ConfigSnapshot from SQLite."""
-        with self._session_factory() as session:
+        with self.session() as session:
             return load_snapshot(session)
 
     def session(self) -> Session:
+        """Open a session for reading; nothing is committed when it closes."""
         return self._session_factory()
+
+    def transaction(self) -> AbstractContextManager[Session]:
+        """Open a unit of work: commits when the block succeeds, rolls back when it raises."""
+        return self._session_factory.begin()
 
     def close(self) -> None:
         self._engine.dispose()

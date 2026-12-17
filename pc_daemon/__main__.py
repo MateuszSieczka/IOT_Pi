@@ -23,9 +23,11 @@ from pc_daemon.engine import (
     CallbackEvent,
     DaemonEngine,
     MqttConnectionEvent,
+    ReloadDbEvent,
     RuntimeStatus,
 )
 from pc_daemon.plugins import AudioPlugin, KeyboardPlugin, PluginRegistry
+from pc_daemon.services import ConfigServices
 from pc_daemon.spotify import (
     MockSpotifyClient,
     SpotifyClient,
@@ -90,7 +92,7 @@ def _activate_running_instance(dashboard_url: str) -> None:
     webbrowser.open(dashboard_url)
 
 
-def _to_spotify_context(status: RuntimeStatus) -> SpotifyContext:
+def to_spotify_context(status: RuntimeStatus) -> SpotifyContext:
     return SpotifyContext(
         mqtt_connected=status.mqtt_connected,
         pi_online=status.pi_online,
@@ -176,10 +178,12 @@ class DaemonApplication:
             on_feedback=self._publish_feedback,
             launch_pc_app=launch_pc_app,
         )
-        self._spotify.update_context(_to_spotify_context(self._engine.get_status()))
+        self._spotify.update_context(to_spotify_context(self._engine.get_status()))
         self._router = MqttRouter((*self._engine.routes(), *self._spotify.routes()))
         self._api_deps = ApiDeps(
-            database=self._database,
+            config=ConfigServices.create(
+                self._database, on_changed=lambda: self._engine.post(ReloadDbEvent())
+            ),
             engine=self._engine,
             ws_hub=self._ws_hub,
             get_broker=lambda: (self._mqtt.host, self._mqtt.port),
@@ -247,7 +251,7 @@ class DaemonApplication:
         self._engine.post(MqttConnectionEvent(connected))
 
     def _on_status_change(self, status: RuntimeStatus) -> None:
-        self._spotify.update_context(_to_spotify_context(status))
+        self._spotify.update_context(to_spotify_context(status))
         if self._tray is not None:
             self._tray.update_status(status)
         self._ws_hub.publish_threadsafe(StatusWsMessage(data=build_status_dto(self._api_deps)))
