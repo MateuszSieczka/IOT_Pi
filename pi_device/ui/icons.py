@@ -1,13 +1,12 @@
 from enum import StrEnum
 from functools import cache
-from pathlib import Path
 from typing import Final
 
 from PIL import Image, ImageDraw
 
+from pi_device.assets import ICONS_DIR
 from pi_device.ui.fonts import load_font
 
-ICONS_DIR: Final[Path] = Path(__file__).resolve().parent.parent / "assets" / "icons"
 ICON_SIZE: Final[int] = 24
 
 

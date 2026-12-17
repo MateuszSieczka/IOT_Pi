@@ -1,10 +1,9 @@
 from enum import StrEnum
-from pathlib import Path
 from typing import Final
 
 from PIL import ImageFont
 
-FONTS_DIR: Final[Path] = Path(__file__).resolve().parent.parent / "assets" / "fonts"
+from pi_device.assets import FONTS_DIR
 
 
 class FontFamily(StrEnum):

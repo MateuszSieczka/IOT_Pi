@@ -38,5 +38,5 @@ print(*(name for name in sys.modules if name.startswith(("pi_device.", "shared")
     )
     loaded = result.stdout.split()
     assert "pi_device.ui.layout.carousel" in loaded
-    allowed = ("pi_device.ui", "pi_device.color")
+    allowed = ("pi_device.ui", "pi_device.color", "pi_device.assets")
     assert [name for name in loaded if not name.startswith(allowed)] == []
