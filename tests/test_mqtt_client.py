@@ -30,6 +30,7 @@ def test_device_changing_the_broker_goes_offline_on_the_old_one(
 
     client.reconnect_broker("new", 1884)
     assert statuses(old) == ['{"status":"online"}', '{"status":"offline"}']
+    old.publish.return_value.wait_for_publish.assert_called_once()
     # The new one has a connection of its own, so nothing meant for the old one reaches it
     new = connections[-1]
     assert new is not old

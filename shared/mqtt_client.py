@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_BROKER_HOST: Final[str] = "127.0.0.1"
 DEFAULT_BROKER_PORT: Final[int] = 1883
+OFFLINE_PUBLISH_TIMEOUT_S: Final[float] = 1.0
 
 
 class MqttPublisher(ABC, Generic[OwnerT]):
@@ -147,12 +148,23 @@ class MqttClient(MqttPublisher[OwnerT]):
         The broker announces only a lost connection by itself, so the offline status is sent first.
         """
         if self._connected and self._config.status_topic is not None:
-            self.publish(self._config.status_topic, StatusPayload(status=DeviceStatus.OFFLINE))
+            info = self._publish(
+                self._config.status_topic, StatusPayload(status=DeviceStatus.OFFLINE)
+            )
+            try:
+                info.wait_for_publish(timeout=OFFLINE_PUBLISH_TIMEOUT_S)
+            except (RuntimeError, ValueError):
+                pass
         self._client.disconnect()
         self._client.loop_stop()
 
     def publish(self, topic: TopicSpec[OwnerT, PayloadT], payload: PayloadT) -> None:
-        self._client.publish(
+        self._publish(topic, payload)
+
+    def _publish(
+        self, topic: TopicSpec[OwnerT, PayloadT], payload: PayloadT
+    ) -> mqtt.MQTTMessageInfo:
+        return self._client.publish(
             topic.name,
             payload=payload.model_dump_json(),
             qos=topic.qos,

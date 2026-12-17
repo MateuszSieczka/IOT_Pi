@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import signal
 import socket
 import sys
@@ -113,7 +112,7 @@ class DaemonApplication:
             config=MqttBrokerConfig(
                 host=cfg.broker_host,
                 port=cfg.broker_port,
-                client_id=f"gizmo-pc-daemon-{os.getpid()}",
+                client_id="gizmo-pc-daemon",
                 status_topic=PcTopics.STATUS,
             ),
             on_message=self._on_mqtt_message,
@@ -206,10 +205,11 @@ class DaemonApplication:
         finally:
             if self._tray is not None:
                 self._tray.stop()
-            # Stop producers first, then drain engine/workers before closing SQLite.
+            # Leave MQTT while still holding the API port, so a restarted copy cannot
+            # announce itself online before this one has finished announcing offline.
             self._watcher.stop()
-            self._api_server.stop()
             self._mqtt.stop()
+            self._api_server.stop()
             self._engine.stop()
             self._dispatcher.close()
             self._plugins.close_all()
