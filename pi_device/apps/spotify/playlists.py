@@ -4,7 +4,7 @@ from typing import Final
 from pi_device.apps.spotify.controls import PLAYLISTS_CONTROLS, PlaylistsAction
 from pi_device.apps.spotify.view import SpotifyReaction, SpotifyView, ViewId
 from pi_device.apps.views import Back, GoHome, Open
-from pi_device.ui.layout import Layout, ListBox, ListRow, message
+from pi_device.ui.layout import Element, ListBox, ListRow, message
 from pi_device.ui.selectable_list import SelectableList
 from pi_device.ui.theme import COLOR_MUTED
 from shared.protocol import (
@@ -75,7 +75,7 @@ class PlaylistsView(SpotifyView[PlaylistsAction]):
             case PlaylistsAction.BACK:
                 return "Back"
 
-    def compose(self) -> Layout:
+    def compose(self) -> Element:
         selected = self._playlists.selected
         if selected is None:
             return message("No playlists", "Try refreshing", COLOR_MUTED)

@@ -1,7 +1,7 @@
 from pi_device.apps.spotify.controls import DEVICES_CONTROLS, DevicesAction
 from pi_device.apps.spotify.view import SpotifyReaction, SpotifyView
 from pi_device.apps.views import Back, GoHome
-from pi_device.ui.layout import Layout, ListBox, ListRow, message
+from pi_device.ui.layout import Element, ListBox, ListRow, message
 from pi_device.ui.selectable_list import SelectableList
 from pi_device.ui.theme import COLOR_GREEN, COLOR_MUTED
 from shared.protocol import (
@@ -61,7 +61,7 @@ class DevicesView(SpotifyView[DevicesAction]):
             case DevicesAction.BACK:
                 return "Cancel" if self._playback_waits else "Back"
 
-    def compose(self) -> Layout:
+    def compose(self) -> Element:
         if self._devices.selected is None:
             return message("No devices", "Open Spotify", COLOR_MUTED)
         return ListBox(

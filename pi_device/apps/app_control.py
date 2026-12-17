@@ -3,7 +3,8 @@ from typing import Any, Final
 from pi_device.apps.base import AppContext, GizmoApp, Hints
 from pi_device.color import RgbColor
 from pi_device.input_events import ButtonEvent, EncoderEvent, InputEvent
-from pi_device.ui.layout import Column, Layout, Overflow, Text, TextStyle
+from pi_device.ui.icons import Icon
+from pi_device.ui.layout import Column, Element, Overflow, Text, TextStyle
 from shared.mqtt_client import MqttRoute
 from shared.mqtt_topics import PcTopics, PiTopics
 from shared.protocol import AppMode, AppStatePayload, ButtonInputPayload, EncoderInputPayload
@@ -19,6 +20,8 @@ class AppControlApp(GizmoApp):
     mode = AppMode.APP
     title = "PC Control"
     short_tag = "APP"
+    icon = Icon.MONITOR
+    accent = COLOR_PROFILE
     needs_pc = True
 
     def __init__(self) -> None:
@@ -45,7 +48,7 @@ class AppControlApp(GizmoApp):
             case EncoderEvent(delta=delta):
                 ctx.publisher.publish(PiTopics.APP_ENCODER, EncoderInputPayload(delta=delta))
 
-    def compose(self, ctx: AppContext) -> Layout:
+    def compose(self, ctx: AppContext) -> Element:
         lines = [
             Text(self._state.profile, TextStyle.SMALL, COLOR_PROFILE, Overflow.SCROLL),
             Text(self._state.app_name, TextStyle.LARGE, COLOR_APP, Overflow.SCROLL),

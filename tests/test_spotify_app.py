@@ -7,7 +7,7 @@ from pi_device.apps.base import AppContext, Hints
 from pi_device.apps.spotify import SpotifyApp
 from pi_device.apps.spotify.view import ViewId
 from pi_device.input_events import ButtonEvent, EncoderEvent, InputEvent
-from pi_device.ui.layout import Column, Layout, ListBox, Overflow
+from pi_device.ui.layout import Column, Element, ListBox, Overflow, Text
 from shared.mqtt_client import MqttPublisher, MqttRouter
 from shared.mqtt_topics import PayloadT, PcOwner, PcTopics, PiOwner, PiTopics, TopicSpec
 from shared.protocol import (
@@ -75,12 +75,16 @@ class CommandRecorder(MqttPublisher[PiOwner]):
         self.commands.append(payload)
 
 
-def _texts(layout: Layout) -> list[str]:
-    match layout:
-        case Column(lines=lines):
-            return [line.content for line in lines]
+def _texts(element: Element) -> list[str]:
+    match element:
+        case Text(content=content):
+            return [content]
+        case Column(children=children):
+            return [text for child in children for text in _texts(child)]
         case ListBox(title=title, rows=rows, selected_index=index):
             return [title, f"{index + 1}/{len(rows)}", *(row.text for row in rows)]
+        case _:
+            raise AssertionError(f"Unexpected element: {element}")
 
 
 class SpotifyHarness:
@@ -337,9 +341,9 @@ def test_entering_app_continues_waiting_device_choice(spotify: SpotifyHarness) -
 
 
 def test_artist_and_track_scroll_but_details_stay_still(spotify: SpotifyHarness) -> None:
-    layout = spotify.app.compose(spotify.ctx)
-    assert isinstance(layout, Column)
-    assert [line.overflow for line in layout.lines] == [
+    screen = spotify.app.compose(spotify.ctx)
+    assert isinstance(screen, Column)
+    assert [line.overflow for line in screen.children if isinstance(line, Text)] == [
         Overflow.SCROLL,
         Overflow.SCROLL,
         Overflow.ELLIPSIS,

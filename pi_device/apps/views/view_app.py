@@ -6,7 +6,7 @@ from pi_device.apps.base import AppContext, GizmoApp, Hints
 from pi_device.apps.views.navigation import Back, GoHome, Navigator, Open, ViewIdT
 from pi_device.apps.views.view import CommandT, View
 from pi_device.input_events import InputEvent
-from pi_device.ui.layout import Layout
+from pi_device.ui.layout import Element
 
 
 class ViewApp(GizmoApp, Generic[ViewIdT, CommandT]):
@@ -46,7 +46,7 @@ class ViewApp(GizmoApp, Generic[ViewIdT, CommandT]):
             self.send(reaction.command, ctx)
         ctx.request_redraw()
 
-    def compose(self, ctx: AppContext) -> Layout:
+    def compose(self, ctx: AppContext) -> Element:
         return self._views[self.current_view].compose()
 
     def get_hints(self, ctx: AppContext) -> Hints:

@@ -2,7 +2,7 @@ from enum import StrEnum
 
 from pi_device.apps.base import GizmoApp, Hints
 from pi_device.input_events import ButtonEvent, EncoderEvent, InputEvent
-from pi_device.ui.layout import Layout, ListBox, ListRow
+from pi_device.ui.layout import Align, Carousel, Column, Element, Overflow, Text, Tile
 from shared.protocol import AppMode, ButtonControl
 
 
@@ -38,9 +38,12 @@ class AppSwitcher:
     def close(self) -> None:
         self._open = False
 
-    def compose(self) -> Layout:
-        rows = tuple(ListRow(app.mode.value) for app in self._apps)
-        return ListBox("Apps", rows, self._selected_index)
+    def compose(self) -> Element:
+        tiles = tuple(Tile(app.title[:1], app.accent, app.icon) for app in self._apps)
+        name = Text(
+            self._apps[self._selected_index].title, overflow=Overflow.SCROLL, align=Align.CENTER
+        )
+        return Column((Carousel(tiles, self._selected_index), name), top=0, bottom=2)
 
     def get_hints(self) -> Hints:
         return Hints(green="OK", red="Back")

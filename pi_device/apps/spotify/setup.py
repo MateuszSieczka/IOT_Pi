@@ -5,7 +5,7 @@ from pi_device.apps.spotify.controls import (
 )
 from pi_device.apps.spotify.view import SpotifyReaction, SpotifyView, ViewId
 from pi_device.apps.views import Controls, Open
-from pi_device.ui.layout import Layout, message
+from pi_device.ui.layout import Element, message
 from pi_device.ui.theme import COLOR_GREEN, COLOR_OFFLINE
 from shared.protocol import SpotifyCommand, SpotifyOpenPcAppCmd, SpotifyRequestLoginCmd
 
@@ -17,7 +17,7 @@ class SetupView(SpotifyView[SetupAction]):
         self,
         controls: Controls[SetupAction],
         *,
-        screen: Layout,
+        screen: Element,
         step_label: str,
         step: SpotifyCommand,
     ) -> None:
@@ -40,7 +40,7 @@ class SetupView(SpotifyView[SetupAction]):
             case SetupAction.OPEN_PLAYLISTS:
                 return "Lists"
 
-    def compose(self) -> Layout:
+    def compose(self) -> Element:
         return self._screen
 
 

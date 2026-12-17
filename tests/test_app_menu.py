@@ -1,29 +1,31 @@
-import pytest
-
-from pi_device.apps.base import AppContext
 from pi_device.apps.placeholder import PlaceholderApp
+from pi_device.apps.registry import create_default_registry
 from pi_device.input_events import EncoderEvent
-from pi_device.shell import AppSwitcher, OledRenderer
-from pi_device.ui.theme import COLOR_HIGHLIGHT
-from shared.mqtt_client import MqttPublisher
-from shared.mqtt_topics import PayloadT, PiOwner, TopicSpec
+from pi_device.shell import AppSwitcher
+from pi_device.ui.icons import Icon
+from pi_device.ui.layout import Align, Carousel, Column, Overflow, Text, Tile
 from shared.protocol import AppMode
 
 
-class NullPublisher(MqttPublisher[PiOwner]):
-    def publish(self, topic: TopicSpec[PiOwner, PayloadT], payload: PayloadT) -> None:
-        pass
+def test_menu_shows_every_app_and_follows_the_encoder() -> None:
+    apps = (
+        PlaceholderApp(AppMode.HOME, "Home", "HOME", icon=Icon.HOME, accent=(1, 2, 3)),
+        PlaceholderApp(AppMode.POMODORO, "Pomodoro", "POMO", accent=(4, 5, 6)),
+    )
+    tiles = (Tile("H", (1, 2, 3), Icon.HOME), Tile("P", (4, 5, 6)))
 
+    def menu(selected: int, name: str) -> Column:
+        label = Text(name, overflow=Overflow.SCROLL, align=Align.CENTER)
+        return Column((Carousel(tiles, selected), label), top=0, bottom=2)
 
-@pytest.mark.parametrize("moves", range(6))
-def test_selected_app_is_visible_in_menu_longer_than_screen(moves: int) -> None:
-    apps = tuple(PlaceholderApp(AppMode.HOME, f"App {number}", "APP") for number in range(6))
     switcher = AppSwitcher(apps)
-    switcher.open(AppMode.HOME)
-    for _ in range(moves):
-        switcher.handle_input(EncoderEvent(delta=1))
+    switcher.open(AppMode.POMODORO)
+    assert switcher.compose() == menu(1, "Pomodoro")
+    switcher.handle_input(EncoderEvent(delta=1))
+    assert switcher.compose() == menu(0, "Home")
 
-    ctx = AppContext(publisher=NullPublisher(), request_redraw=lambda: None)
-    frame = OledRenderer().render(apps[0], apps, switcher, ctx, now=0.0)
-    colors = {color for _count, color in frame.image.getcolors(maxcolors=6144) or ()}
-    assert COLOR_HIGHLIGHT in colors
+
+def test_bundled_apps_have_distinct_icons() -> None:
+    icons = [app.icon for app in create_default_registry().all()]
+    assert None not in icons
+    assert len(set(icons)) == len(icons)

@@ -66,6 +66,7 @@ include = ["shared*", "pc_daemon*", "pi_device*"]
 
 [tool.setuptools.package-data]
 "pi_device.assets.fonts" = ["*.ttf", "*.txt"]
+"pi_device.assets.icons" = ["*.png"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

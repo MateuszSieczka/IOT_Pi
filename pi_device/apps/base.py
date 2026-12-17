@@ -6,7 +6,9 @@ from typing import Any, Final
 from pi_device.color import RgbColor
 from pi_device.hardware.base import LedBackend
 from pi_device.input_events import InputEvent
-from pi_device.ui.layout import Layout
+from pi_device.ui.icons import Icon
+from pi_device.ui.layout import Element
+from pi_device.ui.theme import COLOR_TEXT
 from shared.mqtt_client import MqttPublisher, MqttRoute
 from shared.mqtt_topics import PiOwner
 from shared.protocol import AppMode, FeedbackPayload
@@ -47,13 +49,15 @@ class GizmoApp(ABC):
     """Base contract for Mini-OS apps running on the Raspberry Pi terminal.
 
     Apps describe their screen with compose(); drawing, text scrolling and redraw timing belong
-    to the system. An app with needs_pc is replaced by an offline notice and gets no input
-    while the PC is unreachable.
+    to the system. The title, icon and accent color represent the app in the menu. An app with
+    needs_pc is replaced by an offline notice and gets no input while the PC is unreachable.
     """
 
     mode: AppMode
     title: str
     short_tag: str
+    icon: Icon | None = None
+    accent: RgbColor = COLOR_TEXT
     needs_pc: bool = False
 
     def is_available(self, ctx: AppContext) -> bool:
@@ -72,7 +76,7 @@ class GizmoApp(ABC):
         pass
 
     @abstractmethod
-    def compose(self, ctx: AppContext) -> Layout: ...
+    def compose(self, ctx: AppContext) -> Element: ...
 
     def get_hints(self, ctx: AppContext) -> Hints:
         return Hints()

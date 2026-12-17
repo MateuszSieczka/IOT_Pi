@@ -7,7 +7,7 @@ from pi_device.apps.base import AppContext, GizmoApp, Hints, StatusBadge
 from pi_device.hardware.base import OLED_HEIGHT, OLED_WIDTH
 from pi_device.shell.switcher import AppSwitcher
 from pi_device.ui.fonts import FontFamily, load_font
-from pi_device.ui.layout import BodyPainter, Layout, Rect, message
+from pi_device.ui.layout import Element, Rect, ScreenArea, message
 from pi_device.ui.theme import (
     BG_BAR,
     BG_MAIN,
@@ -42,7 +42,7 @@ def _clip(
     return text
 
 
-PC_OFFLINE: Final[Layout] = message("PC offline", "Waiting MQTT...", COLOR_OFFLINE)
+PC_OFFLINE: Final[Element] = message("PC offline", "Waiting MQTT...", COLOR_OFFLINE)
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,7 +57,7 @@ class OledRenderer:
     """Renders Gizmo's 3-zone layout (status bar, body, hints) into a 96x64 RGB image."""
 
     def __init__(self) -> None:
-        self._body = BodyPainter()
+        self._body_area = ScreenArea()
 
     def render(
         self,
@@ -74,12 +74,12 @@ class OledRenderer:
         self._draw_top_bar(draw, active_app, badges, ctx)
 
         if switcher.is_open:
-            layout, hints = switcher.compose(), switcher.get_hints()
+            body, hints = switcher.compose(), switcher.get_hints()
         elif active_app.is_available(ctx):
-            layout, hints = active_app.compose(ctx), active_app.get_hints(ctx)
+            body, hints = active_app.compose(ctx), active_app.get_hints(ctx)
         else:
-            layout, hints = PC_OFFLINE, Hints()
-        redraw_at = self._body.paint(draw, BODY_BOX, layout, now)
+            body, hints = PC_OFFLINE, Hints()
+        redraw_at = self._body_area.paint(draw, BODY_BOX, body, now)
         if ctx.feedback is not None and not switcher.is_open:
             self._draw_feedback_toast(draw, ctx.feedback.text, ctx.feedback.ok)
         self._draw_bottom_hints(draw, hints)

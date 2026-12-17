@@ -37,6 +37,6 @@ print(*(name for name in sys.modules if name.startswith(("pi_device.", "shared")
         [sys.executable, "-c", script], capture_output=True, text=True, check=True
     )
     loaded = result.stdout.split()
-    assert "pi_device.ui.layout.painter" in loaded
+    assert "pi_device.ui.layout.carousel" in loaded
     allowed = ("pi_device.ui", "pi_device.color")
     assert [name for name in loaded if not name.startswith(allowed)] == []

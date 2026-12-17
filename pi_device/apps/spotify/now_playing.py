@@ -1,7 +1,7 @@
 from pi_device.apps.spotify.controls import NOW_PLAYING_CONTROLS, NowPlayingAction
 from pi_device.apps.spotify.view import SpotifyReaction, SpotifyView, ViewId
 from pi_device.apps.views import Open
-from pi_device.ui.layout import Column, Layout, Overflow, Text, TextStyle
+from pi_device.ui.layout import Column, Element, Overflow, Text, TextStyle
 from pi_device.ui.theme import COLOR_GREEN, COLOR_MUTED, COLOR_TEXT
 from shared.protocol import (
     SPOTIFY_VOLUME_STEP_PCT,
@@ -66,7 +66,7 @@ class NowPlayingView(SpotifyView[NowPlayingAction]):
             case NowPlayingAction.OPEN_PLAYLISTS:
                 return "Lists"
 
-    def compose(self) -> Layout:
+    def compose(self) -> Element:
         artist = self._state.artist_name or "Spotify"
         track = self._state.track_name or "Nothing playing"
         return Column(

@@ -6,7 +6,7 @@ import pytest
 from pi_device.apps.base import MENU_HINT, AppContext, Hints
 from pi_device.apps.views import Back, Controls, GoHome, Navigator, Open, Reaction, View, ViewApp
 from pi_device.input_events import ButtonEvent, EncoderEvent, InputEvent, RfidEvent
-from pi_device.ui.layout import Layout, message
+from pi_device.ui.layout import Element, message
 from shared.controls import MappingSlot
 from shared.mqtt_client import MqttPublisher
 from shared.mqtt_topics import PayloadT, PiOwner, TopicSpec
@@ -52,7 +52,7 @@ class RecordingView(View[Action, Page, str]):
     def label(self, action: Action) -> str:
         return action.value
 
-    def compose(self) -> Layout:
+    def compose(self) -> Element:
         return message("", "")
 
 

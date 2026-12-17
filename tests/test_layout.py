@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from itertools import pairwise
 from typing import Final
 
@@ -5,13 +6,15 @@ import pytest
 from PIL import Image, ImageDraw
 
 from pi_device.ui.layout import (
-    BodyPainter,
+    Align,
     Column,
-    Layout,
+    Element,
+    ElementPainter,
     ListBox,
     ListRow,
     Overflow,
     Rect,
+    ScreenArea,
     Text,
     TextStyle,
 )
@@ -24,15 +27,15 @@ LONGER: Final[str] = LONG + " na tak małym ekranie"
 
 
 class Screen:
-    """Paints layouts the way the renderer does and exposes the resulting pixels."""
+    """Paints elements the way the renderer does and exposes the resulting pixels."""
 
     def __init__(self) -> None:
-        self._painter = BodyPainter()
+        self._area = ScreenArea()
         self.redraw_at: float | None = None
 
-    def paint(self, layout: Layout, now: float) -> Image.Image:
+    def paint(self, element: Element, now: float) -> Image.Image:
         image = Image.new("RGB", (96, 64))
-        self.redraw_at = self._painter.paint(ImageDraw.Draw(image), BOX, layout, now)
+        self.redraw_at = self._area.paint(ImageDraw.Draw(image), BOX, element, now)
         return image
 
 
@@ -193,8 +196,92 @@ def test_list_shows_rows_that_fit_around_selection(
         rows = tuple(ListRow(name) for name in names)
         layout = ListBox("List", rows, selected_index=names.index(selected_name))
         image = Image.new("RGB", (96, 96))
-        BodyPainter().paint(ImageDraw.Draw(image), (0, 13, 96, bottom), layout, now=0.0)
+        ScreenArea().paint(ImageDraw.Draw(image), (0, 13, 96, bottom), layout, now=0.0)
         return image.crop((0, 23, 96, 96)).tobytes()
 
     name = "ABCDE"[selected]
     assert paint_rows("ABCDE", name) == paint_rows(visible, name)
+
+
+def test_moving_selection_restarts_scrolling_even_for_equal_names() -> None:
+    def devices(selected: int) -> ListBox:
+        return ListBox("Devices", (ListRow(LONG), ListRow(LONG)), selected)
+
+    screen = Screen()
+    screen.paint(devices(0), now=0.0)
+    screen.paint(devices(1), now=10.0)
+    assert screen.redraw_at == pytest.approx(10.0 + PAUSE_S)
+
+
+@dataclass(frozen=True, slots=True)
+class Block(Element):
+    """Element unknown to the layout package: a filled area that asks for frames."""
+
+    fixed_height: int | None
+    next_frame_in: float | None = None
+
+    @property
+    def height(self) -> int | None:
+        return self.fixed_height
+
+    def create_painter(self) -> "BlockPainter":
+        return BlockPainter()
+
+
+class BlockPainter(ElementPainter[Block]):
+    """Gets darker with every frame, which shows whether the painter was kept."""
+
+    def __init__(self) -> None:
+        self._frames = 0
+
+    def paint(
+        self, draw: ImageDraw.ImageDraw, box: Rect, element: Block, now: float
+    ) -> float | None:
+        x0, y0, x1, y1 = box
+        draw.rectangle((x0, y0, x1 - 1, y1 - 1), fill=(255 - self._frames, 0, 0))
+        self._frames += 1
+        return now + element.next_frame_in if element.next_frame_in is not None else None
+
+
+def _block_rows(image: Image.Image) -> list[int]:
+    return [y for y in range(image.height) if image.getpixel((0, y)) != (0, 0, 0)]
+
+
+def test_column_stacks_any_elements_and_shares_free_space() -> None:
+    column = Column(
+        (Block(None), Text("label"), Block(None), Block(5)), top=2, gap=1, bottom=3
+    )
+    # 38 px of body - 2 top - 3 bottom - 3 gaps - 11 text - 5 fixed leaves 7 px for each block
+    first, second, third = range(15, 22), range(35, 42), range(43, 48)
+    assert _block_rows(Screen().paint(column, now=0.0)) == [*first, *second, *third]
+
+
+def test_column_asks_for_the_earliest_frame_of_its_children() -> None:
+    screen = Screen()
+    screen.paint(Column((Block(5, next_frame_in=3.0), Block(5, next_frame_in=0.5), Block(5))), 10.0)
+    assert screen.redraw_at == 10.5
+    screen.paint(Column((Block(5),)), 11.0)
+    assert screen.redraw_at is None
+
+
+def test_element_keeps_its_painter_until_another_kind_takes_its_place() -> None:
+    def shade(screen: Screen, column: Column) -> object:
+        return screen.paint(column, now=0.0).getpixel((0, 15))
+
+    screen = Screen()
+    assert shade(screen, Column((Block(5),))) == (255, 0, 0)
+    assert shade(screen, Column((Block(9), Text("added below")))) == (254, 0, 0)
+    screen.paint(Column((Text("instead"),)), now=0.0)
+    assert shade(screen, Column((Block(5),))) == (255, 0, 0)
+
+
+def test_text_alignment() -> None:
+    def ink(align: Align) -> tuple[int, int]:
+        image = Screen().paint(Column((Text("II", align=align),)), now=0.0)
+        left, _top, right, _bottom = image.getbbox() or (0, 0, 0, 0)
+        return left, 96 - right
+
+    left, center, right = ink(Align.LEFT), ink(Align.CENTER), ink(Align.RIGHT)
+    assert left[0] < center[0] < right[0]
+    assert abs(center[0] - center[1]) <= 2
+    assert right[1] <= 4

@@ -7,6 +7,7 @@ from pi_device.apps.spotify.playlists import PlaylistsView
 from pi_device.apps.spotify.setup import create_link_account_view, create_no_device_view
 from pi_device.apps.spotify.view import ViewId
 from pi_device.apps.views import ViewApp
+from pi_device.ui.icons import Icon
 from pi_device.ui.theme import COLOR_GREEN
 from shared.mqtt_client import MqttRoute
 from shared.mqtt_topics import PcTopics, PiTopics
@@ -39,6 +40,8 @@ class SpotifyApp(ViewApp[ViewId, SpotifyCommand]):
     mode = AppMode.SPOTIFY
     title = "Spotify"
     short_tag = "SPOT"
+    icon = Icon.SPOTIFY
+    accent = COLOR_GREEN
     needs_pc = True
 
     def __init__(self) -> None:

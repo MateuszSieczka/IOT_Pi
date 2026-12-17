@@ -7,7 +7,7 @@ from typing import Generic, TypeAlias, TypeVar
 from pi_device.apps.base import MENU_HINT, Hints
 from pi_device.apps.views.navigation import Navigation, ViewIdT
 from pi_device.input_events import ButtonEvent, EncoderEvent, InputEvent
-from pi_device.ui.layout import Layout
+from pi_device.ui.layout import Element
 from shared.controls import GREEN_HINT_SLOTS, RED_HINT_SLOTS, MappingSlot
 
 ActionT = TypeVar("ActionT", bound=StrEnum)
@@ -43,7 +43,7 @@ class View(ABC, Generic[ActionT, ViewIdT, CommandT]):
         """Return the short name of what the action would do right now."""
 
     @abstractmethod
-    def compose(self) -> Layout: ...
+    def compose(self) -> Element: ...
 
     def on_open(self) -> None:
         """Prepare a newly opened view; not called when it is uncovered by going back."""
