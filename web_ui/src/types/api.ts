@@ -10,21 +10,8 @@ export type AudioTarget =
   | Schemas["MasterAudioTarget"]
   | Schemas["ProcessAudioTarget"];
 
-export type KeyboardTapStep = Schemas["KeyboardTapStep"];
-export type KeyboardComboStep = Schemas["KeyboardComboStep"];
-export type KeyboardTextStep = Schemas["KeyboardTextStep"];
-export type AudioChangeVolumeStep = Schemas["AudioChangeVolumeStep"];
-export type AudioSetVolumeStep = Schemas["AudioSetVolumeStep"];
-export type AudioToggleMuteStep = Schemas["AudioToggleMuteStep"];
-export type AudioSetMuteStep = Schemas["AudioSetMuteStep"];
-export type AudioPlayPauseStep = Schemas["AudioPlayPauseStep"];
-export type AudioNextStep = Schemas["AudioNextStep"];
-export type AudioPreviousStep = Schemas["AudioPreviousStep"];
-export type DelaySleepStep = Schemas["DelaySleepStep"];
-
 export type ActionStep = Schemas["MappingOut"]["steps"][number];
 export type PluginName = ActionStep["plugin"];
-export type ActionName = ActionStep["action"];
 
 export type BrokerSettings = Schemas["BrokerSettingsDTO"];
 export type PressureTrend = Schemas["PressureTrend"];

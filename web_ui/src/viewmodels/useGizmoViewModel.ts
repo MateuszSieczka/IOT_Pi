@@ -101,7 +101,6 @@ export function useGizmoViewModel() {
     error,
     loading,
     clearError: () => setError(null),
-    refreshAll,
     saveBroker: (host: string, port: number) =>
       runCommand(() => apiClient.updateBroker({ host, port })),
     createProfile: (input: ProfileInput) => runCommand(() => apiClient.createProfile(input)),
