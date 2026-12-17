@@ -65,6 +65,7 @@ gizmo-sim = "pi_device.__main__:main_sim"
 include = ["shared*", "pc_daemon*", "pi_device*"]
 
 [tool.setuptools.package-data]
+"pc_daemon.api" = ["templates/*.html"]
 "pi_device.assets.fonts" = ["*.ttf", "*.txt"]
 "pi_device.assets.icons" = ["*.png"]
 

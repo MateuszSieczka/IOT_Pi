@@ -8,11 +8,13 @@ from fastapi.testclient import TestClient
 from httpx import Response
 
 from pc_daemon.api import WsHub, create_app
-from pc_daemon.api.routes import ApiDeps
+from pc_daemon.api.deps import ApiDeps
 from pc_daemon.dispatcher import ActionDispatcher
 from pc_daemon.engine import DaemonEngine
 from pc_daemon.plugins import PluginRegistry
 from pc_daemon.services import ConfigServices
+from pc_daemon.spotify import MockSpotifyClient
+from pc_daemon.spotify.mock_account import MockSpotifyAccount
 from pc_daemon.storage import Database
 from shared.mqtt_client import MqttPublisher
 from shared.mqtt_topics import PayloadT, PcOwner, TopicSpec
@@ -73,6 +75,9 @@ def api(tmp_path: Path) -> Iterator[Api]:
     deps = ApiDeps(
         config=ConfigServices.create(db, on_changed=reloads),
         engine=engine,
+        spotify=MockSpotifyAccount(
+            MockSpotifyClient(), redirect_uri="", database=db, on_change=lambda: None
+        ),
         ws_hub=WsHub(),
         get_broker=lambda: ("127.0.0.1", 1883),
         set_broker=lambda _host, _port: None,

@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from pc_daemon.models import SpotifyPlayEvent
@@ -49,6 +49,14 @@ def record_spotify_play(
     session.add(row)
     session.flush()
     return _to_spotify_play_event(row)
+
+
+def delete_spotify_play_history(session: Session, *, spotify_user_id: str) -> int:
+    """Delete all plays of one account and return their number."""
+    owned = SpotifyPlayHistoryORM.spotify_user_id == spotify_user_id
+    count = session.scalar(select(func.count()).select_from(SpotifyPlayHistoryORM).where(owned))
+    session.execute(delete(SpotifyPlayHistoryORM).where(owned))
+    return count or 0
 
 
 def list_spotify_play_history(

@@ -11,6 +11,7 @@ import type {
   MappingInput,
   Profile,
   ProfileInput,
+  SpotifyAccount,
 } from "../types/api";
 
 /** MVVM ViewModel holding daemon state and exposing typed commands to views. */
@@ -20,18 +21,20 @@ export function useGizmoViewModel() {
   const [apps, setApps] = useState<AppConfig[]>([]);
   const [mappings, setMappings] = useState<Mapping[]>([]);
   const [automations, setAutomations] = useState<Automation[]>([]);
+  const [spotifyAccount, setSpotifyAccount] = useState<SpotifyAccount | null>(null);
   const [lastRfidUid, setLastRfidUid] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
 
   const refreshAll = useCallback(async () => {
     try {
-      const [st, profs, appList, mapList, autoList] = await Promise.all([
+      const [st, profs, appList, mapList, autoList, spotify] = await Promise.all([
         apiClient.getStatus(),
         apiClient.listProfiles(),
         apiClient.listApps(),
         apiClient.listMappings(),
         apiClient.listAutomations(),
+        apiClient.getSpotifyAccount(),
       ]);
       setStatus(st);
       setLastRfidUid(st.last_rfid_uid);
@@ -39,6 +42,7 @@ export function useGizmoViewModel() {
       setApps(appList);
       setMappings(mapList);
       setAutomations(autoList);
+      setSpotifyAccount(spotify);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -57,6 +61,8 @@ export function useGizmoViewModel() {
         }
       } else if (msg.event === "rfid") {
         setLastRfidUid(msg.data.uid);
+      } else if (msg.event === "spotify_account") {
+        setSpotifyAccount(msg.data);
       }
     });
   }, [refreshAll]);
@@ -82,6 +88,7 @@ export function useGizmoViewModel() {
     apps,
     mappings,
     automations,
+    spotifyAccount,
     lastRfidUid,
     error,
     loading,
@@ -104,5 +111,10 @@ export function useGizmoViewModel() {
     updateAutomation: (id: number, input: AutomationInput) =>
       runCommand(() => apiClient.updateAutomation(id, input)),
     deleteAutomation: (id: number) => runCommand(() => apiClient.deleteAutomation(id)),
+    saveSpotifyClientId: (clientId: string) =>
+      runCommand(() => apiClient.updateSpotifyClientId(clientId)),
+    connectSpotify: () => runCommand(() => apiClient.openSpotifyLogin()),
+    disconnectSpotify: () => runCommand(() => apiClient.disconnectSpotify()),
+    removeSpotifyAccount: () => runCommand(() => apiClient.removeSpotifyAccount()),
   };
 }

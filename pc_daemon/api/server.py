@@ -11,8 +11,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
+from pc_daemon.api.deps import ApiDeps
 from pc_daemon.api.errors import register_error_handlers
-from pc_daemon.api.routes import ApiDeps, create_router
+from pc_daemon.api.routes import create_router
 from pc_daemon.paths import web_ui_dist_dir
 from pc_daemon.version import get_app_version
 
@@ -65,7 +66,8 @@ class ApiServer:
 
     def __init__(self, app: FastAPI, host: str = "127.0.0.1", port: int = 8765) -> None:
         # log_config=None avoids uvicorn calling sys.stdout.isatty() under pythonw.exe.
-        config = uvicorn.Config(app, host=host, port=port, log_config=None)
+        # access_log=False keeps one-time codes from the Spotify login redirect out of the log file.
+        config = uvicorn.Config(app, host=host, port=port, log_config=None, access_log=False)
         self._server = uvicorn.Server(config)
         self._thread: threading.Thread | None = None
 

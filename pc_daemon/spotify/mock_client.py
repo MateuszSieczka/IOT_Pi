@@ -183,6 +183,10 @@ class MockSpotifyClient:
         with self._lock:
             return self._authenticated
 
+    @property
+    def user(self) -> SpotifyUser:
+        return self._user
+
     def get_user(self) -> SpotifyUser:
         with self._lock:
             self._require_auth_locked()

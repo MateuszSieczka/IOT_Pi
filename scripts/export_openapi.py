@@ -10,7 +10,7 @@ REPO_ROOT: Final[Path] = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from pc_daemon.api.routes import ApiDeps
+from pc_daemon.api.deps import ApiDeps
 from pc_daemon.api.server import create_app
 
 

@@ -9,6 +9,7 @@ import type {
   MappingInput,
   Profile,
   ProfileInput,
+  SpotifyAccount,
   WsMessage,
 } from "../types/api";
 
@@ -83,6 +84,16 @@ export const apiClient = {
   updateAutomation: (id: number, body: AutomationInput) =>
     request<Automation>(`/api/automations/${id}`, { method: "PUT", body: JSON.stringify(body) }),
   deleteAutomation: (id: number) => request<void>(`/api/automations/${id}`, { method: "DELETE" }),
+
+  getSpotifyAccount: () => request<SpotifyAccount>("/api/spotify/account"),
+  updateSpotifyClientId: (clientId: string) =>
+    request<SpotifyAccount>("/api/spotify/client-id", {
+      method: "PUT",
+      body: JSON.stringify({ client_id: clientId }),
+    }),
+  openSpotifyLogin: () => request<void>("/api/spotify/login", { method: "POST" }),
+  disconnectSpotify: () => request<void>("/api/spotify/login", { method: "DELETE" }),
+  removeSpotifyAccount: () => request<void>("/api/spotify/account", { method: "DELETE" }),
 };
 
 export function connectEventsSocket(onMessage: (msg: WsMessage) => void): () => void {

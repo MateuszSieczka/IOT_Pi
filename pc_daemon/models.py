@@ -46,6 +46,7 @@ class SpotifyMockScenario(StrEnum):
 class WsEventType(StrEnum):
     STATUS = "status"
     RFID = "rfid"
+    SPOTIFY_ACCOUNT = "spotify_account"
 
 
 @dataclass(frozen=True, slots=True)

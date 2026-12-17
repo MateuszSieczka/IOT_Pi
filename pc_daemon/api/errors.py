@@ -4,17 +4,12 @@ from typing import Final
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
-from pc_daemon.services import (
-    ConfigConflictError,
-    ConfigError,
-    ConfigNotFoundError,
-    ConfigRuleError,
-)
+from pc_daemon.errors import ConflictError, NotFoundError, RuleError, ServiceError
 
-_STATUS_BY_ERROR: Final[Mapping[type[ConfigError], int]] = {
-    ConfigNotFoundError: status.HTTP_404_NOT_FOUND,
-    ConfigConflictError: status.HTTP_409_CONFLICT,
-    ConfigRuleError: status.HTTP_400_BAD_REQUEST,
+_STATUS_BY_KIND: Final[Mapping[type[ServiceError], int]] = {
+    NotFoundError: status.HTTP_404_NOT_FOUND,
+    ConflictError: status.HTTP_409_CONFLICT,
+    RuleError: status.HTTP_400_BAD_REQUEST,
 }
 
 
@@ -26,6 +21,6 @@ def _respond_with(status_code: int) -> Callable[[Request, Exception], JSONRespon
 
 
 def register_error_handlers(app: FastAPI) -> None:
-    """Translate configuration errors raised by services into HTTP responses."""
-    for error, status_code in _STATUS_BY_ERROR.items():
-        app.add_exception_handler(error, _respond_with(status_code))
+    """Translate refusals reported by services, including their subclasses, into responses."""
+    for kind, status_code in _STATUS_BY_KIND.items():
+        app.add_exception_handler(kind, _respond_with(status_code))

@@ -1,12 +1,14 @@
-# Spotify — plan integracji
+# Spotify
 
-Integracja zakłada konto **Spotify Premium** (wymagane przez Spotify Web API do sterowania odtwarzaniem) oraz aplikację w **Spotify Developer Dashboard** z zarejestrowanym Redirect URI:
+Potrzebne są aplikacja w **Spotify Developer Dashboard** i konto, którym użytkownik loguje się w Gizmo:
 
-```text
-http://127.0.0.1:8765/api/spotify/callback
-```
+- Aplikację zakłada osoba ze **Spotify Premium** i dodaje w User Management najwyżej 5 innych kont. Jej `Client ID` wpisuje się w zakładce `Spotify`; nie jest tajny, a `Client Secret` nie jest używany.
+- Adres powrotu w aplikacji (Spotify nie przyjmuje `localhost`):
 
-*(Spotify blokuje `http://localhost`; w Development Mode konta testowe — maks. 5 — muszą być na allowliście aplikacji).*
+  ```text
+  http://127.0.0.1:8765/api/spotify/callback
+  ```
+- Sterowanie odtwarzaniem wymaga Premium także na koncie, którym się logujemy. Bez niego Gizmo pokazuje `Needs Premium`.
 
 ---
 
@@ -16,17 +18,20 @@ http://127.0.0.1:8765/api/spotify/callback
 - **`pc_daemon/mood.py`** — klasyfikacja nastroju z czujników; wynik trafia do silnika, API i rekomendacji Spotify.
 - **`shared/`** — typowane tematy i payloady MQTT (rozszerzenie `protocol.py` i `mqtt_topics.py`).
 - **`pi_device/`** — cykliczny odczyt czujników w wątku tła (`EnvironmentSensorBackend`) oraz `SpotifyApp(GizmoApp)` renderujące kompaktowe UI na OLED 96×64 i wysyłające komendy po MQTT. Zero sekretów i zero zapytań HTTP na RPi.
-- **`web_ui/`** — zakładka `Spotify`: łączenie/rozłączanie konta, konfiguracja `Client ID`, podgląd telemetrii + wykrytego nastroju, polecane playlisty i urządzenia.
+- **`web_ui/`** — zakładka `Spotify`: `Client ID`, połączenie, rozłączenie i usunięcie konta. Odtwarzacza, playlist i urządzeń celowo nie powtarza, bo do tego jest Gizmo.
 
 ---
 
 ## Przepływ end-to-end
 
-### 1. Autoryzacja (OAuth 2.0 + PKCE, jednorazowa)
-1. Użytkownik klika **„Połącz ze Spotify”** w `web_ui` lub **Zielony (`Login`)** w aplikacji `SPOTIFY` na RPi.
-2. `pc_daemon` generuje PKCE (`code_verifier`/`code_challenge` + `state`, bez `Client Secret`) i otwiera domyślną przeglądarkę systemową na stronie logowania Spotify.
-3. Spotify przekierowuje na `http://127.0.0.1:8765/api/spotify/callback` w FastAPI (`pc_daemon`).
-4. `pc_daemon` wymienia `code` na `access_token` + `refresh_token`, zapisuje je lokalnie w `%LOCALAPPDATA%/Gizmo/` (lub Windows Credential Manager) i automatycznie odświeża przed wygaśnięciem (nadpisując rotowany `refresh_token`).
+### 1. Konto (OAuth 2.0 + PKCE)
+1. Użytkownik klika **Connect** w `web_ui` lub **Zielony (`Login`)** na RPi. `pc_daemon` otwiera stronę logowania Spotify w przeglądarce systemowej na PC.
+2. Spotify wraca na `/api/spotify/callback` z jednorazowym kodem. Daemon sprawdza `state` (link działa raz i 10 minut), wymienia kod na tokeny i pobiera nazwę konta.
+3. **Token dostępu** (godzina) jest tylko w pamięci i odnawia się minutę przed końcem. **Token odświeżania** trafia do Menedżera poświadczeń Windows (`Gizmo/Spotify`), razem z nazwą konta i datą logowania.
+4. Logowanie jest ważne 180 dni i odnawianie tego nie przedłuża. Gdy Spotify odpowie `invalid_grant`, daemon usuwa tokeny i prosi o ponowne połączenie. Przy chwilowej awarii tokeny zostają.
+5. **Disconnect** wylogowuje i zostawia historię uczenia. **Remove account** usuwa także historię tego konta. Zmiana `Client ID` wylogowuje.
+
+Kod: `oauth.py` (PKCE i tokeny), `session.py` (odnawianie), `credentials.py` i `windows_credentials.py` (przechowywanie), `oauth_account.py` (konto), `http_client.py` (Web API), `factory.py` (składanie: konto prawdziwe lub mock). Przenosiny na inny system wymagają podmiany tylko `windows_credentials.py`.
 
 ### 2. Czujniki → Nastrój (`Environment` → `Mood`)
 1. `pi_device` w wątku tła co 30–60 s czyta czujnik **BME280** (I2C `0x76`: temperatura, ciśnienie, wilgotność) i publikuje `PiTopics.ENVIRONMENT` (`gizmo/in/environment`, `retain=True`).
@@ -40,7 +45,8 @@ Bez ręcznego przypisywania playlist i bez dopasowywania po słowach kluczowych 
 - Poniżej sekcji polecanych dostępne są zwykłe playlisty z konta (`GET /v1/me/playlists`).
 
 ### 4. Sterowanie i wybór urządzenia
-1. **Polling:** gdy `pi_mode == AppMode.SPOTIFY`, `pc_daemon` co 2–3 s pyta `GET /v1/me/player` i publikuje zmiany na `PcTopics.SPOTIFY_STATE`. Poza trybem `SPOTIFY` polling jest spowolniony lub ograniczony do wykrywania kontekstu uczenia.
+1. **Polling:** w trybie `SPOTIFY` co 2,5 s, poza nim co 15 s. Lista urządzeń jest czytana najwyżej co 10 s, jeśli gra znane urządzenie. Po `429` daemon milknie na czas z `Retry-After`, bez usypiania wątku.
+   Spotify przez chwilę po komendzie podaje stary stan, dlatego daemon pamięta oczekiwany wynik przez 3 s (`expected_playback.py`) i sprawdza stan ponownie po 1 s.
 2. **Wykonanie `play` / `play_playlist`:** `pc_daemon` sprawdza `GET /v1/me/player/devices`:
    - **Jest aktywne urządzenie (`is_active=True`)** → od razu `PUT /v1/me/player/play?device_id=...`.
    - **Brak aktywnego, ale są widoczne urządzenia** → `pc_daemon` zapisuje `pending_action` i otwiera na RPi wybór urządzenia; po zatwierdzeniu Zielonym natychmiast uruchamia oczekującą playlistę. Oczekująca akcja przepada po `cancel_pending` albo gdy urządzenie stanie się aktywne w inny sposób.

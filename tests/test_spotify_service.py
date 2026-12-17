@@ -15,10 +15,12 @@ from pc_daemon.spotify import (
     MockSpotifyClient,
     SpotifyClientError,
     SpotifyContext,
+    SpotifyPlayback,
     SpotifyService,
     SpotifyUser,
 )
-from pc_daemon.spotify.service import COMMAND_FAILED_FEEDBACK
+from pc_daemon.spotify.client import SpotifyPremiumRequiredError
+from pc_daemon.spotify.service import COMMAND_FAILED_FEEDBACK, PREMIUM_REQUIRED_FEEDBACK
 from pc_daemon.storage import Database, list_spotify_play_history
 from shared.mqtt_client import MqttPublisher
 from shared.mqtt_topics import PayloadT, PcOwner, PcTopics, TopicSpec
@@ -396,6 +398,103 @@ def test_every_playback_command_is_answered_with_state(db: Database) -> None:
     # A failed choice ends the waiting instead of leaving the Pi on the device list
     assert answer(SpotifySelectDeviceCmd(device_id="mock-phone")) == [SpotifyStatus.IDLE]
     assert answer(SpotifyCancelPendingCmd()) == [SpotifyStatus.IDLE]
+
+
+class SlowlyReportingClient(MockSpotifyClient):
+    """Like Spotify, keeps reporting the previous state for a moment after a command."""
+
+    def __init__(self) -> None:
+        super().__init__(initial_volume=50)
+        self.play("mock-pc", "spotify:playlist:mock-cozy-1")
+        self.device_reads = 0
+        self._reported = super().get_playback()
+
+    def catch_up(self) -> None:
+        self._reported = super().get_playback()
+
+    def get_playback(self) -> SpotifyPlayback | None:
+        return self._reported
+
+    def get_devices(self) -> tuple[SpotifyDeviceItem, ...]:
+        self.device_reads += 1
+        return super().get_devices()
+
+    def real_volume(self) -> int | None:
+        playback = super().get_playback()
+        return playback.volume_percent if playback is not None else None
+
+
+def test_commands_are_visible_before_spotify_reports_them(db: Database) -> None:
+    client = SlowlyReportingClient()
+    service = SpotifyService(
+        client=client, database=db, publisher=FakePublisher(), volume_debounce_s=0.0
+    )
+    service.poll_once(now=0.0)
+
+    # Every turn starts from the volume set before, not from the outdated report
+    for now in (1.0, 1.4, 1.8):
+        service.execute_command(SpotifyVolumeDeltaCmd(delta=1), now=now)
+        service.tick(now=now)
+    assert (client.real_volume(), service.get_state().volume_percent) == (65, 65)
+
+    service.execute_command(SpotifyPlayPauseCmd(), now=2.0)
+    assert service.get_state().status == SpotifyStatus.PAUSED
+    service.execute_command(SpotifyPlayPauseCmd(), now=2.2)
+    assert service.get_state().status == SpotifyStatus.PLAYING
+
+    # If Spotify never confirms a change, its own report wins in the end
+    service.execute_command(SpotifyPlayPauseCmd(), now=3.0)
+    service.poll_once(now=20.0)
+    assert service.get_state().status == SpotifyStatus.PLAYING
+    assert service.get_state().volume_percent == 50
+
+
+def test_result_of_command_is_checked_again_soon(db: Database) -> None:
+    client = SlowlyReportingClient()
+    service = SpotifyService(client=client, database=db, publisher=FakePublisher())
+    service.poll_once(now=0.0)
+    first_track = service.get_state().track_name
+
+    service.execute_command(SpotifyNextCmd(), now=1.0)
+    assert service.get_state().track_name == first_track
+    client.catch_up()
+    service.tick(now=1.5)
+    assert service.get_state().track_name == first_track
+    service.tick(now=2.0)
+    assert service.get_state().track_name != first_track
+
+
+def test_devices_are_read_less_often_than_playback(db: Database) -> None:
+    client = SlowlyReportingClient()
+    service = SpotifyService(client=client, database=db, publisher=FakePublisher())
+    for now in (0.0, 2.5, 5.0, 7.5):
+        service.poll_once(now=now)
+    assert client.device_reads == 1
+    service.poll_once(now=10.0)
+    assert client.device_reads == 2
+
+    # Music moved to another device, so the known list is outdated
+    client.transfer_playback("mock-phone", play=True)
+    client.catch_up()
+    service.poll_once(now=11.0)
+    assert client.device_reads == 3
+    assert service.get_devices().items[1].is_active
+
+
+def test_missing_premium_is_explained_on_the_pi(db: Database) -> None:
+    class FreeAccountClient(MockSpotifyClient):
+        def next_track(self, device_id: str | None = None) -> None:
+            raise SpotifyPremiumRequiredError("Premium required", status_code=403)
+
+    feedbacks: list[FeedbackPayload] = []
+    service = SpotifyService(
+        client=FreeAccountClient(),
+        database=db,
+        publisher=FakePublisher(),
+        on_feedback=feedbacks.append,
+    )
+    service.execute_command(SpotifyNextCmd(), now=1.0)
+    assert feedbacks == [PREMIUM_REQUIRED_FEEDBACK]
 
 
 def test_worker_survives_unexpected_errors_and_reports_failed_command(db: Database) -> None:

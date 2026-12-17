@@ -4,10 +4,11 @@ import { AppsPanel } from "./components/AppsPanel";
 import { AutomationsPanel } from "./components/AutomationsPanel";
 import { MappingsPanel } from "./components/MappingsPanel";
 import { ProfilesPanel } from "./components/ProfilesPanel";
+import { SpotifyPanel } from "./components/SpotifyPanel";
 import { StatusBar } from "./components/StatusBar";
 import { useGizmoViewModel } from "./viewmodels/useGizmoViewModel";
 
-type Tab = "mappings" | "profiles" | "apps" | "automations";
+type Tab = "mappings" | "profiles" | "apps" | "automations" | "spotify";
 
 export function App() {
   const vm = useGizmoViewModel();
@@ -33,7 +34,7 @@ export function App() {
       />
 
       <div className="tabs">
-        {(["mappings", "profiles", "apps", "automations"] as const).map((t) => (
+        {(["mappings", "profiles", "apps", "automations", "spotify"] as const).map((t) => (
           <button
             key={t}
             type="button"
@@ -84,6 +85,15 @@ export function App() {
               onCreate={vm.createAutomation}
               onUpdate={vm.updateAutomation}
               onDelete={vm.deleteAutomation}
+            />
+          )}
+          {tab === "spotify" && (
+            <SpotifyPanel
+              account={vm.spotifyAccount}
+              onSaveClientId={vm.saveSpotifyClientId}
+              onConnect={vm.connectSpotify}
+              onDisconnect={vm.disconnectSpotify}
+              onRemove={vm.removeSpotifyAccount}
             />
           )}
         </>

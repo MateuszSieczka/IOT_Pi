@@ -36,6 +36,11 @@ def migrations_dir() -> Path:
     return resource_root() / "pc_daemon" / "storage" / "migrations"
 
 
+def templates_dir() -> Path:
+    """Return the directory containing HTML pages served by the API itself."""
+    return resource_root() / "pc_daemon" / "api" / "templates"
+
+
 def app_icon_path() -> Path:
     """Return the path to the Windows .ico application icon."""
     return resource_root() / "packaging" / "assets" / "gizmo.ico"

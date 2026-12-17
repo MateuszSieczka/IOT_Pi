@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Literal, TypeAlias
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -11,6 +12,7 @@ from pc_daemon.models import (
     WsEventType,
 )
 from pc_daemon.mood import PressureTrend
+from pc_daemon.spotify.account import SpotifyAccountState
 from pc_daemon.steps import ActionStep
 from shared.controls import RESERVED_SYSTEM_SLOTS, MappingSlot
 from shared.protocol import AppMode, EnvironmentPayload, SpotifyMood
@@ -54,6 +56,26 @@ class StatusDTO(BaseModel):
     last_rfid_uid: str | None
     environment: EnvironmentPayload | None = None
     vibe: VibeDTO | None = None
+
+
+class SpotifyClientIdDTO(_ApiInput):
+    client_id: str | None = Field(default=None, max_length=128, pattern=r"^[A-Za-z0-9]*$")
+
+    @field_validator("client_id")
+    @classmethod
+    def _empty_client_id_to_none(cls, value: str | None) -> str | None:
+        return value or None
+
+
+class SpotifyAccountDTO(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    state: SpotifyAccountState
+    redirect_uri: str
+    client_id: str | None
+    display_name: str | None
+    login_valid_until: datetime | None
+    simulated: bool
 
 
 class ProfileIn(_ApiInput):
@@ -158,4 +180,9 @@ class RfidWsMessage(BaseModel):
     data: RfidEventDTO
 
 
-WsMessage: TypeAlias = StatusWsMessage | RfidWsMessage
+class SpotifyAccountWsMessage(BaseModel):
+    event: Literal[WsEventType.SPOTIFY_ACCOUNT] = WsEventType.SPOTIFY_ACCOUNT
+    data: SpotifyAccountDTO
+
+
+WsMessage: TypeAlias = StatusWsMessage | RfidWsMessage | SpotifyAccountWsMessage

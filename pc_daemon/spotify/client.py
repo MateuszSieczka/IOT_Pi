@@ -15,6 +15,10 @@ class SpotifyClientError(RuntimeError):
         self.status_code = status_code
 
 
+class SpotifyPremiumRequiredError(SpotifyClientError):
+    """Raised when controlling playback is refused to an account without Premium."""
+
+
 @dataclass(frozen=True, slots=True)
 class SpotifyUser:
     """Identity of the currently authenticated Spotify account."""

@@ -164,6 +164,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/spotify/account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Spotify Account */
+        get: operations["get_spotify_account_api_spotify_account_get"];
+        put?: never;
+        post?: never;
+        /** Remove Spotify Account */
+        delete: operations["remove_spotify_account_api_spotify_account_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/spotify/client-id": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Spotify Client Id */
+        put: operations["update_spotify_client_id_api_spotify_client_id_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/spotify/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Open Spotify Login */
+        post: operations["open_spotify_login_api_spotify_login_post"];
+        /** Disconnect Spotify */
+        delete: operations["disconnect_spotify_api_spotify_login_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/status": {
         parameters: {
             query?: never;
@@ -581,6 +634,30 @@ export interface components {
          * @enum {string}
          */
         SpecialKey: "ctrl" | "shift" | "alt" | "win" | "tab" | "enter" | "esc" | "space" | "backspace" | "delete" | "up" | "down" | "left" | "right" | "media_play_pause" | "media_next" | "media_previous" | "media_volume_up" | "media_volume_down" | "media_volume_mute" | "f1" | "f2" | "f3" | "f4" | "f5" | "f6" | "f7" | "f8" | "f9" | "f10" | "f11" | "f12";
+        /** SpotifyAccountDTO */
+        SpotifyAccountDTO: {
+            /** Client Id */
+            client_id: string | null;
+            /** Display Name */
+            display_name: string | null;
+            /** Login Valid Until */
+            login_valid_until: string | null;
+            /** Redirect Uri */
+            redirect_uri: string;
+            /** Simulated */
+            simulated: boolean;
+            state: components["schemas"]["SpotifyAccountState"];
+        };
+        /**
+         * SpotifyAccountState
+         * @enum {string}
+         */
+        SpotifyAccountState: "not_configured" | "disconnected" | "login_expired" | "connected";
+        /** SpotifyClientIdDTO */
+        SpotifyClientIdDTO: {
+            /** Client Id */
+            client_id?: string | null;
+        };
         /**
          * SpotifyMood
          * @enum {string}
@@ -1131,6 +1208,113 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    get_spotify_account_api_spotify_account_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpotifyAccountDTO"];
+                };
+            };
+        };
+    };
+    remove_spotify_account_api_spotify_account_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_spotify_client_id_api_spotify_client_id_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpotifyClientIdDTO"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpotifyAccountDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    open_spotify_login_api_spotify_login_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    disconnect_spotify_api_spotify_login_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

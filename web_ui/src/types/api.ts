@@ -38,6 +38,8 @@ export type SpotifyMood = Schemas["SpotifyMood"];
 export type PressureTrend = Schemas["PressureTrend"];
 export type VibeStatus = Schemas["VibeDTO"];
 export type DaemonStatus = Schemas["StatusDTO"];
+export type SpotifyAccount = Schemas["SpotifyAccountDTO"];
+export type SpotifyAccountState = Schemas["SpotifyAccountState"];
 export type Profile = Schemas["ProfileOut"];
 export type ProfileInput = Schemas["ProfileIn"];
 export type AppConfig = Schemas["AppOut"];
@@ -47,10 +49,11 @@ export type MappingInput = Schemas["MappingIn"];
 export type Automation = Schemas["AutomationOut"];
 export type AutomationInput = Schemas["AutomationIn"];
 
-// WebSocket envelope (not part of REST OpenAPI; payload reuses generated DaemonStatus)
+// WebSocket envelope (not part of REST OpenAPI; payloads reuse generated types)
 export type WsMessage =
   | { event: "status"; data: DaemonStatus }
-  | { event: "rfid"; data: { uid: string } };
+  | { event: "rfid"; data: { uid: string } }
+  | { event: "spotify_account"; data: SpotifyAccount };
 
 // --- UI display metadata (checked exhaustively against generated union types) ---
 

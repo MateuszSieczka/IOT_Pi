@@ -23,6 +23,7 @@ datas: list[tuple[str, str]] = [
     (str(WEB_UI_DIST), "web_ui/dist"),
     (str(REPO_ROOT / "pc_daemon" / "alembic.ini"), "pc_daemon"),
     (str(REPO_ROOT / "pc_daemon" / "storage" / "migrations"), "pc_daemon/storage/migrations"),
+    (str(REPO_ROOT / "pc_daemon" / "api" / "templates"), "pc_daemon/api/templates"),
     (str(ICON_PATH), "packaging/assets"),
 ]
 binaries: list[tuple[str, str]] = []

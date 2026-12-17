@@ -13,8 +13,10 @@ from pc_daemon.spotify.client import (
     SpotifyClient,
     SpotifyClientError,
     SpotifyPlayback,
+    SpotifyPremiumRequiredError,
     SpotifyUser,
 )
+from pc_daemon.spotify.expected_playback import ExpectedPlayback
 from pc_daemon.spotify.recommender import (
     DiscoveryCache,
     PlaybackHistoryTracker,
@@ -52,11 +54,16 @@ logger = logging.getLogger(__name__)
 
 ACTIVE_POLL_INTERVAL_S: Final[float] = 2.5
 BACKGROUND_POLL_INTERVAL_S: Final[float] = 15.0
+# Spotify needs a moment to report the result of a command, e.g. the next track.
+RECHECK_DELAY_S: Final[float] = 1.0
+# The playback state already names the active device, so the full list is read less often.
+DEVICES_MAX_AGE_S: Final[float] = 10.0
 VOLUME_DEBOUNCE_S: Final[float] = 0.20
 OPEN_PC_WAIT_S: Final[float] = 6.0
 OPEN_PC_POLL_STEP_S: Final[float] = 0.5
 WORKER_TICK_S: Final[float] = 0.1
 COMMAND_FAILED_FEEDBACK: Final[FeedbackPayload] = FeedbackPayload(text="Spotify error", ok=False)
+PREMIUM_REQUIRED_FEEDBACK: Final[FeedbackPayload] = FeedbackPayload(text="Needs Premium", ok=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -157,6 +164,9 @@ class SpotifyService:
         self._volume_flush_at: float | None = None
         self._rotation_step: int = 0
         self._last_poll_at: float = -1e9
+        self._recheck_at: float | None = None
+        self._devices_read_at: float = -1e9
+        self._expected = ExpectedPlayback()
         self._user: SpotifyUser | None = None
         # None means "not fetched yet", as opposed to an account without any playlists.
         self._user_playlists_cache: tuple[SpotifyPlaylistItem, ...] | None = None
@@ -223,6 +233,8 @@ class SpotifyService:
                 self._pending_action = None
                 self._pending_volume_delta = 0
                 self._volume_flush_at = None
+                self._expected.clear()
+                self._devices_read_at = -1e9
                 self._tracker.reset()
                 self._discovery_cache.invalidate()
                 self._forget_account()
@@ -233,6 +245,9 @@ class SpotifyService:
         ts = self._clock() if now is None else now
         if self._volume_flush_at is not None and ts >= self._volume_flush_at:
             self._flush_volume(now=ts)
+
+        if self._recheck_at is not None and ts >= self._recheck_at:
+            self.poll_once(now=ts)
 
         interval = (
             self._active_poll_interval_s
@@ -286,7 +301,7 @@ class SpotifyService:
                     self.poll_once(now=ts, refresh_playlists=True, force_publish=True)
         except SpotifyClientError as exc:
             logger.warning("Spotify command %s failed: %s", cmd.action.value, exc)
-            self._emit_feedback(COMMAND_FAILED_FEEDBACK)
+            self._report_failure(exc)
             self.poll_once(now=ts)
         if self._published_state is None:
             self._update_state(self._state)
@@ -301,6 +316,7 @@ class SpotifyService:
         """Poll Spotify playback/devices, record >30s listening habits, and publish MQTT diffs."""
         ts = self._clock() if now is None else now
         self._last_poll_at = ts
+        self._recheck_at = None
 
         client = self._active_client()
         if client is None:
@@ -309,8 +325,8 @@ class SpotifyService:
             return
 
         try:
-            playback = client.get_playback()
-            devices = client.get_devices()
+            playback = self._read_playback(client, now=ts)
+            devices = self._read_devices(client, playback, now=ts)
         except SpotifyClientError as exc:
             logger.warning("Spotify poll failed: %s", exc)
             return
@@ -334,6 +350,33 @@ class SpotifyService:
         )
         if should_refresh_lists:
             self._refresh_playlists(force_publish=force_publish)
+
+    def _read_playback(self, client: SpotifyClient, *, now: float) -> SpotifyPlayback | None:
+        playback = client.get_playback()
+        return self._expected.correct(playback, now=now) if playback is not None else None
+
+    def _read_devices(
+        self, client: SpotifyClient, playback: SpotifyPlayback | None, *, now: float
+    ) -> tuple[SpotifyDeviceItem, ...]:
+        known_active = next((d.id for d in self._devices.items if d.is_active), None)
+        still_valid = (
+            playback is not None
+            and playback.device_id is not None
+            and playback.device_id == known_active
+            and now - self._devices_read_at < DEVICES_MAX_AGE_S
+        )
+        return self._devices.items if still_valid else self._fetch_devices(client, now=now)
+
+    def _fetch_devices(
+        self, client: SpotifyClient, *, now: float
+    ) -> tuple[SpotifyDeviceItem, ...]:
+        devices = client.get_devices()
+        self._devices_read_at = now
+        return devices
+
+    def _poll_after_command(self, *, now: float) -> None:
+        self.poll_once(now=now)
+        self._recheck_at = now + RECHECK_DELAY_S
 
     def _run(self) -> None:
         self._run_guarded(partial(self.poll_once, refresh_playlists=True, force_publish=True))
@@ -410,15 +453,16 @@ class SpotifyService:
         self._emit_feedback(FeedbackPayload(text="Link in Web UI", ok=False))
 
     def _handle_play_pause(self, client: SpotifyClient, *, now: float) -> None:
-        playback = client.get_playback()
+        playback = self._read_playback(client, now=now)
         if playback is not None and playback.is_playing:
             client.pause(playback.device_id)
-            self.poll_once(now=now)
+            self._expected.expect(now=now, is_playing=False)
+            self._poll_after_command(now=now)
             return
         self._play_or_choose_device(client, context_uri=None, now=now)
 
     def _handle_skip(self, client: SpotifyClient, *, forward: bool, now: float) -> None:
-        devices = client.get_devices()
+        devices = self._fetch_devices(client, now=now)
         active = next((d for d in devices if d.is_active), None)
         if active is None:
             self._emit_feedback(FeedbackPayload(text="No active dev", ok=False))
@@ -427,7 +471,7 @@ class SpotifyService:
             client.next_track(active.id)
         else:
             client.previous_track(active.id)
-        self.poll_once(now=now)
+        self._poll_after_command(now=now)
 
     def _flush_volume(self, *, now: float) -> None:
         delta = self._pending_volume_delta
@@ -439,17 +483,17 @@ class SpotifyService:
 
         if delta != 0:
             try:
-                self._change_volume(client, delta)
+                self._change_volume(client, delta, now=now)
             except SpotifyClientError as exc:
                 logger.warning("Spotify volume update failed: %s", exc)
-                self._emit_feedback(COMMAND_FAILED_FEEDBACK)
+                self._report_failure(exc)
 
         # The Pi previews the new volume until a state message arrives, so always send one.
         self._published_state = None
-        self.poll_once(now=now)
+        self._poll_after_command(now=now)
 
-    def _change_volume(self, client: SpotifyClient, delta: int) -> None:
-        playback = client.get_playback()
+    def _change_volume(self, client: SpotifyClient, delta: int, *, now: float) -> None:
+        playback = self._read_playback(client, now=now)
         base_vol = (
             playback.volume_percent
             if playback is not None and playback.volume_percent is not None
@@ -458,18 +502,18 @@ class SpotifyService:
         device_id = playback.device_id if playback is not None else None
         target = max(0, min(100, base_vol + delta * SPOTIFY_VOLUME_STEP_PCT))
         client.set_volume(target, device_id)
+        self._expected.expect(now=now, volume_percent=target)
 
     def _play_or_choose_device(
         self, client: SpotifyClient, *, context_uri: str | None, now: float
     ) -> None:
-        devices = client.get_devices()
+        devices = self._fetch_devices(client, now=now)
         self._update_devices(SpotifyDevicesPayload(items=devices))
 
         active = next((d for d in devices if d.is_active), None)
         if active is not None:
             self._pending_action = None
-            client.play(active.id, context_uri=context_uri)
-            self.poll_once(now=now)
+            self._start_playback(client, active.id, context_uri, now=now)
             return
 
         self._pending_action = _PendingPlayAction(context_uri=context_uri)
@@ -482,13 +526,17 @@ class SpotifyService:
         pending = self._pending_action
         self._pending_action = None
         if pending is not None:
-            client.play(device_id, context_uri=pending.context_uri)
-        else:
-            client.transfer_playback(
-                device_id,
-                play=(self._state.status == SpotifyStatus.PLAYING),
-            )
-        self.poll_once(now=now)
+            self._start_playback(client, device_id, pending.context_uri, now=now)
+            return
+        client.transfer_playback(device_id, play=(self._state.status == SpotifyStatus.PLAYING))
+        self._poll_after_command(now=now)
+
+    def _start_playback(
+        self, client: SpotifyClient, device_id: str, context_uri: str | None, *, now: float
+    ) -> None:
+        client.play(device_id, context_uri=context_uri)
+        self._expected.expect(now=now, is_playing=True)
+        self._poll_after_command(now=now)
 
     def _handle_open_pc_app(self, client: SpotifyClient, *, now: float) -> None:
         launcher = self._launch_pc_app or _default_launch_spotify_pc
@@ -497,18 +545,17 @@ class SpotifyService:
             return
 
         deadline = self._clock() + self._open_pc_wait_s
-        devices = client.get_devices()
+        devices = self._fetch_devices(client, now=now)
         while not devices and self._clock() < deadline:
             self._sleep(OPEN_PC_POLL_STEP_S)
-            devices = client.get_devices()
+            devices = self._fetch_devices(client, now=now)
 
         self._update_devices(SpotifyDevicesPayload(items=devices))
         if devices and self._pending_action is not None:
             target = next((d for d in devices if d.is_active), devices[0])
             pending = self._pending_action
             self._pending_action = None
-            client.play(target.id, context_uri=pending.context_uri)
-            self.poll_once(now=now)
+            self._start_playback(client, target.id, pending.context_uri, now=now)
         else:
             self.poll_once(now=now)
 
@@ -698,6 +745,10 @@ class SpotifyService:
         self._update_state(self._state, force_publish=True)
         self._update_playlists(self._playlists, force_publish=True)
         self._update_devices(self._devices, force_publish=True)
+
+    def _report_failure(self, error: SpotifyClientError) -> None:
+        needs_premium = isinstance(error, SpotifyPremiumRequiredError)
+        self._emit_feedback(PREMIUM_REQUIRED_FEEDBACK if needs_premium else COMMAND_FAILED_FEEDBACK)
 
     def _emit_feedback(self, feedback: FeedbackPayload) -> None:
         if self._on_feedback is not None:

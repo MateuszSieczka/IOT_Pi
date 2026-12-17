@@ -1,6 +1,8 @@
 from enum import StrEnum
 from typing import TypeVar
 
+from pc_daemon.errors import ConflictError, NotFoundError, RuleError
+
 _T = TypeVar("_T")
 
 
@@ -21,25 +23,21 @@ class ConfigConflict(StrEnum):
     UNKNOWN_PROFILE = "Invalid profile_id"
 
 
-class ConfigError(Exception):
-    """A configuration change was refused; the message is safe to show to the user."""
-
-
-class ConfigNotFoundError(ConfigError):
+class ConfigNotFoundError(NotFoundError):
     """The edited entity does not exist."""
 
     def __init__(self, entity: ConfigEntity) -> None:
         super().__init__(f"{entity.value} not found")
 
 
-class ConfigConflictError(ConfigError):
+class ConfigConflictError(ConflictError):
     """The change collides with other stored data."""
 
     def __init__(self, conflict: ConfigConflict) -> None:
         super().__init__(conflict.value)
 
 
-class ConfigRuleError(ConfigError):
+class ConfigRuleError(RuleError):
     """The change would break a configuration rule."""
 
 

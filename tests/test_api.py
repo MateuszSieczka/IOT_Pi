@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from pc_daemon.api import WsHub, create_app
-from pc_daemon.api.routes import ApiDeps
+from pc_daemon.api.deps import ApiDeps
 from pc_daemon.config import (
     SpotifyConfig,
     load_broker_config,
@@ -23,6 +23,8 @@ from pc_daemon.models import SpotifyMockScenario
 from pc_daemon.mood import MoodClassifier
 from pc_daemon.plugins import PluginRegistry
 from pc_daemon.services import ConfigServices
+from pc_daemon.spotify import MockSpotifyClient
+from pc_daemon.spotify.mock_account import MockSpotifyAccount
 from pc_daemon.storage import Database
 from shared.mqtt_client import MqttPublisher, MqttRouter
 from shared.mqtt_topics import PayloadT, PcOwner, PiTopics, TopicSpec
@@ -57,6 +59,9 @@ def test_api_crud_openapi_and_websocket(tmp_path: Path) -> None:
     deps = ApiDeps(
         config=ConfigServices.create(db, on_changed=lambda: engine.post(ReloadDbEvent())),
         engine=engine,
+        spotify=MockSpotifyAccount(
+            MockSpotifyClient(), redirect_uri="", database=db, on_change=lambda: None
+        ),
         ws_hub=ws_hub,
         get_broker=lambda: (broker_host, broker_port),
         set_broker=set_broker,

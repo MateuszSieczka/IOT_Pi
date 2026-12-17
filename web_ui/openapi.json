@@ -1036,6 +1036,94 @@
         "title": "SpecialKey",
         "type": "string"
       },
+      "SpotifyAccountDTO": {
+        "properties": {
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "login_valid_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Login Valid Until"
+          },
+          "redirect_uri": {
+            "title": "Redirect Uri",
+            "type": "string"
+          },
+          "simulated": {
+            "title": "Simulated",
+            "type": "boolean"
+          },
+          "state": {
+            "$ref": "#/components/schemas/SpotifyAccountState"
+          }
+        },
+        "required": [
+          "state",
+          "redirect_uri",
+          "client_id",
+          "display_name",
+          "login_valid_until",
+          "simulated"
+        ],
+        "title": "SpotifyAccountDTO",
+        "type": "object"
+      },
+      "SpotifyAccountState": {
+        "enum": [
+          "not_configured",
+          "disconnected",
+          "login_expired",
+          "connected"
+        ],
+        "title": "SpotifyAccountState",
+        "type": "string"
+      },
+      "SpotifyClientIdDTO": {
+        "properties": {
+          "client_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
+          }
+        },
+        "title": "SpotifyClientIdDTO",
+        "type": "object"
+      },
       "SpotifyMood": {
         "enum": [
           "cozy",
@@ -1830,6 +1918,91 @@
           }
         },
         "summary": "Update Broker"
+      }
+    },
+    "/api/spotify/account": {
+      "delete": {
+        "operationId": "remove_spotify_account_api_spotify_account_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Remove Spotify Account"
+      },
+      "get": {
+        "operationId": "get_spotify_account_api_spotify_account_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpotifyAccountDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Spotify Account"
+      }
+    },
+    "/api/spotify/client-id": {
+      "put": {
+        "operationId": "update_spotify_client_id_api_spotify_client_id_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpotifyClientIdDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpotifyAccountDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Spotify Client Id"
+      }
+    },
+    "/api/spotify/login": {
+      "delete": {
+        "operationId": "disconnect_spotify_api_spotify_login_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Disconnect Spotify"
+      },
+      "post": {
+        "operationId": "open_spotify_login_api_spotify_login_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Open Spotify Login"
       }
     },
     "/api/status": {

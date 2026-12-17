@@ -1,8 +1,6 @@
-from collections.abc import Callable
-from dataclasses import dataclass
-
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, status
 
+from pc_daemon.api.deps import ApiDeps
 from pc_daemon.api.schemas import (
     AppIn,
     AppOut,
@@ -17,19 +15,7 @@ from pc_daemon.api.schemas import (
     StatusWsMessage,
     VibeDTO,
 )
-from pc_daemon.api.ws_hub import WsHub
-from pc_daemon.engine import DaemonEngine
-from pc_daemon.services import ConfigServices
-
-
-@dataclass(frozen=True, slots=True)
-class ApiDeps:
-    config: ConfigServices
-    engine: DaemonEngine
-    ws_hub: WsHub
-    get_broker: Callable[[], tuple[str, int]]
-    set_broker: Callable[[str, int], None]
-    on_show_window: Callable[[], None] | None = None
+from pc_daemon.api.spotify_routes import register_spotify_routes
 
 
 def build_status_dto(deps: ApiDeps) -> StatusDTO:
@@ -163,4 +149,5 @@ def create_router(deps: ApiDeps) -> APIRouter:
     _register_app_routes(router, deps)
     _register_mapping_routes(router, deps)
     _register_automation_routes(router, deps)
+    register_spotify_routes(router, deps)
     return router
