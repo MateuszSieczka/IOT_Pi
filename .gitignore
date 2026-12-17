@@ -13,5 +13,6 @@ dist/
 build/
 *.egg-info/
 gizmo.toml
+webview2/
 web_ui/node_modules/
 web_ui/dist/
