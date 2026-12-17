@@ -4,7 +4,7 @@ from typing import Any
 import pytest
 from fake_apps import GREEN, GREEN_DOUBLE, GREEN_LONG, RED, create_context
 
-from pi_device.apps.base import APP_MENU_HINT, AppContext, Hints
+from pi_device.apps.base import APP_MENU_HINT, AppContext, Hint, Hints
 from pi_device.apps.views import (
     Action,
     Actions,
@@ -132,7 +132,7 @@ def test_disabled_action_has_no_hint_and_does_nothing() -> None:
     view = RecordingView({MappingSlot.GREEN_SHORT: ActionId.GO_HOME})
     assert view.on_input(GREEN) == Reaction("left", GoHome())
     view.impossible = {ActionId.GO_HOME}
-    assert view.get_hints().green == ""
+    assert view.get_hints().green is None
     assert view.on_input(GREEN) == Reaction()
 
 
@@ -146,9 +146,11 @@ def test_app_does_not_start_with_a_forgotten_action() -> None:
 
 
 def test_hints_follow_controls() -> None:
-    controls = {MappingSlot.GREEN_SHORT: ActionId.OPEN_LIST, MappingSlot.RED_SHORT: ActionId.BACK}
-    assert RecordingView(controls).get_hints() == Hints(green="open_list", red="back")
-    assert RecordingView({}).get_hints() == Hints(green="", red=APP_MENU_HINT)
+    controls = {MappingSlot.GREEN_SHORT: ActionId.OPEN_LIST, MappingSlot.RED_DOUBLE: ActionId.BACK}
+    assert RecordingView(controls).get_hints() == Hints(
+        green=Hint("open_list"), red=Hint("back", InlineIcon.DOUBLE_PRESS)
+    )
+    assert RecordingView({}).get_hints() == Hints(red=APP_MENU_HINT)
 
 
 def test_view_app_navigates_sends_commands_and_prepares_only_new_views() -> None:
@@ -225,7 +227,7 @@ def test_menu_lists_actions_by_input_then_unbound_then_apps(menu: MenuHarness) -
         ("go_home", None),
         ("Apps", Symbol(InlineIcon.HOLD, COLOR_RED)),
     ]
-    assert menu.app.get_hints(menu.ctx) == Hints(green="OK", red="Back")
+    assert menu.app.get_hints(menu.ctx) == Hints(green=Hint("OK"), red=Hint("Back"))
 
 
 def test_menu_performs_selected_action_and_closes(menu: MenuHarness) -> None:

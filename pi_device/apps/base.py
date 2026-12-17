@@ -13,14 +13,21 @@ from shared.mqtt_topics import PiOwner
 from shared.profile_protocol import Profile
 from shared.protocol import AppMode, FeedbackPayload
 
+
+@dataclass(frozen=True, slots=True)
+class Hint:
+    text: str
+    icon: InlineIcon = InlineIcon.PRESS
+
+
 # Hint for views where the red button only opens the app menu.
-APP_MENU_HINT: Final[str] = "Hold:Apps"
+APP_MENU_HINT: Final[Hint] = Hint("Apps", InlineIcon.HOLD)
 
 
 @dataclass(frozen=True, slots=True)
 class Hints:
-    green: str = ""
-    red: str = ""
+    green: Hint | None = None
+    red: Hint | None = None
 
 
 @dataclass(frozen=True, slots=True)

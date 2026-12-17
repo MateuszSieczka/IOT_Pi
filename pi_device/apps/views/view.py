@@ -1,16 +1,26 @@
 from abc import ABC, abstractmethod
 from collections.abc import Iterable, Mapping
-from typing import Generic, TypeAlias
+from typing import Final, Generic, TypeAlias
 
-from pi_device.apps.base import APP_MENU_HINT, Hints
+from pi_device.apps.base import APP_MENU_HINT, Hint, Hints
 from pi_device.apps.views.action import ActionIdT, Actions, CommandT, Reaction
 from pi_device.apps.views.navigation import ViewIdT
 from pi_device.input_events import ButtonEvent, EncoderEvent, InputEvent
+from pi_device.ui.icons import InlineIcon
 from pi_device.ui.layout import Element
 from shared.completeness import require_all
 from shared.controls import GREEN_HINT_SLOTS, RED_HINT_SLOTS, MappingSlot
 
 Controls: TypeAlias = Mapping[MappingSlot, ActionIdT]
+
+_SLOT_ICONS: Final[Mapping[MappingSlot, InlineIcon]] = {
+    MappingSlot.GREEN_SHORT: InlineIcon.PRESS,
+    MappingSlot.GREEN_DOUBLE: InlineIcon.DOUBLE_PRESS,
+    MappingSlot.GREEN_LONG: InlineIcon.HOLD,
+    MappingSlot.RED_SHORT: InlineIcon.PRESS,
+    MappingSlot.RED_DOUBLE: InlineIcon.DOUBLE_PRESS,
+    MappingSlot.RED_LONG: InlineIcon.HOLD,
+}
 
 
 class View(ABC, Generic[ActionIdT, ViewIdT, CommandT]):
@@ -63,12 +73,12 @@ class View(ABC, Generic[ActionIdT, ViewIdT, CommandT]):
         """Return the input that performs the action directly, if there is one."""
         return next((slot for slot in MappingSlot if self._controls.get(slot) == action_id), None)
 
-    def _hint(self, slots: Iterable[MappingSlot]) -> str:
-        action_id = self._bound_to(slots)
-        if action_id is None:
-            return ""
-        action = self.actions()[action_id]
-        return action.label if action.enabled else ""
+    def _hint(self, slots: Iterable[MappingSlot]) -> Hint | None:
+        slot = next((slot for slot in slots if slot in self._controls), None)
+        if slot is None:
+            return None
+        action = self.actions()[self._controls[slot]]
+        return Hint(action.label, _SLOT_ICONS[slot]) if action.enabled else None
 
     def _bound_to(self, slots: Iterable[MappingSlot]) -> ActionIdT | None:
         return next((self._controls[slot] for slot in slots if slot in self._controls), None)

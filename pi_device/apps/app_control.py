@@ -1,6 +1,6 @@
 from typing import Any, Final
 
-from pi_device.apps.base import AppContext, GizmoApp, Hints
+from pi_device.apps.base import APP_MENU_HINT, AppContext, GizmoApp, Hint, Hints
 from pi_device.color import RgbColor
 from pi_device.input_events import ButtonEvent, EncoderEvent, InputEvent
 from pi_device.ui.icons import Icon, InlineIcon
@@ -55,4 +55,7 @@ class AppControlApp(GizmoApp):
         return Column(tuple(lines))
 
     def get_hints(self, ctx: AppContext) -> Hints:
-        return Hints(green=self._state.green_hint, red=self._state.red_hint)
+        return Hints(
+            green=Hint(self._state.green_hint) if self._state.green_hint else None,
+            red=Hint(self._state.red_hint) if self._state.red_hint else APP_MENU_HINT,
+        )
