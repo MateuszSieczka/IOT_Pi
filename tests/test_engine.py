@@ -12,8 +12,8 @@ from pc_daemon.engine import (
     MqttConnectionEvent,
     ReloadDbEvent,
 )
+from pc_daemon.mood import MoodClassifier, PressureTrend
 from pc_daemon.plugins.base import ActionPlugin, ExecutionContext, PluginRegistry
-from pc_daemon.spotify import MoodClassifier, PressureTrend
 from pc_daemon.steps import (
     ActionStep,
     AudioSetMuteStep,

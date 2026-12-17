@@ -12,7 +12,8 @@ http://127.0.0.1:8765/api/spotify/callback
 
 ## Podział odpowiedzialności
 
-- **`pc_daemon/spotify/`** — jedyny klient Spotify Web API (**`httpx` zamiast `spotipy`**): OAuth 2.0 PKCE, zapis i automatyczne odświeżanie tokenów, klasyfikacja nastroju z czujników, historia odsłuchów w SQLite, generowanie rekomendacji, obsługa komend i wybór urządzenia.
+- **`pc_daemon/spotify/`** — jedyny klient Spotify Web API (**`httpx` zamiast `spotipy`**): OAuth 2.0 PKCE, zapis i automatyczne odświeżanie tokenów, historia odsłuchów w SQLite, generowanie rekomendacji, obsługa komend i wybór urządzenia.
+- **`pc_daemon/mood.py`** — klasyfikacja nastroju z czujników; wynik trafia do silnika, API i rekomendacji Spotify.
 - **`shared/`** — typowane tematy i payloady MQTT (rozszerzenie `protocol.py` i `mqtt_topics.py`).
 - **`pi_device/`** — cykliczny odczyt czujników w wątku tła (`EnvironmentSensorBackend`) oraz `SpotifyApp(GizmoApp)` renderujące kompaktowe UI na OLED 96×64 i wysyłające komendy po MQTT. Zero sekretów i zero zapytań HTTP na RPi.
 - **`web_ui/`** — zakładka `Spotify`: łączenie/rozłączanie konta, konfiguracja `Client ID`, podgląd telemetrii + wykrytego nastroju, polecane playlisty i urządzenia.

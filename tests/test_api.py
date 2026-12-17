@@ -19,8 +19,8 @@ from pc_daemon.config import (
 )
 from pc_daemon.dispatcher import ActionDispatcher
 from pc_daemon.engine import CallbackEvent, DaemonEngine
+from pc_daemon.mood import MoodClassifier
 from pc_daemon.plugins import PluginRegistry
-from pc_daemon.spotify import MoodClassifier
 from pc_daemon.storage import Database
 from shared.mqtt_client import MqttPublisher, MqttRouter
 from shared.mqtt_topics import PayloadT, PcOwner, PiTopics, TopicSpec

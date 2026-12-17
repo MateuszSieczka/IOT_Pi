@@ -14,8 +14,8 @@ from pc_daemon.models import (
     Profile,
     TriggerType,
 )
+from pc_daemon.mood import MoodAssessment, MoodClassifier
 from pc_daemon.plugins.base import ExecutionContext
-from pc_daemon.spotify import MoodAssessment, MoodClassifier
 from shared.mqtt_client import MqttPublisher, MqttRoute
 from shared.mqtt_topics import PcOwner, PcTopics, PiTopics
 from shared.protocol import (

@@ -3,7 +3,7 @@ from typing import Literal, TypeAlias
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from pc_daemon.models import RESERVED_SYSTEM_SLOTS, MappingSlot, TriggerType, WsEventType
-from pc_daemon.spotify import PressureTrend
+from pc_daemon.mood import PressureTrend
 from pc_daemon.steps import ActionStep
 from shared.protocol import AppMode, EnvironmentPayload, SpotifyMood
 

@@ -9,10 +9,9 @@ from pydantic import BaseModel
 
 from pc_daemon.__main__ import _to_spotify_context
 from pc_daemon.engine import RuntimeStatus
+from pc_daemon.mood import MoodAssessment, PressureTrend
 from pc_daemon.spotify import (
     MockSpotifyClient,
-    MoodAssessment,
-    PressureTrend,
     SpotifyContext,
     SpotifyService,
     SpotifyUser,

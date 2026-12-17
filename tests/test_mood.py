@@ -2,7 +2,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from pc_daemon.spotify import (
+from pc_daemon.mood import (
     MoodClassifier,
     MoodProfile,
     MoodRegistry,
