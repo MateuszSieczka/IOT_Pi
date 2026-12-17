@@ -27,6 +27,7 @@
   border-radius: var(--radius-sm);
 }
 .step-index { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-subtle); min-width: 22px; }
+.step-row input[type="number"] { width: 76px; }
 .step-remove { margin-left: auto; }
 
 .key-readout {

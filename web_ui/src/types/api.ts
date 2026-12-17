@@ -14,6 +14,8 @@ export type ActionStep = Schemas["MappingOut"]["steps"][number];
 export type PluginName = ActionStep["plugin"];
 
 export type BrokerSettings = Schemas["BrokerSettingsDTO"];
+export type AppMode = Schemas["AppMode"];
+export type Mood = Schemas["Mood"];
 export type PressureTrend = Schemas["PressureTrend"];
 export type DaemonStatus = Schemas["StatusDTO"];
 export type SpotifyAccount = Schemas["SpotifyAccountPayload"];

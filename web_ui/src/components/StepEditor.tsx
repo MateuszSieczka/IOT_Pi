@@ -1,5 +1,5 @@
 import type { ActionStep, AppConfig, AudioTarget, PluginName } from "../types/api";
-import { AUDIO_SPECIAL_TARGETS } from "../types/labels";
+import { ACTION_LABELS, AUDIO_SPECIAL_TARGETS, PLUGIN_LABELS } from "../types/labels";
 import {
   DEFAULT_AUDIO_TARGET,
   STEP_TEMPLATES,
@@ -27,6 +27,11 @@ function selectValueToTarget(value: string): AudioTarget {
   return { kind: "active" };
 }
 
+function clampPercent(raw: number, min: number, max: number): number {
+  const clamped = Math.min(max, Math.max(min, Math.round(raw) || min));
+  return clamped / 100;
+}
+
 export function StepEditor({ steps, apps, onChange }: Props) {
   const replaceStep = (idx: number, nextStep: ActionStep) => {
     onChange(steps.map((s, i) => (i === idx ? nextStep : s)));
@@ -50,9 +55,9 @@ export function StepEditor({ steps, apps, onChange }: Props) {
             value={step.plugin}
             onChange={(e) => replaceStep(idx, templatesOf(e.target.value as PluginName)[0])}
           >
-            {Object.keys(STEP_TEMPLATES).map((plugin) => (
+            {(Object.keys(STEP_TEMPLATES) as PluginName[]).map((plugin) => (
               <option key={plugin} value={plugin}>
-                {plugin}
+                {PLUGIN_LABELS[plugin]}
               </option>
             ))}
           </select>
@@ -63,7 +68,7 @@ export function StepEditor({ steps, apps, onChange }: Props) {
           >
             {templatesOf(step.plugin).map(({ action }) => (
               <option key={action} value={action}>
-                {action}
+                {ACTION_LABELS[action]}
               </option>
             ))}
           </select>
@@ -114,16 +119,17 @@ function StepParamsInput({
 function DelayParamsInput({ step, onChange }: ParamsProps<StepOf<"delay">>) {
   return (
     <label className="row">
-      <span className="muted">ms</span>
       <input
         type="number"
         size={6}
         min={0}
+        step={50}
         value={step.params?.ms ?? 0}
         onChange={(e) =>
           onChange({ ...step, params: { ms: Math.max(0, Number(e.target.value) || 0) } })
         }
       />
+      <span className="muted">ms</span>
     </label>
   );
 }
@@ -218,40 +224,46 @@ function AudioParamsInput({
       </select>
 
       {step.action === "change_volume" && (
-        <input
-          type="number"
-          step="0.01"
-          min={0.01}
-          max={1}
-          size={5}
-          value={step.params?.step ?? 0.05}
-          onChange={(e) =>
-            onChange({
-              ...step,
-              params: {
-                target: currentTarget,
-                delta: step.params?.delta ?? 1,
-                step: Number(e.target.value),
-              },
-            })
-          }
-        />
+        <label className="row">
+          <input
+            type="number"
+            min={1}
+            max={100}
+            step={1}
+            size={4}
+            value={Math.round((step.params?.step ?? 0.05) * 100)}
+            onChange={(e) =>
+              onChange({
+                ...step,
+                params: {
+                  target: currentTarget,
+                  delta: step.params?.delta ?? 1,
+                  step: clampPercent(Number(e.target.value), 1, 100),
+                },
+              })
+            }
+          />
+          <span className="muted">%</span>
+        </label>
       )}
       {step.action === "set_volume" && (
-        <input
-          type="number"
-          step="0.05"
-          min={0}
-          max={1}
-          size={5}
-          value={step.params.level}
-          onChange={(e) =>
-            onChange({
-              ...step,
-              params: { ...step.params, level: Number(e.target.value) },
-            })
-          }
-        />
+        <label className="row">
+          <input
+            type="number"
+            min={0}
+            max={100}
+            step={5}
+            size={4}
+            value={Math.round(step.params.level * 100)}
+            onChange={(e) =>
+              onChange({
+                ...step,
+                params: { ...step.params, level: clampPercent(Number(e.target.value), 0, 100) },
+              })
+            }
+          />
+          <span className="muted">%</span>
+        </label>
       )}
       {step.action === "set_mute" && (
         <label className="checkbox-label">

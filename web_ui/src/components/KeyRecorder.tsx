@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 
+import { formatKey } from "../types/formatStep";
+
 const MODIFIER_KEYS = new Set(["Control", "Shift", "Alt", "Meta"]);
 
 const BROWSER_KEY_MAP: Record<string, string> = {
@@ -24,26 +26,6 @@ const BROWSER_KEY_MAP: Record<string, string> = {
   AudioVolumeDown: "media_volume_down",
   AudioVolumeMute: "media_volume_mute",
 };
-
-const TAP_PRESETS = [
-  "media_play_pause",
-  "media_next",
-  "media_previous",
-  "media_volume_up",
-  "media_volume_down",
-  "media_volume_mute",
-  "tab",
-  "esc",
-  "win",
-] as const;
-
-const COMBO_PRESETS: ReadonlyArray<{ label: string; keys: string[] }> = [
-  { label: "ctrl + t", keys: ["ctrl", "t"] },
-  { label: "ctrl + w", keys: ["ctrl", "w"] },
-  { label: "ctrl + tab", keys: ["ctrl", "tab"] },
-  { label: "ctrl + shift + tab", keys: ["ctrl", "shift", "tab"] },
-  { label: "alt + tab", keys: ["alt", "tab"] },
-];
 
 function normalizeKey(e: KeyboardEvent): string | null {
   if (e.key in BROWSER_KEY_MAP) {
@@ -121,7 +103,13 @@ export function KeyRecorder(props: Props) {
   }, [recording, props]);
 
   const displayValue =
-    props.mode === "tap" ? props.value || "none" : props.value.join(" + ") || "none";
+    props.mode === "tap"
+      ? props.value
+        ? formatKey(props.value)
+        : "None"
+      : props.value.length > 0
+        ? props.value.map(formatKey).join(" + ")
+        : "None";
 
   return (
     <>
@@ -131,37 +119,6 @@ export function KeyRecorder(props: Props) {
       <button type="button" className="btn btn--sm" onClick={() => setRecording((r) => !r)}>
         {recording ? "Cancel" : "Record"}
       </button>
-
-      {props.mode === "tap" ? (
-        <select
-          value=""
-          onChange={(e) => {
-            if (e.target.value) props.onChange(e.target.value);
-          }}
-        >
-          <option value="">Special key…</option>
-          {TAP_PRESETS.map((k) => (
-            <option key={k} value={k}>
-              {k}
-            </option>
-          ))}
-        </select>
-      ) : (
-        <select
-          value=""
-          onChange={(e) => {
-            const preset = COMBO_PRESETS.find((p) => p.label === e.target.value);
-            if (preset) props.onChange([...preset.keys]);
-          }}
-        >
-          <option value="">Preset combo…</option>
-          {COMBO_PRESETS.map((p) => (
-            <option key={p.label} value={p.label}>
-              {p.label}
-            </option>
-          ))}
-        </select>
-      )}
     </>
   );
 }

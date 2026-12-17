@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import type { DaemonStatus, PressureTrend, SpotifyAccount } from "../types/api";
+import { APP_MODE_LABELS, MOOD_LABELS } from "../types/labels";
 import { CardIcon, GizmoMark, MusicIcon, SettingsIcon, SlidersIcon } from "./Icons";
 import "./Sidebar.css";
 
@@ -60,7 +61,7 @@ export function Sidebar({
         </div>
         <span className={`badge ${piOnline ? "badge--ok" : "badge--off"}`}>
           <span className={`dot ${piOnline ? "dot--green" : "dot--red"}`} />
-          {piOnline ? status?.pi_mode : "Offline"}
+          {piOnline && status ? APP_MODE_LABELS[status.pi_mode] : "Offline"}
         </span>
       </div>
 
@@ -133,7 +134,7 @@ export function Sidebar({
             <div className="telemetry-row">
               <span className="telemetry-label">Vibe</span>
               <span className="telemetry-value" title={status.vibe.reason}>
-                <strong>{status.vibe.mood}</strong>
+                <strong>{MOOD_LABELS[status.vibe.mood]}</strong>
               </span>
             </div>
           )}

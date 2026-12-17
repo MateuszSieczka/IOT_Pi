@@ -15,15 +15,15 @@ const KEY_DISPLAY: Record<string, string> = {
   down: "↓",
   left: "←",
   right: "→",
-  media_play_pause: "Play/Pause",
-  media_next: "Next Track",
-  media_previous: "Prev Track",
-  media_volume_up: "Vol +",
-  media_volume_down: "Vol −",
+  media_play_pause: "Play / Pause",
+  media_next: "Next track",
+  media_previous: "Previous track",
+  media_volume_up: "Volume +",
+  media_volume_down: "Volume −",
   media_volume_mute: "Mute",
 };
 
-function formatKey(key: string): string {
+export function formatKey(key: string): string {
   if (key in KEY_DISPLAY) return KEY_DISPLAY[key];
   if (key.length === 1) return key.toUpperCase();
   if (/^f([1-9]|1[0-2])$/i.test(key)) return key.toUpperCase();
@@ -69,11 +69,11 @@ export function formatStep(step: ActionStep, apps: AppConfig[]): string {
           return `Volume ${pct}% · ${target}`;
         }
         case "play_pause":
-          return `Play/Pause · ${target}`;
+          return `Play / Pause · ${target}`;
         case "next":
-          return `Next · ${target}`;
+          return `Next track · ${target}`;
         case "previous":
-          return `Previous · ${target}`;
+          return `Previous track · ${target}`;
       }
       break;
     }
