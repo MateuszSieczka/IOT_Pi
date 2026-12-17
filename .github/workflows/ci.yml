@@ -27,7 +27,10 @@ jobs:
           uv pip install --python .venv\Scripts\python.exe -e ".[pc,pi,dev]"
 
       - name: Lint (ruff)
-        run: .venv\Scripts\ruff check pc_daemon pi_device shared tests packaging
+        run: .venv\Scripts\ruff check .
+
+      - name: Check types (mypy)
+        run: .venv\Scripts\mypy
 
       - name: Run tests (pytest)
         run: .venv\Scripts\pytest

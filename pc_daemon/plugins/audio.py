@@ -44,7 +44,7 @@ def _init_com_thread() -> None:
 
 
 def matches_media_session(process_name: str, app_user_model_id: str) -> bool:
-    """Match an .exe name against a Windows SMTC AUMID (e.g. TIDALPlayer.exe -> com.squirrel.TIDAL)."""
+    """Match an .exe name against a Windows SMTC AUMID, e.g. TIDALPlayer.exe and TIDAL."""
     stem = process_name.lower().removesuffix(".exe")
     # Extract the app segment (after '\' path, '!' UWP suffix, or final '.' in reverse-DNS IDs).
     app_name = (
@@ -165,7 +165,7 @@ class AudioPlugin(ActionPlugin[AudioStep]):
         target: AudioTarget,
         active_process: str,
     ) -> MediaSession | None:
-        """Select target SMTC session, falling back to current session only for ActiveAudioTarget."""
+        """Select the target SMTC session; only ActiveAudioTarget falls back to the current one."""
         match target:
             case MasterAudioTarget():
                 return manager.get_current_session()

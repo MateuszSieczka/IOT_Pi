@@ -77,3 +77,39 @@ testpaths = ["tests"]
 [tool.ruff]
 target-version = "py311"
 line-length = 100
+
+[tool.ruff.lint]
+extend-select = ["E501", "I"]
+
+[tool.mypy]
+strict = true
+mypy_path = "tests"
+files = ["pc_daemon", "pi_device", "shared", "scripts", "packaging/build_windows.py", "tests"]
+
+[[tool.mypy.overrides]]
+# Libraries published without type information
+module = [
+    "bme280",
+    "luma.*",
+    "mfrc522",
+    "psutil",
+    "pycaw.*",
+    "pynput.*",
+    "pystray",
+    "RPi.*",
+    "win32api",
+    "win32con",
+    "win32gui",
+    "win32process",
+]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# Generates its modules while running, so its own types are incomplete
+module = "comtypes.*"
+follow_imports = "skip"
+
+[[tool.mypy.overrides]]
+# Tests compare the same property before and after a change, which mypy takes for a mistake
+module = ["test_spotify_account", "test_spotify_player"]
+strict_equality = false

@@ -181,7 +181,12 @@ class DaemonApplication:
         self._api_server.start()
         self._mqtt.start(self._router.topics)
         self._watcher.start()
-        logger.info("%s %s started — dashboard at %s", APP_NAME, get_app_version(), self._cfg.dashboard_url)
+        logger.info(
+            "%s %s started — dashboard at %s",
+            APP_NAME,
+            get_app_version(),
+            self._cfg.dashboard_url,
+        )
 
         signal.signal(signal.SIGINT, lambda *_: self._request_shutdown())
         signal.signal(signal.SIGTERM, lambda *_: self._request_shutdown())

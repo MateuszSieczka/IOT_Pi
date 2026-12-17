@@ -64,7 +64,7 @@ class RpiInputBackend(InputBackend):
             initial_b=GPIO.input(self._pins.encoder_left),
         )
 
-        # Encoder uses edge interrupts without bouncetime so rapid Gray-code edges are never dropped.
+        # Encoder uses edge interrupts without bouncetime, so quick Gray-code edges are not lost.
         # Buttons are polled and debounced in _timer_loop to avoid RPi.GPIO edge/bouncetime desync.
         GPIO.add_event_detect(
             self._pins.encoder_left,

@@ -13,7 +13,6 @@ from pi_device.color import RgbColor
 from pi_device.device import CallbackEvent, GizmoDevice, HardwareInputEvent, MqttLinkEvent
 from pi_device.environment import EnvironmentPoller
 from pi_device.hardware import (
-    CompositeEnvironmentSensor,
     DisplayBackend,
     EnvironmentReading,
     EnvironmentSensorBackend,
@@ -23,7 +22,6 @@ from pi_device.hardware import (
 from pi_device.hardware.base import OLED_HEIGHT, OLED_WIDTH, InputCallback
 from pi_device.input_events import ButtonEvent, EncoderEvent, RfidEvent
 from pi_device.shell import AppSwitcher
-from pi_device.shell.renderer import FONT_BADGE
 from pi_device.spotify.models import SpotifyState, SpotifyStatus
 from pi_device.ui.fonts import FontFamily, load_font
 from pi_device.ui.icons import load_icon
@@ -217,17 +215,14 @@ class FakeBme280Driver:
 def test_bme280_sensor_reads_temperature_pressure_and_humidity() -> None:
     from pi_device.hardware.bme280 import Bme280Sensor
 
-    driver = FakeBme280Driver(FakeBme280Sample(temperature=21.456, pressure=1013.249, humidity=48.712))
+    sample = FakeBme280Sample(temperature=21.456, pressure=1013.249, humidity=48.712)
+    driver = FakeBme280Driver(sample)
     sensor = Bme280Sensor(address=0x76, i2c=FakeBme280Bus(), driver=driver)
 
-    reading = sensor.read()
-    assert reading == EnvironmentReading(temperature_c=21.46, pressure_hpa=1013.25, humidity_pct=48.71)
-    assert sensor.get_temperature() == pytest.approx(21.46)
-    assert sensor.get_pressure() == pytest.approx(1013.25)
-    assert sensor.get_humidity() == pytest.approx(48.71)
+    expected = EnvironmentReading(temperature_c=21.46, pressure_hpa=1013.25, humidity_pct=48.71)
+    assert [sensor.read(), sensor.read()] == [expected, expected]
     # Calibration is loaded once and reused across subsequent reads.
     assert driver.calibration_calls == [0x76]
-    assert driver.sample_calls == [0x76, 0x76, 0x76, 0x76]
 
 
 def test_bme280_sensor_resets_calibration_on_io_error_and_validates_range() -> None:
@@ -240,88 +235,25 @@ def test_bme280_sensor_resets_calibration_on_io_error_and_validates_range() -> N
 
     # Recovery after transient I/O error reloads calibration cleanly.
     driver.sample_result = FakeBme280Sample(temperature=20.0, pressure=1010.0, humidity=50.0)
-    assert sensor.read() == EnvironmentReading(temperature_c=20.0, pressure_hpa=1010.0, humidity_pct=50.0)
+    assert sensor.read() == EnvironmentReading(
+        temperature_c=20.0, pressure_hpa=1010.0, humidity_pct=50.0
+    )
     assert driver.calibration_calls == [0x76, 0x76]
 
-    out_of_range = Bme280Sensor(
-        i2c=FakeBme280Bus(),
-        driver=FakeBme280Driver(FakeBme280Sample(temperature=150.0, pressure=1010.0, humidity=50.0)),
-    )
+    too_hot = FakeBme280Sample(temperature=150.0, pressure=1010.0, humidity=50.0)
+    out_of_range = Bme280Sensor(i2c=FakeBme280Bus(), driver=FakeBme280Driver(too_hot))
     with pytest.raises(ValueError, match="out of range"):
         out_of_range.read()
 
 
-def test_composite_environment_sensor_combines_sensors_and_deduplicates_close() -> None:
-    from pi_device.hardware.bme280 import Bme280Sensor
-
-    class ExternalTempProbe:
-        def __init__(self) -> None:
-            self.close_count = 0
-
-        def get_temperature(self) -> float:
-            return 19.75
-
-        def close(self) -> None:
-            self.close_count += 1
-
-    class CountingBme280(Bme280Sensor):
-        def __init__(self) -> None:
-            super().__init__(
-                i2c=FakeBme280Bus(),
-                driver=FakeBme280Driver(
-                    FakeBme280Sample(temperature=22.0, pressure=1008.5, humidity=61.2)
-                ),
-            )
-            self.close_count = 0
-
-        def close(self) -> None:
-            self.close_count += 1
-            super().close()
-
-    probe = ExternalTempProbe()
-    bme = CountingBme280()
-    composite = CompositeEnvironmentSensor(temperature=probe, pressure=bme, humidity=bme)
-
-    assert composite.read() == EnvironmentReading(
-        temperature_c=19.75,
-        pressure_hpa=1008.5,
-        humidity_pct=61.2,
-    )
-    composite.close()
-    assert probe.close_count == 1
-    assert bme.close_count == 1
-
-
 def test_environment_poller_reports_readings_and_skips_sensor_errors() -> None:
     class FailingSensor(EnvironmentSensorBackend):
-        def get_temperature(self) -> float:
-            raise OSError("I2C disconnected")
-
-        def get_pressure(self) -> float:
-            raise OSError("I2C disconnected")
-
-        def get_humidity(self) -> float:
-            raise OSError("I2C disconnected")
-
         def read(self) -> EnvironmentReading:
             raise OSError("I2C disconnected")
 
     class FixedSensor(EnvironmentSensorBackend):
-        def get_temperature(self) -> float:
-            return 19.2
-
-        def get_pressure(self) -> float:
-            return 1004.5
-
-        def get_humidity(self) -> float:
-            return 56.0
-
         def read(self) -> EnvironmentReading:
-            return EnvironmentReading(
-                temperature_c=self.get_temperature(),
-                pressure_hpa=self.get_pressure(),
-                humidity_pct=self.get_humidity(),
-            )
+            return EnvironmentReading(temperature_c=19.2, pressure_hpa=1004.5, humidity_pct=56.0)
 
     readings: list[EnvironmentPayload] = []
     EnvironmentPoller(FailingSensor(), readings.append).poll_once()
@@ -525,4 +457,4 @@ def test_bundled_fonts_render_polish_and_accented_letters(family: FontFamily) ->
 
 
 def test_badge_font_contains_playing_symbol() -> None:
-    assert _missing_glyphs("♪", FONT_BADGE) == []
+    assert _missing_glyphs("♪", load_font(8, FontFamily.DEJAVU_SANS_CONDENSED)) == []

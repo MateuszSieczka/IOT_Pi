@@ -7,7 +7,7 @@ from pi_device.color import RgbColor
 from pi_device.ui.icons import InlineIcon
 from pi_device.ui.layout.element import Element, ElementPainter, Rect
 from pi_device.ui.layout.symbol import Symbol, paint_symbol
-from pi_device.ui.layout.text import MARGIN_X, Overflow, Text, TextPainter
+from pi_device.ui.layout.text import Overflow, Text, TextPainter
 from pi_device.ui.theme import COLOR_MUTED, COLOR_SEPARATOR
 
 _ICON_GAP: Final[int] = 2
@@ -44,7 +44,7 @@ class StatusLinePainter(ElementPainter[StatusLine]):
 
     def paint(self, draw: ImageDraw, box: Rect, line: StatusLine, now: float) -> float | None:
         x0, y0, x1, y1 = box
-        x = x0 + MARGIN_X
+        x = x0
         last = len(line.items) - 1
         next_frame: float | None = None
         for index, item in enumerate(line.items):
@@ -54,9 +54,9 @@ class StatusLinePainter(ElementPainter[StatusLine]):
                 symbol = Symbol(item.icon, line.color)
                 paint_symbol(draw, symbol, x, y0, y1)
                 x += symbol.width + _ICON_GAP
-            if x >= x1 - MARGIN_X:
+            if x >= x1:
                 break
-            text_box = (x - MARGIN_X, y0, x1, y1)
+            text_box = (x, y0, x1, y1)
             if index == last:
                 text = Text(item.text, color=line.color, overflow=Overflow.SCROLL)
                 next_frame = self._last_text.paint(draw, text_box, text, now)

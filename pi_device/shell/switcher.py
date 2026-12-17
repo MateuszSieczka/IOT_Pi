@@ -65,4 +65,4 @@ class AppSwitcher(View[MenuAction, Any, AppMode]):
         name = Text(
             self._apps[self._selected_index].title, overflow=Overflow.SCROLL, align=Align.CENTER
         )
-        return Column((Carousel(tiles, self._selected_index), name), top=0, bottom=2)
+        return Column((Carousel(tiles, self._selected_index), name), top=0, bottom=2, margin=0)

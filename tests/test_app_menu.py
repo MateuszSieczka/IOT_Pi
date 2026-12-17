@@ -29,7 +29,7 @@ def test_menu_shows_every_app_and_follows_the_encoder() -> None:
 
     def menu(selected: int, name: str) -> Column:
         label = Text(name, overflow=Overflow.SCROLL, align=Align.CENTER)
-        return Column((Carousel(tiles, selected), label), top=0, bottom=2)
+        return Column((Carousel(tiles, selected), label), top=0, bottom=2, margin=0)
 
     switcher = AppSwitcher(apps)
     switcher.open(AppMode.POMODORO)

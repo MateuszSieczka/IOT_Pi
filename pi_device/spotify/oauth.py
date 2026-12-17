@@ -118,7 +118,8 @@ class SpotifyAuthApi:
         error = _read_error(response)
         if error == "invalid_grant":
             return LoginRequired()
-        return TryLater(SpotifyClientError(f"Spotify login failed: {error or response.status_code}"))
+        reason = error or response.status_code
+        return TryLater(SpotifyClientError(f"Spotify login failed: {reason}"))
 
 
 def _read_error(response: httpx.Response) -> str:

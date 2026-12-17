@@ -101,15 +101,6 @@ class SimulatorHost(DisplayBackend, InputBackend, EnvironmentSensorBackend):
     def stop(self) -> None:
         self._on_event = None
 
-    def get_temperature(self) -> float:
-        return self._env_reading.temperature_c
-
-    def get_pressure(self) -> float:
-        return self._env_reading.pressure_hpa
-
-    def get_humidity(self) -> float:
-        return self._env_reading.humidity_pct
-
     def read(self) -> EnvironmentReading:
         return self._env_reading
 

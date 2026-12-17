@@ -1,16 +1,14 @@
 import { useEffect, useState } from "react";
 
-import {
-  MAPPING_SLOT_GROUPS,
-  MAPPING_SLOT_LABELS,
-  RESERVED_SYSTEM_SLOTS,
-  type ActionStep,
-  type AppConfig,
-  type Mapping,
-  type MappingInput,
-  type MappingSlot,
-  type Profile,
+import type {
+  ActionStep,
+  AppConfig,
+  Mapping,
+  MappingInput,
+  MappingSlot,
+  Profile,
 } from "../types/api";
+import { MAPPING_SLOT_GROUPS, MAPPING_SLOT_LABELS } from "../types/labels";
 import { StepEditor } from "./StepEditor";
 
 interface Props {
@@ -109,11 +107,7 @@ export function MappingsPanel({ profiles, apps, mappings, onCreate, onUpdate, on
             {MAPPING_SLOT_GROUPS.map((group) => (
               <optgroup key={group.label} label={group.label}>
                 {group.slots.map((slotVal) => (
-                  <option
-                    key={slotVal}
-                    value={slotVal}
-                    disabled={RESERVED_SYSTEM_SLOTS.has(slotVal)}
-                  >
+                  <option key={slotVal} value={slotVal}>
                     {MAPPING_SLOT_LABELS[slotVal]}
                   </option>
                 ))}

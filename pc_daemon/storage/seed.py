@@ -1,214 +1,46 @@
-from typing import Any
-
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from pc_daemon.models import GLOBAL_APP_PROCESS, TriggerType
-from pc_daemon.steps import (
-    ActionStep,
-    AudioChangeVolumeStep,
-    AudioSetMuteStep,
-    AudioTargetParams,
-    AudioToggleMuteStep,
-    ChangeVolumeParams,
-    ComboParams,
-    DelaySleepStep,
-    KeyboardComboStep,
-    KeyboardTapStep,
-    ProcessAudioTarget,
-    SetMuteParams,
-    SleepParams,
-    SpecialKey,
-    TapParams,
-)
+from pc_daemon.steps import dump_action_steps
 from pc_daemon.storage.orm import AppORM, AutomationORM, MappingORM, ProfileORM
-from shared.controls import MappingSlot
-
-
-def _dump(*steps: ActionStep) -> list[dict[str, Any]]:
-    return [step.model_dump(mode="json") for step in steps]
+from pc_daemon.storage.seed_data import APPS, AUTOMATIONS, MAPPINGS, PROFILES
 
 
 def seed_if_empty(session: Session) -> None:
-    """Populate default profiles, apps, mappings, and automations on first run."""
-    if (session.scalar(select(func.count(ProfileORM.id))) or 0) > 0:
+    """Store the initial configuration on the first run."""
+    if session.scalar(select(func.count(ProfileORM.id))):
         return
 
-    default_profile = ProfileORM(name="Default", rfid_uid="SIM-DEFAULT", is_default=True)
-    work_profile = ProfileORM(name="Work", rfid_uid="SIM-WORK", is_default=False)
-    session.add_all([default_profile, work_profile])
-
-    app_global = AppORM(process_name=GLOBAL_APP_PROCESS, display_name="Desktop")
-    app_chrome = AppORM(process_name="chrome.exe", display_name="Chrome")
-    app_spotify = AppORM(process_name="spotify.exe", display_name="Spotify")
-    app_code = AppORM(process_name="code.exe", display_name="VS Code")
-    app_discord = AppORM(process_name="discord.exe", display_name="Discord")
-    session.add_all([app_global, app_chrome, app_spotify, app_code, app_discord])
+    profiles = {
+        profile.name: ProfileORM(
+            name=profile.name, rfid_uid=profile.rfid_uid, is_default=profile.is_default
+        )
+        for profile in PROFILES
+    }
+    apps = {
+        app.process_name: AppORM(process_name=app.process_name, display_name=app.display_name)
+        for app in APPS
+    }
+    session.add_all([*profiles.values(), *apps.values()])
+    # Gives ids to profiles and apps, which the rest refers to.
     session.flush()
 
     session.add_all(
-        [
-            # Default profile - global fallback
-            MappingORM(
-                profile_id=default_profile.id,
-                app_id=app_global.id,
-                slot=MappingSlot.GREEN_SHORT.value,
-                label="Play",
-                steps=_dump(KeyboardTapStep(params=TapParams(key=SpecialKey.MEDIA_PLAY_PAUSE))),
-            ),
-            MappingORM(
-                profile_id=default_profile.id,
-                app_id=app_global.id,
-                slot=MappingSlot.GREEN_DOUBLE.value,
-                label="Next",
-                steps=_dump(KeyboardTapStep(params=TapParams(key=SpecialKey.MEDIA_NEXT))),
-            ),
-            MappingORM(
-                profile_id=default_profile.id,
-                app_id=app_global.id,
-                slot=MappingSlot.RED_SHORT.value,
-                label="Mute",
-                steps=_dump(AudioToggleMuteStep()),
-            ),
-            MappingORM(
-                profile_id=default_profile.id,
-                app_id=app_global.id,
-                slot=MappingSlot.ENCODER_ROTATE.value,
-                label="Vol",
-                steps=_dump(AudioChangeVolumeStep(params=ChangeVolumeParams(step=0.05))),
-            ),
-            # Default profile - Chrome
-            MappingORM(
-                profile_id=default_profile.id,
-                app_id=app_chrome.id,
-                slot=MappingSlot.GREEN_SHORT.value,
-                label="NewTab",
-                steps=_dump(KeyboardComboStep(params=ComboParams(keys=(SpecialKey.CTRL, "t")))),
-            ),
-            MappingORM(
-                profile_id=default_profile.id,
-                app_id=app_chrome.id,
-                slot=MappingSlot.RED_SHORT.value,
-                label="Close",
-                steps=_dump(KeyboardComboStep(params=ComboParams(keys=(SpecialKey.CTRL, "w")))),
-            ),
-            MappingORM(
-                profile_id=default_profile.id,
-                app_id=app_chrome.id,
-                slot=MappingSlot.ENCODER_ROTATE_CW.value,
-                label="Tabs",
-                steps=_dump(
-                    KeyboardComboStep(params=ComboParams(keys=(SpecialKey.CTRL, SpecialKey.TAB)))
-                ),
-            ),
-            MappingORM(
-                profile_id=default_profile.id,
-                app_id=app_chrome.id,
-                slot=MappingSlot.ENCODER_ROTATE_CCW.value,
-                label="Tabs",
-                steps=_dump(
-                    KeyboardComboStep(
-                        params=ComboParams(keys=(SpecialKey.CTRL, SpecialKey.SHIFT, SpecialKey.TAB))
-                    )
-                ),
-            ),
-            # Default profile - Spotify
-            MappingORM(
-                profile_id=default_profile.id,
-                app_id=app_spotify.id,
-                slot=MappingSlot.GREEN_SHORT.value,
-                label="Play",
-                steps=_dump(KeyboardTapStep(params=TapParams(key=SpecialKey.MEDIA_PLAY_PAUSE))),
-            ),
-            MappingORM(
-                profile_id=default_profile.id,
-                app_id=app_spotify.id,
-                slot=MappingSlot.RED_SHORT.value,
-                label="Mute",
-                steps=_dump(
-                    AudioToggleMuteStep(
-                        params=AudioTargetParams(target=ProcessAudioTarget(process="spotify.exe"))
-                    )
-                ),
-            ),
-            MappingORM(
-                profile_id=default_profile.id,
-                app_id=app_spotify.id,
-                slot=MappingSlot.ENCODER_ROTATE.value,
-                label="Vol",
-                steps=_dump(
-                    AudioChangeVolumeStep(
-                        params=ChangeVolumeParams(
-                            target=ProcessAudioTarget(process="spotify.exe"), step=0.05
-                        )
-                    )
-                ),
-            ),
-            # Default profile - VS Code
-            MappingORM(
-                profile_id=default_profile.id,
-                app_id=app_code.id,
-                slot=MappingSlot.GREEN_SHORT.value,
-                label="Save",
-                steps=_dump(KeyboardComboStep(params=ComboParams(keys=(SpecialKey.CTRL, "s")))),
-            ),
-            MappingORM(
-                profile_id=default_profile.id,
-                app_id=app_code.id,
-                slot=MappingSlot.GREEN_LONG.value,
-                label="Fmt+Sv",
-                steps=_dump(
-                    KeyboardComboStep(
-                        params=ComboParams(keys=(SpecialKey.SHIFT, SpecialKey.ALT, "f"))
-                    ),
-                    DelaySleepStep(params=SleepParams(ms=150)),
-                    KeyboardComboStep(params=ComboParams(keys=(SpecialKey.CTRL, "s"))),
-                ),
-            ),
-            MappingORM(
-                profile_id=default_profile.id,
-                app_id=app_code.id,
-                slot=MappingSlot.RED_SHORT.value,
-                label="Term",
-                steps=_dump(KeyboardComboStep(params=ComboParams(keys=(SpecialKey.CTRL, "`")))),
-            ),
-            # Work profile
-            MappingORM(
-                profile_id=work_profile.id,
-                app_id=app_global.id,
-                slot=MappingSlot.GREEN_SHORT.value,
-                label="MuteMic",
-                steps=_dump(
-                    KeyboardComboStep(
-                        params=ComboParams(keys=(SpecialKey.CTRL, SpecialKey.SHIFT, "m"))
-                    )
-                ),
-            ),
-            MappingORM(
-                profile_id=work_profile.id,
-                app_id=app_global.id,
-                slot=MappingSlot.RED_SHORT.value,
-                label="MuteApp",
-                steps=_dump(AudioToggleMuteStep()),
-            ),
-            MappingORM(
-                profile_id=work_profile.id,
-                app_id=app_global.id,
-                slot=MappingSlot.ENCODER_ROTATE.value,
-                label="Vol",
-                steps=_dump(AudioChangeVolumeStep(params=ChangeVolumeParams(step=0.04))),
-            ),
-            AutomationORM(
-                profile_id=work_profile.id,
-                trigger=TriggerType.PROFILE_ENTER.value,
-                enabled=True,
-                steps=_dump(
-                    AudioSetMuteStep(
-                        params=SetMuteParams(
-                            target=ProcessAudioTarget(process="discord.exe"), muted=True
-                        )
-                    )
-                ),
-            ),
-        ]
+        MappingORM(
+            profile_id=profiles[mapping.profile].id,
+            app_id=apps[mapping.process_name].id,
+            slot=mapping.slot.value,
+            label=mapping.label,
+            steps=dump_action_steps(mapping.steps),
+        )
+        for mapping in MAPPINGS
+    )
+    session.add_all(
+        AutomationORM(
+            profile_id=profiles[automation.profile].id,
+            trigger=automation.trigger.value,
+            enabled=True,
+            steps=dump_action_steps(automation.steps),
+        )
+        for automation in AUTOMATIONS
     )

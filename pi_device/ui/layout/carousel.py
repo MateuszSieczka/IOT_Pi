@@ -100,5 +100,6 @@ def _draw_tile(draw: ImageDraw, box: Rect, tile: Tile, distance: float) -> None:
 
     center_x = (x0 + x1) / 2 + distance * (x1 - x0) * _SPACING_RATIO
     center_y = (y0 + y1) / 2
-    mask = load_icon(tile.icon).resize((size, size), Image.Resampling.LANCZOS).point(lambda v: round(v * opacity))
+    icon = load_icon(tile.icon).resize((size, size), Image.Resampling.LANCZOS)
+    mask = icon.point(lambda value: round(value * opacity))
     draw.bitmap((round(center_x - size / 2), round(center_y - size / 2)), mask, fill=tile.color)

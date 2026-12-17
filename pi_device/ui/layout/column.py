@@ -3,7 +3,14 @@ from dataclasses import dataclass
 from PIL.ImageDraw import ImageDraw
 
 from pi_device.color import RgbColor
-from pi_device.ui.layout.element import Element, ElementPainter, Rect, ScreenArea, earliest
+from pi_device.ui.layout.element import (
+    MARGIN_X,
+    Element,
+    ElementPainter,
+    Rect,
+    ScreenArea,
+    earliest,
+)
 from pi_device.ui.layout.text import Text, TextStyle
 from pi_device.ui.theme import COLOR_MUTED, COLOR_TEXT
 
@@ -16,6 +23,7 @@ class Column(Element):
     top: int = 2
     gap: int = 0
     bottom: int = 0
+    margin: int = MARGIN_X
 
     def create_painter(self) -> "ColumnPainter":
         return ColumnPainter()
@@ -37,7 +45,8 @@ class ColumnPainter(ElementPainter[Column]):
         frames: list[float | None] = []
         for area, child in zip(self._areas, children, strict=True):
             height = child.height if child.height is not None else free_height
-            frames.append(area.paint(draw, (x0, y, x1, y + height), child, now))
+            child_box = (x0 + column.margin, y, x1 - column.margin, y + height)
+            frames.append(area.paint(draw, child_box, child, now))
             y += height + column.gap
         return earliest(frames)
 

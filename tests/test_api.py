@@ -73,8 +73,9 @@ def test_api_crud_openapi_and_websocket(tmp_path: Path) -> None:
 
             router = MqttRouter(engine.routes())
             env = EnvironmentPayload(temperature_c=22.5, pressure_hpa=1015.2, humidity_pct=46.0)
+            measured = env.model_dump_json()
             engine.handle_event(
-                CallbackEvent(lambda: router.dispatch(PiTopics.ENVIRONMENT.name, env.model_dump_json()))
+                CallbackEvent(lambda: router.dispatch(PiTopics.ENVIRONMENT.name, measured))
             )
             vibe = MoodPayload(
                 mood=Mood.FOCUS,

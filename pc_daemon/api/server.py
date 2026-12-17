@@ -55,7 +55,8 @@ def create_app(deps: ApiDeps, static_dir: Path | None = DEFAULT_STATIC_DIR) -> F
             return HTMLResponse(
                 "<h3>Gizmo API running</h3>"
                 "<p>OpenAPI docs: <a href='/docs'>/docs</a></p>"
-                "<p>Build web UI: <code>cd web_ui &amp;&amp; npm install &amp;&amp; npm run build</code></p>"
+                "<p>Build web UI: "
+                "<code>cd web_ui &amp;&amp; npm install &amp;&amp; npm run build</code></p>"
             )
 
     return app

@@ -2,11 +2,14 @@
 
 from abc import ABC, abstractmethod
 from collections.abc import Iterable
-from typing import Any, Generic, TypeAlias, TypeVar
+from typing import Any, Final, Generic, TypeAlias, TypeVar
 
 from PIL.ImageDraw import ImageDraw
 
 Rect: TypeAlias = tuple[int, int, int, int]
+
+# Free space that containers leave between their content and the edges of the screen.
+MARGIN_X: Final[int] = 3
 
 ElementT = TypeVar("ElementT", bound="Element")
 

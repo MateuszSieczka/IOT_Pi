@@ -531,7 +531,8 @@ export interface components {
             label: string;
             /** Profile Id */
             profile_id: number;
-            slot: components["schemas"]["MappingSlot"];
+            /** @enum {string} */
+            slot: "green:short" | "green:long" | "green:double" | "red:short" | "red:double" | "encoder:rotate" | "encoder:rotate_cw" | "encoder:rotate_ccw";
             /** Steps */
             steps: (components["schemas"]["KeyboardTapStep"] | components["schemas"]["KeyboardComboStep"] | components["schemas"]["KeyboardTextStep"] | components["schemas"]["AudioChangeVolumeStep"] | components["schemas"]["AudioSetVolumeStep"] | components["schemas"]["AudioToggleMuteStep"] | components["schemas"]["AudioSetMuteStep"] | components["schemas"]["AudioPlayPauseStep"] | components["schemas"]["AudioNextStep"] | components["schemas"]["AudioPreviousStep"] | components["schemas"]["DelaySleepStep"])[];
         };
@@ -548,7 +549,8 @@ export interface components {
             label: string;
             /** Profile Id */
             profile_id: number;
-            slot: components["schemas"]["MappingSlot"];
+            /** @enum {string} */
+            slot: "green:short" | "green:long" | "green:double" | "red:short" | "red:double" | "encoder:rotate" | "encoder:rotate_cw" | "encoder:rotate_ccw";
             /** Steps */
             steps: (components["schemas"]["KeyboardTapStep"] | components["schemas"]["KeyboardComboStep"] | components["schemas"]["KeyboardTextStep"] | components["schemas"]["AudioChangeVolumeStep"] | components["schemas"]["AudioSetVolumeStep"] | components["schemas"]["AudioToggleMuteStep"] | components["schemas"]["AudioSetMuteStep"] | components["schemas"]["AudioPlayPauseStep"] | components["schemas"]["AudioNextStep"] | components["schemas"]["AudioPreviousStep"] | components["schemas"]["DelaySleepStep"])[];
         };

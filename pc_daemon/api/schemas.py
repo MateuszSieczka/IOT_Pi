@@ -1,6 +1,6 @@
-from typing import Literal, Self, TypeAlias
+from typing import Annotated, Literal, Self, TypeAlias
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, WithJsonSchema, field_validator
 
 from pc_daemon.models import (
     AppData,
@@ -103,10 +103,22 @@ class AppOut(AppIn):
     id: int
 
 
+# Clients learn from the schema which slots they may offer.
+_AssignableSlot: TypeAlias = Annotated[
+    MappingSlot,
+    WithJsonSchema(
+        {
+            "type": "string",
+            "enum": [slot.value for slot in MappingSlot if slot not in RESERVED_SYSTEM_SLOTS],
+        }
+    ),
+]
+
+
 class MappingBase(_ApiInput):
     profile_id: int
     app_id: int
-    slot: MappingSlot
+    slot: _AssignableSlot
     label: str = Field(default="", max_length=32)
     steps: list[ActionStep] = Field(min_length=1)
 

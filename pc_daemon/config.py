@@ -114,16 +114,10 @@ def parse_args(argv: list[str] | None = None) -> DaemonConfig:
     parser.add_argument("--log-level", default="INFO", help="Logging level")
     args = parser.parse_args(argv)
 
-    saved_broker = load_broker_config(args.config)
-    broker_host = (
-        args.broker if args.broker is not None else (saved_broker[0] if saved_broker else "127.0.0.1")
-    )
-    broker_port = (
-        args.port if args.port is not None else (saved_broker[1] if saved_broker else 1883)
-    )
+    saved_host, saved_port = load_broker_config(args.config) or ("127.0.0.1", 1883)
     return DaemonConfig(
-        broker_host=broker_host,
-        broker_port=broker_port,
+        broker_host=args.broker if args.broker is not None else saved_host,
+        broker_port=args.port if args.port is not None else saved_port,
         api_port=args.api_port,
         db_path=args.db,
         config_path=args.config,

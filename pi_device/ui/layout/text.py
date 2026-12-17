@@ -8,12 +8,10 @@ from PIL import Image, ImageDraw
 from PIL.ImageFont import FreeTypeFont
 
 from pi_device.color import RgbColor
-from pi_device.ui.fonts import load_font
+from pi_device.ui.fonts import FontFamily, load_font
 from pi_device.ui.layout.element import Element, ElementPainter, Rect
 from pi_device.ui.layout.marquee import marquee_state
 from pi_device.ui.theme import COLOR_TEXT
-
-MARGIN_X: Final[int] = 3
 
 
 class TextStyle(StrEnum):
@@ -21,6 +19,7 @@ class TextStyle(StrEnum):
     SMALL = "small"
     TITLE = "title"
     LARGE = "large"
+    BADGE = "badge"
 
 
 class Align(StrEnum):
@@ -33,6 +32,7 @@ class Overflow(StrEnum):
     """What happens to text that is wider than its place."""
 
     ELLIPSIS = "ellipsis"
+    CLIP = "clip"
     SCROLL = "scroll"
 
 
@@ -47,6 +47,8 @@ _STYLES: Final[Mapping[TextStyle, _StyleMetrics]] = {
     TextStyle.SMALL: _StyleMetrics(load_font(9), line_height=11),
     TextStyle.TITLE: _StyleMetrics(load_font(11), line_height=14),
     TextStyle.LARGE: _StyleMetrics(load_font(12), line_height=14),
+    # Badges are symbols such as a note, which only DejaVu contains.
+    TextStyle.BADGE: _StyleMetrics(load_font(8, FontFamily.DEJAVU_SANS_CONDENSED), line_height=10),
 }
 
 
@@ -73,23 +75,24 @@ class Text(Element):
 
 
 class TextPainter(ElementPainter[Text]):
-    """Draws text; scrolling starts over whenever the content changes."""
+    """Draws text from edge to edge of its box; scrolling starts over with a new content."""
 
     def __init__(self) -> None:
         self._scrolled_content: str | None = None
         self._scrolled_since = 0.0
 
     def paint(self, draw: ImageDraw.ImageDraw, box: Rect, text: Text, now: float) -> float | None:
-        left, right = box[0] + MARGIN_X, box[2] - MARGIN_X
+        left, top, right, _bottom = box
         if text.overflow == Overflow.SCROLL and text.width > right - left:
-            return self._paint_scrolling(draw, (left, box[1], right, box[3]), text, now)
+            return self._paint_scrolling(draw, box, text, now)
 
         self._scrolled_content = None
         font = _STYLES[text.style].font
-        content = _ellipsize(text.content, font, right - left)
+        ending = "" if text.overflow == Overflow.CLIP else ".."
+        content = _shorten(text.content, font, right - left, ending)
         free_width = right - left - math.ceil(font.getlength(content))
         x = left + _alignment_offset(text.align, free_width)
-        draw.text((x, box[1]), content, font=font, fill=text.color)
+        draw.text((x, top), content, font=font, fill=text.color)
         return None
 
     def _paint_scrolling(
@@ -121,9 +124,9 @@ def _alignment_offset(align: Align, free_width: int) -> int:
             return free_width
 
 
-def _ellipsize(text: str, font: FreeTypeFont, max_width: int) -> str:
+def _shorten(text: str, font: FreeTypeFont, max_width: int, ending: str) -> str:
     if font.getlength(text) <= max_width:
         return text
-    while text and font.getlength(text + "..") > max_width:
+    while text and font.getlength(text + ending) > max_width:
         text = text[:-1]
-    return text + ".."
+    return text + ending

@@ -6,6 +6,7 @@ from pi_device.color import RgbColor
 
 BG_MAIN: Final[RgbColor] = (10, 12, 18)
 BG_BAR: Final[RgbColor] = (20, 26, 38)
+BG_TOAST: Final[RgbColor] = (18, 22, 30)
 BORDER: Final[RgbColor] = (45, 56, 76)
 COLOR_GREEN: Final[RgbColor] = (46, 213, 115)
 COLOR_RED: Final[RgbColor] = (255, 95, 95)

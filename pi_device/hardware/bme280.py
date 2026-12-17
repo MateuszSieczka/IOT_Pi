@@ -36,7 +36,9 @@ class _ClosableBus(Protocol):
     def close(self) -> None: ...
 
 
-def _validate_reading(temperature_c: float, pressure_hpa: float, humidity_pct: float) -> EnvironmentReading:
+def _validate_reading(
+    temperature_c: float, pressure_hpa: float, humidity_pct: float
+) -> EnvironmentReading:
     if not (
         math.isfinite(temperature_c)
         and math.isfinite(pressure_hpa)
@@ -75,15 +77,6 @@ class Bme280Sensor(EnvironmentSensorBackend):
         self._driver: _Bme280Driver | None = driver
         self._calibration: Any | None = None
         self._lock = threading.Lock()
-
-    def get_temperature(self) -> float:
-        return self.read().temperature_c
-
-    def get_pressure(self) -> float:
-        return self.read().pressure_hpa
-
-    def get_humidity(self) -> float:
-        return self.read().humidity_pct
 
     def read(self) -> EnvironmentReading:
         with self._lock:

@@ -1,11 +1,5 @@
-import {
-  AUDIO_SPECIAL_TARGETS,
-  type ActionName,
-  type ActionStep,
-  type AppConfig,
-  type AudioTarget,
-  type PluginName,
-} from "../types/api";
+import type { ActionName, ActionStep, AppConfig, AudioTarget, PluginName } from "../types/api";
+import { AUDIO_SPECIAL_TARGETS } from "../types/labels";
 import { KeyRecorder } from "./KeyRecorder";
 
 interface Props {

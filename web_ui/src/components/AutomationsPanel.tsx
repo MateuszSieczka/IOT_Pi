@@ -1,15 +1,14 @@
 import { useState } from "react";
 
-import {
-  TRIGGER_LABELS,
-  TRIGGER_OPTIONS,
-  type ActionStep,
-  type AppConfig,
-  type Automation,
-  type AutomationInput,
-  type Profile,
-  type TriggerType,
+import type {
+  ActionStep,
+  AppConfig,
+  Automation,
+  AutomationInput,
+  Profile,
+  TriggerType,
 } from "../types/api";
+import { TRIGGER_LABELS, TRIGGER_OPTIONS } from "../types/labels";
 import { StepEditor } from "./StepEditor";
 
 interface Props {

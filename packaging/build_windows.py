@@ -135,6 +135,10 @@ def _pick_free_port() -> int:
         return int(sock.getsockname()[1])
 
 
+def _read_log(path: Path) -> str:
+    return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+
+
 def smoke_test_executable(exe_path: Path) -> None:
     """Start the frozen Gizmo.exe headlessly and verify API + Alembic + bundled Web UI."""
     port = _pick_free_port()
@@ -162,9 +166,9 @@ def smoke_test_executable(exe_path: Path) -> None:
             last_error: str = "timed out"
             while time.monotonic() < deadline:
                 if proc.poll() is not None:
-                    log_tail = log_file.read_text(encoding="utf-8", errors="replace") if log_file.is_file() else ""
                     raise RuntimeError(
-                        f"Gizmo.exe exited prematurely with code {proc.returncode}.\n{log_tail}"
+                        f"Gizmo.exe exited prematurely with code {proc.returncode}.\n"
+                        f"{_read_log(log_file)}"
                     )
                 try:
                     with urllib.request.urlopen(f"{base_url}/api/status", timeout=1.0) as resp:
@@ -175,13 +179,15 @@ def smoke_test_executable(exe_path: Path) -> None:
                     last_error = str(exc)
                     time.sleep(0.25)
             else:
-                log_tail = log_file.read_text(encoding="utf-8", errors="replace") if log_file.is_file() else ""
-                raise RuntimeError(f"Smoke test failed waiting for /api/status: {last_error}\n{log_tail}")
+                raise RuntimeError(
+                    f"Smoke test failed waiting for /api/status: {last_error}\n"
+                    f"{_read_log(log_file)}"
+                )
 
             with urllib.request.urlopen(f"{base_url}/", timeout=2.0) as resp:
                 html = resp.read().decode("utf-8", errors="replace")
                 if resp.status != 200 or 'id="root"' not in html:
-                    raise RuntimeError("Smoke test failed: bundled Web UI index.html was not served.")
+                    raise RuntimeError("Smoke test failed: bundled Web UI was not served.")
 
             print(f"==> Smoke test passed ({exe_path.name} served API + Web UI on port {port})")
         finally:

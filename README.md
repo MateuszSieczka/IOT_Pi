@@ -66,9 +66,13 @@ Add `--spotify-mock` to `gizmo-sim.exe` to try the Spotify app without a Premium
 
 OpenAPI interactive docs are available at `http://127.0.0.1:8765/docs`.
 
-## Tests
+## Tests and checks
+
+CI runs the same commands on every pull request:
 
 ```powershell
+.venv\Scripts\ruff check .
+.venv\Scripts\mypy
 .venv\Scripts\pytest
 ```
 

@@ -653,7 +653,17 @@
             "type": "integer"
           },
           "slot": {
-            "$ref": "#/components/schemas/MappingSlot"
+            "enum": [
+              "green:short",
+              "green:long",
+              "green:double",
+              "red:short",
+              "red:double",
+              "encoder:rotate",
+              "encoder:rotate_cw",
+              "encoder:rotate_ccw"
+            ],
+            "type": "string"
           },
           "steps": {
             "items": {
@@ -728,7 +738,17 @@
             "type": "integer"
           },
           "slot": {
-            "$ref": "#/components/schemas/MappingSlot"
+            "enum": [
+              "green:short",
+              "green:long",
+              "green:double",
+              "red:short",
+              "red:double",
+              "encoder:rotate",
+              "encoder:rotate_cw",
+              "encoder:rotate_ccw"
+            ],
+            "type": "string"
           },
           "steps": {
             "items": {

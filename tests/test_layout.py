@@ -22,8 +22,8 @@ from pi_device.ui.layout import (
     Text,
     TextStyle,
 )
+from pi_device.ui.layout.element import MARGIN_X
 from pi_device.ui.layout.marquee import PAUSE_S, SPEED_PX_PER_S, MarqueeState, marquee_state
-from pi_device.ui.layout.text import MARGIN_X
 
 BOX: Final[Rect] = (0, 13, 96, 51)
 LONG: Final[str] = "Wyjątkowo długi tytuł, który się nie mieści"
@@ -240,7 +240,7 @@ def test_status_line_scrolls_only_the_last_item() -> None:
 
     screen = Screen()
     still, moved = paint("60%", LONG, now=0.0), paint("60%", LONG, now=PAUSE_S + 1.0)
-    last_item_x = MARGIN_X + Text("60%").width
+    last_item_x = Text("60%").width
     fixed_part = (0, 0, last_item_x, 64)
     assert moved.crop(fixed_part).tobytes() == still.crop(fixed_part).tobytes()
     assert moved.tobytes() != still.tobytes()
@@ -287,7 +287,9 @@ class BlockPainter(ElementPainter[Block]):
 
 
 def _block_rows(image: Image.Image) -> list[int]:
-    return [y for y in range(image.height) if image.getpixel((0, y)) != (0, 0, 0)]
+    # A column where only blocks reach: texts in these tests are short
+    x = BOX[2] - MARGIN_X - 1
+    return [y for y in range(image.height) if image.getpixel((x, y)) != (0, 0, 0)]
 
 
 def test_column_stacks_any_elements_and_shares_free_space() -> None:
@@ -309,7 +311,7 @@ def test_column_asks_for_the_earliest_frame_of_its_children() -> None:
 
 def test_element_keeps_its_painter_until_another_kind_takes_its_place() -> None:
     def shade(screen: Screen, column: Column) -> object:
-        return screen.paint(column, now=0.0).getpixel((0, 15))
+        return screen.paint(column, now=0.0).getpixel((MARGIN_X, 15))
 
     screen = Screen()
     assert shade(screen, Column((Block(5),))) == (255, 0, 0)

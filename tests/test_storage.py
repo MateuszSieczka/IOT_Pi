@@ -80,7 +80,8 @@ def test_migration_0002_converts_slots_and_enforces_check_constraint(tmp_path: P
             )
             conn.execute(
                 text(
-                    "INSERT INTO mappings (id, profile_id, app_id, control, gesture, label, steps_json) "
+                    "INSERT INTO mappings "
+                    "(id, profile_id, app_id, control, gesture, label, steps_json) "
                     "VALUES (1, 1, 1, 'encoder', 'rotate_cw', 'Next', '[]')"
                 )
             )
