@@ -1,3 +1,4 @@
+from enum import StrEnum
 from typing import Annotated, Literal, TypeAlias
 
 from pydantic import BaseModel, ConfigDict, Field, WithJsonSchema, field_validator
@@ -13,7 +14,6 @@ from pc_daemon.models import (
     MappingData,
     ProfileData,
     TriggerType,
-    WsEventType,
 )
 from pc_daemon.steps import ActionStep
 from shared.controls import RESERVED_SYSTEM_SLOTS, MappingSlot
@@ -150,6 +150,12 @@ class AutomationIn(_ApiInput):
 class AutomationOut(AutomationIn):
     model_config = ConfigDict(from_attributes=True, str_strip_whitespace=True)
     id: int
+
+
+class WsEventType(StrEnum):
+    STATUS = "status"
+    RFID = "rfid"
+    SPOTIFY_ACCOUNT = "spotify_account"
 
 
 class RfidEventDTO(BaseModel):

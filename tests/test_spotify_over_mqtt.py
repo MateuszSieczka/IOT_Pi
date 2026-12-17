@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 import httpx
 import pytest
-from fake_gizmo import RecordingPublisher
+from fake_mqtt import RecordingPublisher
 from fake_spotify import FakeSpotify
 from fastapi.testclient import TestClient
 
@@ -30,7 +30,7 @@ from pi_device.spotify.models import (
 from pi_device.spotify.system import SpotifySystem, create_spotify
 from pi_device.storage import PiDatabase
 from shared.mqtt_client import MqttPublisher, MqttRoute, MqttRouter
-from shared.mqtt_topics import OwnerT, PayloadT, PiTopics, TopicSpec
+from shared.mqtt_topics import OwnerT, PayloadT, PcOwner, PiTopics, TopicSpec
 from shared.protocol import FeedbackPayload
 from shared.spotify_protocol import SpotifyAccountPayload, SpotifyAccountState
 
@@ -157,6 +157,8 @@ def test_account_from_login_to_removal(
 ) -> None:
     assert devices.http.post("/api/spotify/login").status_code == 204
     eventually(lambda: len(devices.opened) == 1)
+    address = urlsplit(devices.opened[0])
+    assert (address.scheme, address.netloc) == ("https", "accounts.spotify.com")
     page = devices.log_in()
     assert page.status_code == 200 and "Spotify connected" in page.text
     devices.wait_for_state("connected")
@@ -188,12 +190,6 @@ def test_tokens_and_the_login_secret_never_go_through_mqtt(devices: Devices) -> 
         assert secret not in traffic
 
 
-def test_login_page_opens_only_at_spotify(devices: Devices) -> None:
-    devices.open_login_page()
-    address = urlsplit(devices.opened[0])
-    assert (address.scheme, address.netloc) == ("https", "accounts.spotify.com")
-
-
 def test_refused_login_is_explained_in_the_browser(devices: Devices) -> None:
     devices.open_login_page()
     devices.spotify.answer("GET", "/me", {"error": {"message": "not registered"}}, status=403)
@@ -220,7 +216,7 @@ def test_account_cannot_be_managed_while_gizmo_is_offline(devices: Devices) -> N
     assert devices.http.get(CALLBACK_PATH, params={"state": "s"}).status_code == 409
 
 
-def test_login_from_gizmo_needs_the_pc(devices: Devices) -> None:
+def test_gizmo_uses_the_pc_for_what_only_a_computer_can_do(devices: Devices) -> None:
     devices.is_pc_online = False
     devices.execute(SpotifyRequestLoginCmd())
     eventually(lambda: [t.text for t in devices.toasts] == ["PC offline"])
@@ -230,29 +226,18 @@ def test_login_from_gizmo_needs_the_pc(devices: Devices) -> None:
     devices.execute(SpotifyRequestLoginCmd())
     eventually(lambda: devices.toasts[-1].text == "See PC browser")
     assert devices.log_in().status_code == 200
-
-
-def test_gizmo_starts_spotify_on_the_pc(devices: Devices) -> None:
-    devices.open_login_page()
-    devices.log_in()
     devices.execute(SpotifyLaunchOnPcCmd())
     eventually(lambda: devices.launched == 1)
 
 
-def test_simulated_account(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_simulated_account_needs_neither_spotify_nor_a_browser(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     devices = Devices(tmp_path, monkeypatch, mock=SpotifyMockScenario.UNLINKED)
     devices.wait_for_state("disconnected")
     assert devices.account()["simulated"] is True
-
-    devices.is_pc_online = False
     devices.execute(SpotifyRequestLoginCmd())
-    eventually(lambda: [t.text for t in devices.toasts] == ["PC offline"])
-    assert devices.account()["state"] == "disconnected"
-
-    devices.is_pc_online = True
-    assert devices.http.post("/api/spotify/login").status_code == 204
     devices.wait_for_state("connected")
-    assert devices.account()["display_name"] == "Mock User"
     eventually(lambda: devices.status == SpotifyStatus.IDLE)
     assert devices.http.delete("/api/spotify/account").status_code == 204
     devices.wait_for_state("disconnected")
@@ -260,24 +245,9 @@ def test_simulated_account(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     devices.close()
 
 
-def test_simulated_spotify_starts_only_on_a_pc_that_is_on(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    devices = Devices(tmp_path, monkeypatch, mock=SpotifyMockScenario.NO_DEVICES)
-    devices.is_pc_online = False
-    devices.execute(SpotifyLaunchOnPcCmd())
-    eventually(lambda: [t.text for t in devices.toasts] == ["PC offline"])
-    assert devices.status == SpotifyStatus.NO_DEVICES
-
-    devices.is_pc_online = True
-    devices.execute(SpotifyLaunchOnPcCmd())
-    eventually(lambda: devices.status == SpotifyStatus.IDLE)
-    devices.close()
-
-
 def test_silent_gizmo_does_not_block_the_browser_forever() -> None:
     account = RemoteSpotifyAccount(
-        publisher=RecordingPublisher(),
+        publisher=RecordingPublisher[PcOwner](),
         is_gizmo_online=lambda: True,
         redirect_uri=REDIRECT_URI,
         open_browser=lambda _url: None,

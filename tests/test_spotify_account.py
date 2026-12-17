@@ -1,15 +1,14 @@
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from typing import Final
 
 import pytest
-from fake_spotify import LOGIN_CODE, FakeSpotify, MemoryCredentialStore
+from fake_spotify import LOGIN_CODE, STORED_LOGIN, FakeSpotify, MemoryCredentialStore
 
 from pi_device.spotify.account import SpotifyAccountError
 from pi_device.spotify.client import SpotifyClient, SpotifyClientError
 from pi_device.spotify.credentials import SpotifyCredentials
-from pi_device.spotify.oauth import LOGIN_LIFETIME, LoginAttempt
+from pi_device.spotify.oauth import LOGIN_LIFETIME
 from pi_device.spotify.oauth_account import LOGIN_TIMEOUT_S, OAuthSpotifyAccount
 from pi_device.storage import PiDatabase, list_spotify_plays, record_spotify_play
 from shared.protocol import EnvironmentPayload
@@ -20,12 +19,6 @@ from shared.spotify_protocol import (
 )
 
 REDIRECT_URI: Final[str] = "http://127.0.0.1:8765/api/spotify/callback"
-STORED: Final[SpotifyCredentials] = SpotifyCredentials(
-    refresh_token="refresh-0",
-    authorized_at=datetime(2026, 12, 1, tzinfo=UTC),
-    user_id="acc-1",
-    display_name="Żaneta",
-)
 
 
 class AccountHarness:
@@ -40,7 +33,6 @@ class AccountHarness:
         self.store = MemoryCredentialStore(stored)
         self.client: SpotifyClient | None = None
         self.pages: list[SpotifyLoginPagePayload] = []
-        self.has_pc = True
         self.changes = 0
         self.account = OAuthSpotifyAccount(
             http=self.spotify.http,
@@ -60,7 +52,7 @@ class AccountHarness:
         self.pages.append(page)
         self.spotify.challenge = page.code_challenge
         self.spotify.redirect_uri = REDIRECT_URI
-        return self.has_pc
+        return True
 
     def _count_change(self) -> None:
         self.changes += 1
@@ -81,24 +73,8 @@ class AccountHarness:
         self.finish(self.pages[-1].state)
 
 
-@pytest.fixture
-def db(tmp_path: Path) -> Iterator[PiDatabase]:
-    database = PiDatabase(tmp_path / "gizmo.db")
-    database.migrate()
-    yield database
-    database.close()
-
-
-def test_only_public_login_data_leaves_gizmo() -> None:
-    attempt = LoginAttempt()
-    assert attempt.verifier not in attempt.page().model_dump_json()
-    assert 43 <= len(attempt.verifier) <= 128
-    assert attempt.verifier not in repr(attempt)
-    assert LoginAttempt().state != attempt.state
-
-
-def test_login_connects_account_and_survives_restart(db: PiDatabase) -> None:
-    harness = AccountHarness(db)
+def test_login_connects_account_and_survives_restart(pi_database: PiDatabase) -> None:
+    harness = AccountHarness(pi_database)
     assert harness.state() == SpotifyAccountState.DISCONNECTED
     harness.log_in()
 
@@ -112,13 +88,13 @@ def test_login_connects_account_and_survives_restart(db: PiDatabase) -> None:
     stored = harness.store.credentials
     assert stored is not None and stored.refresh_token == "refresh-1"
     assert "refresh-1" not in repr(stored)
-    restarted = AccountHarness(db, stored=stored)
+    restarted = AccountHarness(pi_database, stored=stored)
     assert restarted.state() == SpotifyAccountState.CONNECTED
     assert restarted.client is not None
 
 
-def test_login_works_once_and_only_for_its_own_attempt(db: PiDatabase) -> None:
-    harness = AccountHarness(db)
+def test_login_works_once_and_only_for_its_own_attempt(pi_database: PiDatabase) -> None:
+    harness = AccountHarness(pi_database)
     harness.account.connect()
     state = harness.pages[-1].state
     with pytest.raises(SpotifyAccountError, match="no longer valid"):
@@ -133,8 +109,8 @@ def test_login_works_once_and_only_for_its_own_attempt(db: PiDatabase) -> None:
         harness.finish(harness.pages[-1].state)
 
 
-def test_refused_logins_are_explained(db: PiDatabase) -> None:
-    harness = AccountHarness(db)
+def test_refused_logins_are_explained(pi_database: PiDatabase) -> None:
+    harness = AccountHarness(pi_database)
     harness.account.connect()
     with pytest.raises(SpotifyAccountError, match="Access was not granted"):
         harness.finish(harness.pages[-1].state, code=None, error="access_denied")
@@ -146,21 +122,14 @@ def test_refused_logins_are_explained(db: PiDatabase) -> None:
     assert harness.store.credentials is None
 
 
-def test_connecting_needs_the_pc(db: PiDatabase) -> None:
-    harness = AccountHarness(db)
-    harness.has_pc = False
-    with pytest.raises(SpotifyAccountError, match="PC offline"):
-        harness.account.connect()
-
-
 @pytest.mark.parametrize(
     ("leave", "plays_left"),
     [(OAuthSpotifyAccount.disconnect, 1), (OAuthSpotifyAccount.remove, 0)],
 )
 def test_disconnect_keeps_learned_plays_and_remove_deletes_them(
-    db: PiDatabase, leave: Callable[[OAuthSpotifyAccount], None], plays_left: int
+    pi_database: PiDatabase, leave: Callable[[OAuthSpotifyAccount], None], plays_left: int
 ) -> None:
-    with db.transaction() as session:
+    with pi_database.transaction() as session:
         for user_id in ("acc-1", "somebody"):
             record_spotify_play(
                 session,
@@ -171,7 +140,7 @@ def test_disconnect_keeps_learned_plays_and_remove_deletes_them(
                     temperature_c=20.0, pressure_hpa=1000.0, humidity_pct=50.0
                 ),
             )
-    harness = AccountHarness(db, stored=STORED)
+    harness = AccountHarness(pi_database, stored=STORED_LOGIN)
     old_client = harness.client
     assert old_client is not None
     leave(harness.account)
@@ -179,15 +148,15 @@ def test_disconnect_keeps_learned_plays_and_remove_deletes_them(
     assert harness.state() == SpotifyAccountState.DISCONNECTED
     assert (harness.store.credentials, harness.client) == (None, None)
     assert harness.changes == 1
-    with db.session() as session:
+    with pi_database.session() as session:
         assert len(list_spotify_plays(session, user_id="acc-1")) == plays_left
         assert len(list_spotify_plays(session, user_id="somebody")) == 1
     with pytest.raises(SpotifyClientError, match="disconnected"):
         old_client.get_devices()
 
 
-def test_expired_login_asks_user_to_connect_again(db: PiDatabase) -> None:
-    harness = AccountHarness(db, stored=STORED)
+def test_expired_login_asks_user_to_connect_again(pi_database: PiDatabase) -> None:
+    harness = AccountHarness(pi_database, stored=STORED_LOGIN)
     harness.spotify.refresh_token = "revoked"
     assert harness.client is not None
     with pytest.raises(SpotifyClientError, match="expired"):

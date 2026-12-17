@@ -5,9 +5,9 @@ from typing import Generic, TypeAlias
 from pi_device.apps.base import APP_MENU_HINT, Hints
 from pi_device.apps.views.action import ActionIdT, Actions, CommandT, Reaction
 from pi_device.apps.views.navigation import ViewIdT
-from pi_device.completeness import require_all
 from pi_device.input_events import ButtonEvent, EncoderEvent, InputEvent
 from pi_device.ui.layout import Element
+from shared.completeness import require_all
 from shared.controls import GREEN_HINT_SLOTS, RED_HINT_SLOTS, MappingSlot
 
 Controls: TypeAlias = Mapping[MappingSlot, ActionIdT]

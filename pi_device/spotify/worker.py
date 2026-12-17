@@ -1,12 +1,9 @@
-import logging
 import queue
 import threading
 from collections.abc import Callable
 from typing import Final
 
-from shared.threads import THREAD_STOP_TIMEOUT_S
-
-logger = logging.getLogger(__name__)
+from shared.threads import THREAD_STOP_TIMEOUT_S, run_step
 
 TICK_S: Final[float] = 0.1
 
@@ -38,15 +35,9 @@ class Worker:
             try:
                 action = self._queue.get(timeout=TICK_S)
             except queue.Empty:
-                self._run_step(self._on_tick)
+                run_step(self._on_tick)
                 continue
             if action is None:
                 return
-            self._run_step(action)
-            self._run_step(self._on_tick)
-
-    def _run_step(self, step: Callable[[], None]) -> None:
-        try:
-            step()
-        except Exception:
-            logger.exception("Unexpected error in %s", self._thread.name)
+            run_step(action)
+            run_step(self._on_tick)

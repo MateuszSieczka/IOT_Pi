@@ -36,10 +36,7 @@ class PluginRegistry:
         self._plugins[plugin.name] = plugin
 
     def get(self, name: PluginName) -> ActionPlugin[Any]:
-        try:
-            return self._plugins[name]
-        except KeyError as exc:
-            raise KeyError(f"Unknown plugin: {name!r}") from exc
+        return self._plugins[name]
 
     def close_all(self) -> None:
         for plugin in self._plugins.values():

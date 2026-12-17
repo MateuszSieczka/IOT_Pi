@@ -3,9 +3,9 @@ import stat
 from pathlib import Path
 
 import pytest
-from test_spotify_account import STORED
+from fake_spotify import STORED_LOGIN
 
-from pi_device.config import PiConfig, parse_args
+from pi_device.config import parse_args
 from pi_device.files import write_private_file
 from pi_device.spotify.credentials import FileCredentialStore
 from pi_device.spotify.mock_client import SpotifyMockScenario
@@ -15,8 +15,8 @@ def test_login_survives_restart_until_it_is_deleted(tmp_path: Path) -> None:
     path = tmp_path / "new" / "spotify_login.json"
     store = FileCredentialStore(path)
     assert store.load() is None
-    store.save(STORED)
-    assert FileCredentialStore(path).load() == STORED
+    store.save(STORED_LOGIN)
+    assert FileCredentialStore(path).load() == STORED_LOGIN
     store.delete()
     store.delete()
     assert store.load() is None
@@ -49,10 +49,8 @@ def test_private_file_is_readable_only_by_its_owner(tmp_path: Path) -> None:
     assert stat.S_IMODE((tmp_path / "file").stat().st_mode) == 0o600
 
 
-def test_command_line(tmp_path: Path) -> None:
-    default = parse_args([])
-    assert (default.spotify_mock, default.data_dir) == (None, PiConfig().data_dir)
+def test_spotify_is_simulated_only_on_request() -> None:
+    assert parse_args([]).spotify_mock is None
     assert parse_args(["--spotify-mock"]).spotify_mock == SpotifyMockScenario.READY
-    chosen = parse_args(["--spotify-mock", "no-internet", "--data-dir", str(tmp_path)])
+    chosen = parse_args(["--spotify-mock", "no-internet"])
     assert chosen.spotify_mock == SpotifyMockScenario.NO_INTERNET
-    assert chosen.database_path.parent == tmp_path

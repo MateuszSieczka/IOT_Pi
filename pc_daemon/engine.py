@@ -3,6 +3,7 @@ import queue
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from typing import Any, TypeAlias
 
 from pc_daemon.dispatcher import ActionDispatcher
@@ -30,7 +31,7 @@ from shared.protocol import (
     RfidPayload,
     StatusPayload,
 )
-from shared.threads import THREAD_STOP_TIMEOUT_S
+from shared.threads import THREAD_STOP_TIMEOUT_S, run_step
 
 logger = logging.getLogger(__name__)
 
@@ -129,14 +130,6 @@ class DaemonEngine:
             MqttRoute(PiTopics.STATUS, self._handle_pi_status),
         )
 
-    @property
-    def active_profile(self) -> Profile:
-        return self._active_profile
-
-    @property
-    def active_app(self) -> AppConfig:
-        return self._active_app
-
     def get_status(self) -> RuntimeStatus:
         """Thread-safe snapshot of current runtime state for API and tray."""
         with self._status_lock:
@@ -159,7 +152,7 @@ class DaemonEngine:
             event = self._queue.get()
             if isinstance(event, StopEvent):
                 return
-            self.handle_event(event)
+            run_step(partial(self.handle_event, event))
 
     def handle_event(self, event: EngineEvent) -> None:
         """Process one engine event synchronously on the single consumer thread."""

@@ -107,9 +107,8 @@ class SimulatorHost(DisplayBackend, InputBackend, EnvironmentSensorBackend):
     def set_env_change_callback(self, callback: Callable[[], None]) -> None:
         self._on_env_change = callback
 
-    def run_mainloop(self, on_close: Callable[[], None]) -> None:
+    def run_mainloop(self) -> None:
         def _handle_close() -> None:
-            on_close()
             self._restore_wndproc()
             self._root.destroy()
 

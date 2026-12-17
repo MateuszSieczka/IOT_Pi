@@ -1,9 +1,13 @@
 from collections.abc import Callable
+from typing import Final
 
 import pystray
 from PIL import Image, ImageDraw
 
 from pc_daemon.engine import RuntimeStatus
+
+# Windows refuses a longer one.
+TOOLTIP_MAX_LENGTH: Final[int] = 127
 
 
 def _build_icon_image(connected: bool) -> Image.Image:
@@ -54,12 +58,15 @@ class TrayController:
         self._icon.stop()
 
     def update_status(self, status: RuntimeStatus) -> None:
+        # Every assignment writes the image to a file, so only a different one is worth it.
+        if status.mqtt_connected != self._connected:
+            self._icon.icon = _build_icon_image(status.mqtt_connected)
         self._connected = status.mqtt_connected
         self._profile = status.active_profile
         self._app = status.active_app
-        self._icon.icon = _build_icon_image(status.mqtt_connected)
         state = "Connected" if status.mqtt_connected else "Disconnected"
-        self._icon.title = f"Gizmo ({state}) - {status.active_profile} / {status.active_app}"
+        title = f"Gizmo ({state}) - {status.active_profile} / {status.active_app}"
+        self._icon.title = title[:TOOLTIP_MAX_LENGTH]
         if self._icon.visible:
             self._icon.update_menu()
 

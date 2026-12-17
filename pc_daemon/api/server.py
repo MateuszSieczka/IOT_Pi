@@ -1,4 +1,5 @@
 import asyncio
+import socket
 import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -64,17 +65,26 @@ def create_app(deps: ApiDeps, static_dir: Path | None = DEFAULT_STATIC_DIR) -> F
 
 
 class ApiServer:
-    """Runs FastAPI/uvicorn in a daemon thread alongside the Windows tray loop."""
+    """Runs FastAPI/uvicorn in a daemon thread alongside the Windows tray loop.
 
-    def __init__(self, app: FastAPI, host: str, port: int) -> None:
+    The listener is already open, so a browser that connects too early waits instead of failing.
+    """
+
+    def __init__(self, app: FastAPI, listener: socket.socket) -> None:
         # log_config=None avoids uvicorn calling sys.stdout.isatty() under pythonw.exe.
         # access_log=False keeps one-time codes from the Spotify login redirect out of the log file.
-        config = uvicorn.Config(app, host=host, port=port, log_config=None, access_log=False)
+        config = uvicorn.Config(app, log_config=None, access_log=False)
         self._server = uvicorn.Server(config)
+        self._listener = listener
         self._thread: threading.Thread | None = None
 
     def start(self) -> None:
-        self._thread = threading.Thread(target=self._server.run, name="gizmo-api", daemon=True)
+        self._thread = threading.Thread(
+            target=self._server.run,
+            kwargs={"sockets": [self._listener]},
+            name="gizmo-api",
+            daemon=True,
+        )
         self._thread.start()
 
     def stop(self) -> None:

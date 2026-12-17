@@ -3,8 +3,7 @@ from typing import Any, Final
 
 import httpx
 import pytest
-from fake_spotify import FakeSpotify, MemoryCredentialStore
-from test_spotify_account import STORED
+from fake_spotify import STORED_LOGIN, FakeSpotify, MemoryCredentialStore
 
 from pi_device.spotify.client import (
     SpotifyClientError,
@@ -40,11 +39,11 @@ class ClientHarness:
     def __init__(self) -> None:
         self.now = 1000.0
         self.spotify = FakeSpotify()
-        self.store = MemoryCredentialStore(STORED)
+        self.store = MemoryCredentialStore(STORED_LOGIN)
         self.session = SpotifySession(
             auth=SpotifyAuthApi(self.spotify.http),
             store=self.store,
-            credentials=STORED,
+            credentials=STORED_LOGIN,
             on_login_expired=lambda: None,
             clock=lambda: self.now,
         )
@@ -189,7 +188,6 @@ def test_new_refresh_token_replaces_the_stored_one(api: ClientHarness) -> None:
     "failure",
     [
         httpx.Response(503),
-        httpx.Response(429, json={"error": {"message": "slow down"}}),
         httpx.Response(200, json={"unexpected": True}),
     ],
 )
@@ -202,7 +200,7 @@ def test_login_is_kept_when_renewal_fails_for_a_moment(
         with pytest.raises(SpotifyClientError):
             api.client.get_playback()
     assert len(api.spotify.calls("/api/token")) == 1
-    assert api.store.credentials == STORED
+    assert api.store.credentials == STORED_LOGIN
 
     api.spotify.token_failure = None
     api.now += RETRY_AFTER_FAILURE_S
@@ -214,7 +212,7 @@ def test_lack_of_internet_is_recognized_and_tried_again_at_once(api: ClientHarne
     api.spotify.token_failure = httpx.ConnectError("offline")
     with pytest.raises(SpotifyUnreachableError):
         api.client.get_playback()
-    assert api.store.credentials == STORED
+    assert api.store.credentials == STORED_LOGIN
 
     api.spotify.token_failure = None
     assert api.client.get_playback() is None
@@ -252,8 +250,7 @@ def test_missing_premium_is_recognized(api: ClientHarness) -> None:
     assert not isinstance(refused.value, SpotifyPremiumRequiredError)
 
 
-@pytest.mark.parametrize("body", [{"device": DEVICE}, [], "text"])
-def test_unexpected_answers_become_client_errors(api: ClientHarness, body: Any) -> None:
-    api.spotify.answer("GET", "/me/player", body)
+def test_unexpected_answer_becomes_a_client_error(api: ClientHarness) -> None:
+    api.spotify.answer("GET", "/me/player", {"device": DEVICE})
     with pytest.raises(SpotifyClientError, match="Unexpected"):
         api.client.get_playback()

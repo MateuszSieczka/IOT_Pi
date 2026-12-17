@@ -4,10 +4,11 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from typing import Any, Final, TypeAlias
 
 from pi_device.apps import AppContext, AppRegistry, GizmoApp
-from pi_device.hardware.base import DisplayBackend, InputBackend, LedBackend
+from pi_device.hardware.base import DisplayBackend, InputBackend
 from pi_device.input_events import ButtonEvent, InputEvent, RfidEvent
 from pi_device.shell import AppSwitcher, OledRenderer
 from shared.controls import RESERVED_SYSTEM_SLOTS, MappingSlot
@@ -21,12 +22,12 @@ from shared.protocol import (
     RfidPayload,
     StatusPayload,
 )
-from shared.threads import THREAD_STOP_TIMEOUT_S
+from shared.threads import THREAD_STOP_TIMEOUT_S, run_step
 
 logger = logging.getLogger(__name__)
 
 IDLE_TICK_S: Final[float] = 0.04
-MAX_FPS: Final[int] = 30
+MIN_FRAME_INTERVAL_S: Final[float] = 1 / 30
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,17 +61,15 @@ class GizmoDevice:
         registry: AppRegistry,
         display: DisplayBackend,
         inputs: InputBackend,
-        leds: LedBackend,
         publisher: MqttPublisher[PiOwner],
         initial_mode: AppMode = AppMode.APP,
-        min_frame_interval_s: float = 1 / MAX_FPS,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._registry = registry
         self._display = display
         self._inputs = inputs
-        self._leds = leds
         self._publisher = publisher
-        self._min_frame_interval_s = min_frame_interval_s
+        self._clock = clock
 
         self._renderer = OledRenderer()
         self._switcher = AppSwitcher(registry.all())
@@ -78,7 +77,6 @@ class GizmoDevice:
         self._dirty = True
         self._last_render_at = 0.0
         self._redraw_at: float | None = None
-        self._current_ts = 0.0
 
         self._queue: queue.Queue[DeviceEvent] = queue.Queue()
         self._thread: threading.Thread | None = None
@@ -127,10 +125,8 @@ class GizmoDevice:
         if self._thread is not None:
             self._thread.join(timeout=THREAD_STOP_TIMEOUT_S)
         self._inputs.stop()
-        self._leds.clear()
 
-    def handle_event(self, event: DeviceEvent, now: float | None = None) -> None:
-        self._current_ts = time.monotonic() if now is None else now
+    def handle_event(self, event: DeviceEvent) -> None:
         match event:
             case HardwareInputEvent(event=inp):
                 self._handle_input(inp)
@@ -144,54 +140,52 @@ class GizmoDevice:
             case CallbackEvent(action=action):
                 action()
 
-    def tick(self, now: float | None = None) -> None:
+    def tick(self) -> None:
         """Expire feedback toasts, advance animations and flush dirty frames within the FPS cap."""
-        ts = time.monotonic() if now is None else now
-        if self._ctx.feedback is not None and ts >= self._ctx.feedback_expires_at:
+        now = self._clock()
+        if self._ctx.feedback is not None and now >= self._ctx.feedback_expires_at:
             self._ctx.feedback = None
             self._dirty = True
 
-        if self._redraw_at is not None and ts >= self._redraw_at:
+        if self._redraw_at is not None and now >= self._redraw_at:
             self._dirty = True
 
-        if self._dirty and (ts - self._last_render_at) >= self._min_frame_interval_s:
-            self.render_now(ts)
+        if self._dirty and now - self._last_render_at >= MIN_FRAME_INTERVAL_S:
+            self.render_now()
 
-    def render_now(self, now: float | None = None) -> None:
-        ts = time.monotonic() if now is None else now
+    def render_now(self) -> None:
+        now = self._clock()
+        # Set first, so a screen that cannot be drawn is not tried again until something changes.
+        self._dirty = False
+        self._redraw_at = None
+        self._last_render_at = now
         frame = self._renderer.render(
             active_app=self._active_app,
             all_apps=self._registry.all(),
             switcher=self._switcher,
             ctx=self._ctx,
-            now=ts,
+            now=now,
         )
         self._display.show(frame.image)
         self._redraw_at = frame.redraw_at
-        self._active_app.render_leds(self._leds, self._ctx)
-        self._dirty = False
-        self._last_render_at = ts
 
     def _seconds_to_next_tick(self) -> float:
         """Return how long to wait for events, waking up on time for an animation frame."""
         if self._redraw_at is None:
             return IDLE_TICK_S
-        next_frame_at = max(self._redraw_at, self._last_render_at + self._min_frame_interval_s)
-        return min(IDLE_TICK_S, max(0.0, next_frame_at - time.monotonic()))
+        next_frame_at = max(self._redraw_at, self._last_render_at + MIN_FRAME_INTERVAL_S)
+        return min(IDLE_TICK_S, max(0.0, next_frame_at - self._clock()))
 
     def _run(self) -> None:
-        self.render_now()
         while True:
+            run_step(self.tick)
             try:
                 event = self._queue.get(timeout=self._seconds_to_next_tick())
             except queue.Empty:
-                self.tick()
                 continue
-
             if isinstance(event, DeviceStopEvent):
                 return
-            self.handle_event(event)
-            self.tick()
+            run_step(partial(self.handle_event, event))
 
     def _handle_input(self, event: InputEvent) -> None:
         if isinstance(event, RfidEvent):
@@ -219,7 +213,7 @@ class GizmoDevice:
 
     def show_feedback(self, fb: FeedbackPayload) -> None:
         self._ctx.feedback = fb
-        self._ctx.feedback_expires_at = self._current_ts + (fb.duration_ms / 1000.0)
+        self._ctx.feedback_expires_at = self._clock() + fb.duration_ms / 1000.0
         self._dirty = True
 
     def _handle_pc_status(self, msg: StatusPayload) -> None:

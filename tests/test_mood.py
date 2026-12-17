@@ -1,202 +1,71 @@
 from datetime import datetime, timedelta
+from typing import Final
 
 import pytest
 
-from pi_device.mood import (
-    MoodClassifier,
-    MoodProfile,
-    MoodRegistry,
-    SignalKey,
-    create_default_mood_registry,
-    extract_signals,
-)
+from pi_device.mood import MoodClassifier
 from shared.protocol import EnvironmentPayload, Mood, MoodPayload, PressureTrend
 
 
-def score_moods(
-    reading: EnvironmentPayload, trend: PressureTrend, when: datetime
-) -> dict[Mood, float]:
-    signals = extract_signals(reading, trend, when)
-    evaluated = create_default_mood_registry().evaluate_all(signals)
-    return {mood: score for mood, (score, _reason) in evaluated.items()}
+def measured(temperature_c: float, pressure_hpa: float, humidity_pct: float) -> EnvironmentPayload:
+    return EnvironmentPayload(
+        temperature_c=temperature_c, pressure_hpa=pressure_hpa, humidity_pct=humidity_pct
+    )
 
 
-def test_default_mood_registry_covers_every_mood() -> None:
-    create_default_mood_registry().require_all(Mood)
-
-    incomplete = MoodRegistry()
-    incomplete.register(MoodProfile(mood=Mood.COZY, weights={SignalKey.COOL: 1.0}))
-    with pytest.raises(ValueError, match="Missing mood profiles"):
-        incomplete.require_all(Mood)
+MILD: Final[EnvironmentPayload] = measured(21.0, 1013.0, 50.0)
+STORM: Final[EnvironmentPayload] = measured(16.0, 990.0, 82.0)
 
 
 @pytest.mark.parametrize(
-    ("reading", "trend", "when", "expected"),
+    ("reading", "when", "expected"),
     [
-        # Workday morning/midday in mild conditions -> FOCUS
-        (
-            EnvironmentPayload(temperature_c=21.0, pressure_hpa=1013.0, humidity_pct=50.0),
-            PressureTrend.STABLE,
-            datetime(2026, 12, 16, 10, 30),  # Wednesday
-            Mood.FOCUS,
+        pytest.param(MILD, datetime(2026, 12, 16, 10, 30), Mood.FOCUS, id="workday"),
+        pytest.param(STORM, datetime(2026, 12, 16, 11, 0), Mood.COZY, id="cold, wet workday"),
+        pytest.param(
+            measured(26.0, 1022.0, 40.0), datetime(2026, 7, 18, 10, 0), Mood.UPBEAT, id="summer"
         ),
-        # Cool + falling/low pressure + humid -> COZY
-        (
-            EnvironmentPayload(temperature_c=17.5, pressure_hpa=996.0, humidity_pct=72.0),
-            PressureTrend.FALLING,
-            datetime(2026, 12, 16, 11, 0),
-            Mood.COZY,
-        ),
-        # Warm + high/rising pressure + crisp air -> UPBEAT
-        (
-            EnvironmentPayload(temperature_c=26.0, pressure_hpa=1022.0, humidity_pct=40.0),
-            PressureTrend.RISING,
-            datetime(2026, 7, 15, 14, 0),
-            Mood.UPBEAT,
-        ),
-        # Weekday evening in mild conditions -> CHILL
-        (
-            EnvironmentPayload(temperature_c=21.5, pressure_hpa=1013.0, humidity_pct=50.0),
-            PressureTrend.STABLE,
-            datetime(2026, 6, 17, 19, 30),
-            Mood.CHILL,
-        ),
-        # Weekend afternoon in mild conditions -> CHILL
-        (
-            EnvironmentPayload(temperature_c=21.0, pressure_hpa=1013.0, humidity_pct=50.0),
-            PressureTrend.STABLE,
-            datetime(2026, 6, 20, 14, 0),  # Saturday
-            Mood.CHILL,
-        ),
-        # Late night in calm room -> NIGHT
-        (
-            EnvironmentPayload(temperature_c=21.0, pressure_hpa=1013.0, humidity_pct=50.0),
-            PressureTrend.STABLE,
-            datetime(2026, 12, 16, 23, 30),
-            Mood.NIGHT,
-        ),
-        # Freezing stormy night -> COZY overrides NIGHT
-        (
-            EnvironmentPayload(temperature_c=16.0, pressure_hpa=990.0, humidity_pct=82.0),
-            PressureTrend.FALLING,
-            datetime(2026, 12, 16, 23, 30),
-            Mood.COZY,
-        ),
+        pytest.param(MILD, datetime(2026, 6, 17, 19, 30), Mood.CHILL, id="evening"),
+        pytest.param(MILD, datetime(2026, 6, 20, 14, 0), Mood.CHILL, id="weekend"),
+        pytest.param(MILD, datetime(2026, 12, 16, 23, 30), Mood.NIGHT, id="night"),
     ],
 )
-def test_score_moods_selects_expected_vibe(
-    reading: EnvironmentPayload,
-    trend: PressureTrend,
-    when: datetime,
-    expected: Mood,
+def test_mood_suits_weather_and_time(
+    reading: EnvironmentPayload, when: datetime, expected: Mood
 ) -> None:
-    scores = score_moods(reading, trend, when)
-    winner = max(scores, key=lambda m: scores[m])
-    assert winner == expected
+    assert MoodClassifier().update(reading, now=when).mood == expected
 
 
-def test_pressure_trend_window_and_expiration() -> None:
-    base = datetime(2026, 12, 16, 12, 0)
-    clf = MoodClassifier(pressure_window_s=3600.0, trend_threshold_hpa=1.5)
+def test_pressure_trend_is_counted_over_a_limited_time() -> None:
+    start = datetime(2026, 12, 16, 12, 0)
+    classifier = MoodClassifier()
 
-    first = clf.update(
-        EnvironmentPayload(temperature_c=21.0, pressure_hpa=1015.0, humidity_pct=50.0),
-        now=base,
-    )
-    assert first.pressure_trend == PressureTrend.STABLE
-    assert first.pressure_delta_hpa == 0.0
+    def measure(pressure_hpa: float, *, minute: int) -> MoodPayload:
+        reading = measured(21.0, pressure_hpa, 50.0)
+        return classifier.update(reading, now=start + timedelta(minutes=minute))
 
-    # Small sensor noise stays STABLE
-    noisy = clf.update(
-        EnvironmentPayload(temperature_c=21.0, pressure_hpa=1014.4, humidity_pct=50.0),
-        now=base + timedelta(minutes=5),
-    )
-    assert noisy.pressure_trend == PressureTrend.STABLE
-
-    # Clear barometric drop -> FALLING
-    drop = clf.update(
-        EnvironmentPayload(temperature_c=19.5, pressure_hpa=1011.0, humidity_pct=60.0),
-        now=base + timedelta(minutes=20),
-    )
-    assert drop.pressure_trend == PressureTrend.FALLING
-    assert drop.pressure_delta_hpa == pytest.approx(-4.0)
-
-    # After the 1-hour window passes with steady pressure, trend settles back to STABLE
-    settled = clf.update(
-        EnvironmentPayload(temperature_c=19.5, pressure_hpa=1011.2, humidity_pct=60.0),
-        now=base + timedelta(minutes=85),
-    )
+    assert measure(1015.0, minute=0).pressure_trend == PressureTrend.STABLE
+    assert measure(1014.4, minute=5).pressure_trend == PressureTrend.STABLE
+    dropped = measure(1011.0, minute=20)
+    assert (dropped.pressure_trend, dropped.pressure_delta_hpa) == (PressureTrend.FALLING, -4.0)
+    settled = measure(1011.2, minute=130)
     assert settled.pressure_trend == PressureTrend.STABLE
-
-    # Barometric rise -> RISING
-    rising = clf.update(
-        EnvironmentPayload(temperature_c=24.0, pressure_hpa=1015.0, humidity_pct=45.0),
-        now=base + timedelta(minutes=100),
-    )
-    assert rising.pressure_trend == PressureTrend.RISING
-    assert rising.pressure_delta_hpa == pytest.approx(3.8)
+    risen = measure(1015.0, minute=145)
+    assert (risen.pressure_trend, risen.pressure_delta_hpa) == (PressureTrend.RISING, 3.8)
 
 
-def test_hysteresis_prevents_boundary_flicker_and_allows_clear_switch() -> None:
-    when = datetime(2026, 7, 15, 14, 0)
-    clf = MoodClassifier(hysteresis_margin=0.8)
+def test_mood_changes_only_when_another_fits_clearly_better() -> None:
+    noon = datetime(2026, 7, 15, 14, 0)
+    borderline = measured(26.5, 1021.0, 50.0)
+    # On its own this weather is upbeat, yet it is not enough to end the focus
+    assert MoodClassifier().update(borderline, now=noon).mood == Mood.UPBEAT
 
-    focus_env = EnvironmentPayload(temperature_c=22.0, pressure_hpa=1014.0, humidity_pct=48.0)
-    assert clf.update(focus_env, now=when).mood == Mood.FOCUS
-
-    # Mild warmth nudges UPBEAT slightly ahead of FOCUS, but below hysteresis margin -> stays FOCUS
-    borderline = EnvironmentPayload(temperature_c=25.0, pressure_hpa=1017.5, humidity_pct=45.0)
-    border_scores = score_moods(borderline, PressureTrend.RISING, when)
-    assert 0.0 < (border_scores[Mood.UPBEAT] - border_scores[Mood.FOCUS]) < 0.8
-    assert clf.update(borderline, now=when + timedelta(minutes=1)).mood == Mood.FOCUS
-
-    # Clear hot high-pressure jump exceeds hysteresis -> switches cleanly to UPBEAT
-    hot = EnvironmentPayload(temperature_c=27.0, pressure_hpa=1024.0, humidity_pct=38.0)
-    assert clf.update(hot, now=when + timedelta(minutes=2)).mood == Mood.UPBEAT
+    classifier = MoodClassifier()
+    assert classifier.update(measured(22.0, 1021.0, 50.0), now=noon).mood == Mood.FOCUS
+    assert classifier.update(borderline, now=noon).mood == Mood.FOCUS
+    assert classifier.update(measured(27.0, 1026.0, 38.0), now=noon).mood == Mood.UPBEAT
 
 
-def test_mood_follows_time_of_day_and_old_pressure_changes_are_forgotten() -> None:
-    now = datetime(2026, 6, 17, 21, 50)
-    clf = MoodClassifier(clock=lambda: now, pressure_window_s=3600.0)
-
-    def measure(pressure_hpa: float) -> MoodPayload:
-        reading = EnvironmentPayload(
-            temperature_c=21.0, pressure_hpa=pressure_hpa, humidity_pct=50.0
-        )
-        return clf.update(reading)
-
-    measure(1016.0)
-    now = datetime(2026, 6, 17, 21, 52)
-    dropped = measure(1013.0)
-    assert (dropped.mood, dropped.pressure_trend) == (Mood.CHILL, PressureTrend.FALLING)
-
-    now = datetime(2026, 6, 17, 22, 10)
-    late = measure(1013.0)
-    assert late.mood == Mood.NIGHT
-    assert "late night" in late.reason
-
-    now = datetime(2026, 6, 18, 0, 15)
-    settled = measure(1013.0)
-    assert (settled.pressure_trend, settled.pressure_delta_hpa) == (PressureTrend.STABLE, 0.0)
-
-
-def test_custom_mood_registry_drives_scoring_and_automatic_reasons() -> None:
-    registry = MoodRegistry()
-    registry.register(
-        MoodProfile(
-            mood=Mood.COZY,
-            weights={SignalKey.HUMID: 5.0, SignalKey.COOL: 2.0},
-        )
-    )
-    registry.register(
-        MoodProfile(
-            mood=Mood.UPBEAT,
-            weights={SignalKey.DRY_CRISP: 5.0},
-        )
-    )
-
-    clf = MoodClassifier(registry=registry, clock=lambda: datetime(2026, 7, 15, 14, 0))
-    res = clf.update(EnvironmentPayload(temperature_c=17.0, pressure_hpa=1013.0, humidity_pct=80.0))
-    assert res.mood == Mood.COZY
-    assert "humid 80%" in res.reason
-    assert "cool 17.0°C" in res.reason
+def test_reason_names_what_mattered_most() -> None:
+    assessment = MoodClassifier().update(STORM, now=datetime(2026, 12, 16, 11, 0))
+    assert assessment.reason == "cool 16.0°C · low pressure · humid 82%"

@@ -11,10 +11,13 @@ import win32con
 import win32gui
 import win32process
 
+from shared.threads import THREAD_START_TIMEOUT_S, THREAD_STOP_TIMEOUT_S
+
 logger = logging.getLogger(__name__)
 
 EVENT_SYSTEM_FOREGROUND: Final[int] = 0x0003
 WINEVENT_OUTOFCONTEXT: Final[int] = 0x0000
+WINEVENT_SKIPOWNPROCESS: Final[int] = 0x0002
 
 WIN_EVENT_PROC = ctypes.WINFUNCTYPE(
     None,
@@ -26,7 +29,6 @@ WIN_EVENT_PROC = ctypes.WINFUNCTYPE(
     wintypes.DWORD,
     wintypes.DWORD,
 )
-from shared.threads import THREAD_START_TIMEOUT_S, THREAD_STOP_TIMEOUT_S
 
 WindowChangeCallback: TypeAlias = Callable[[str], None]
 
@@ -102,7 +104,8 @@ class WindowWatcher:
             win_event_callback,
             0,
             0,
-            WINEVENT_OUTOFCONTEXT,
+            # The dashboard asks which app was used last, so opening it must not be the answer.
+            WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
         )
         self._ready.set()
 

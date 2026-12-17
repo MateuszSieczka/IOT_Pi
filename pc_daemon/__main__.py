@@ -7,11 +7,10 @@ import signal
 import socket
 import sys
 import threading
-import time
-import urllib.error
 import urllib.request
 import webbrowser
 from pathlib import Path
+from typing import Final
 
 from pc_daemon.api import ApiServer, WsHub, create_app
 from pc_daemon.api.deps import ApiDeps
@@ -49,6 +48,9 @@ from shared.threads import block_until
 
 logger = logging.getLogger(__name__)
 
+# The other program may have just started and still be getting ready to answer.
+SHOW_WINDOW_TIMEOUT_S: Final[float] = 10.0
+
 
 def _configure_logging(level_name: str, log_path: Path) -> None:
     log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -62,44 +64,33 @@ def _configure_logging(level_name: str, log_path: Path) -> None:
     )
 
 
-def _is_port_open(host: str, port: int, timeout_s: float = 0.25) -> bool:
-    """Probe a local TCP port to check whether the daemon API is listening."""
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        sock.settimeout(timeout_s)
-        return sock.connect_ex((host, port)) == 0
-
-
-def _wait_for_port(host: str, port: int, timeout_s: float = 5.0) -> bool:
-    """Wait briefly until the local API server accepts connections."""
-    deadline = time.monotonic() + timeout_s
-    while time.monotonic() < deadline:
-        if _is_port_open(host, port, timeout_s=0.1):
-            return True
-        time.sleep(0.05)
-    return False
-
-
-def _activate_running_instance(dashboard_url: str) -> None:
-    """Bring the existing desktop window to front, falling back to the system browser."""
-    req = urllib.request.Request(
-        f"{dashboard_url}/api/window/show",
-        data=b"",
-        method="POST",
+def _log_crashes() -> None:
+    """Write fatal errors to the log file; the installed program has no console to show them."""
+    sys.excepthook = lambda _kind, error, _trace: logger.critical(
+        "The program crashed", exc_info=error
     )
+    threading.excepthook = lambda args: logger.critical("A thread crashed", exc_info=args.exc_value)
+
+
+def _show_running_program(dashboard_url: str) -> bool:
+    """Open the dashboard of the program already running; return False if it is not Gizmo."""
+    request = urllib.request.Request(f"{dashboard_url}/api/window/show", data=b"", method="POST")
     try:
-        with urllib.request.urlopen(req, timeout=1.5) as resp:
-            payload = json.loads(resp.read().decode("utf-8"))
-            if isinstance(payload, dict) and payload.get("shown") is True:
-                return
-    except (OSError, ValueError, urllib.error.URLError):
-        pass
-    webbrowser.open(dashboard_url)
+        with urllib.request.urlopen(request, timeout=SHOW_WINDOW_TIMEOUT_S) as response:
+            answer = json.loads(response.read())
+    except (OSError, ValueError):
+        return False
+    if not isinstance(answer, dict) or "shown" not in answer:
+        return False
+    if not answer["shown"]:
+        webbrowser.open(dashboard_url)
+    return True
 
 
 class DaemonApplication:
     """Composes and manages the lifecycle of all PC daemon subsystems."""
 
-    def __init__(self, cfg: DaemonConfig) -> None:
+    def __init__(self, cfg: DaemonConfig, listener: socket.socket) -> None:
         self._cfg = cfg
         self._shutdown = threading.Event()
         cfg.db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -173,7 +164,7 @@ class DaemonApplication:
             set_broker=self._set_broker,
             on_show_window=self._open_dashboard if not cfg.headless else None,
         )
-        self._api_server = ApiServer(create_app(self._api_deps), cfg.api_host, cfg.api_port)
+        self._api_server = ApiServer(create_app(self._api_deps), listener)
         self._watcher = WindowWatcher(on_change=lambda p: self._engine.post(ActiveWindowEvent(p)))
 
     def run(self) -> None:
@@ -193,7 +184,6 @@ class DaemonApplication:
 
         try:
             if self._window is not None:
-                _wait_for_port(self._cfg.api_host, self._cfg.api_port)
                 if self._tray is not None:
                     self._tray.run_detached()
                 self._window.run()
@@ -253,14 +243,19 @@ class DaemonApplication:
 
 def main() -> None:
     cfg = parse_args()
-    if _is_port_open(cfg.api_host, cfg.api_port):
-        if not cfg.headless and not cfg.start_minimized:
-            _activate_running_instance(cfg.dashboard_url)
-        return
     _configure_logging(cfg.log_level, cfg.log_path)
-    DaemonApplication(cfg).run()
+    _log_crashes()
+    # Only one program can listen on the port, so this also tells whether Gizmo already runs.
+    try:
+        listener = socket.create_server((cfg.api_host, cfg.api_port))
+    except OSError as exc:
+        wants_dashboard = not cfg.headless and not cfg.start_minimized
+        if wants_dashboard and _show_running_program(cfg.dashboard_url):
+            return
+        logger.error("Gizmo is already running or port %d is taken: %s", cfg.api_port, exc)
+        sys.exit(1)
+    DaemonApplication(cfg, listener).run()
 
 
 if __name__ == "__main__":
     main()
-    sys.exit(0)

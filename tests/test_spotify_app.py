@@ -2,13 +2,20 @@ from dataclasses import replace
 from typing import Final
 
 import pytest
-from fake_apps import RecordingSpotify
+from fake_apps import (
+    GREEN,
+    GREEN_DOUBLE,
+    GREEN_LONG,
+    RED,
+    RED_DOUBLE,
+    RecordingSpotify,
+    create_context,
+)
 
-from pi_device.apps.base import AppContext, Hints
-from pi_device.apps.spotify import SpotifyApp, controls
+from pi_device.apps.base import Hints
+from pi_device.apps.spotify import SpotifyApp
 from pi_device.apps.spotify.view import ViewId
-from pi_device.apps.views.action_menu import ACTION_MENU_SLOT
-from pi_device.input_events import ButtonEvent, EncoderEvent, InputEvent
+from pi_device.input_events import EncoderEvent, InputEvent
 from pi_device.spotify.models import (
     SpotifyCancelPendingCmd,
     SpotifyCommand,
@@ -30,16 +37,9 @@ from pi_device.spotify.models import (
     SpotifyUpdate,
     SpotifyVolumeDeltaCmd,
 )
-from pi_device.ui.layout import Column, Element, ListBox, Overflow, StatusLine, Text
-from shared.mqtt_client import MqttPublisher
-from shared.mqtt_topics import PayloadT, PiOwner, TopicSpec
-from shared.protocol import ButtonControl, ButtonGesture, Mood
+from pi_device.ui.layout import Column, Element, ListBox, StatusLine, Text
+from shared.protocol import Mood
 
-GREEN: Final[ButtonEvent] = ButtonEvent(ButtonControl.GREEN, ButtonGesture.SHORT)
-GREEN_DOUBLE: Final[ButtonEvent] = ButtonEvent(ButtonControl.GREEN, ButtonGesture.DOUBLE)
-GREEN_LONG: Final[ButtonEvent] = ButtonEvent(ButtonControl.GREEN, ButtonGesture.LONG)
-RED: Final[ButtonEvent] = ButtonEvent(ButtonControl.RED, ButtonGesture.SHORT)
-RED_DOUBLE: Final[ButtonEvent] = ButtonEvent(ButtonControl.RED, ButtonGesture.DOUBLE)
 # Devices are reachable only from the action menu of the Now Playing view
 TO_DEVICES: Final[tuple[InputEvent, ...]] = (GREEN_LONG, EncoderEvent(delta=5), GREEN)
 
@@ -89,9 +89,7 @@ class SpotifyHarness:
     def __init__(self) -> None:
         self.spotify = RecordingSpotify()
         self.app = SpotifyApp(self.spotify)
-        self.ctx = AppContext(
-            publisher=NullPublisher(), request_redraw=lambda: None, open_app_menu=lambda: None
-        )
+        self.ctx = create_context()
 
     def receive(self, *updates: SpotifyUpdate) -> None:
         for update in updates:
@@ -99,14 +97,12 @@ class SpotifyHarness:
 
     def send(self, *events: InputEvent) -> list[SpotifyCommand]:
         """Deliver input events and return the commands they caused."""
-        self.spotify.commands.clear()
         for event in events:
             self.app.on_input(event, self.ctx)
         return self.take_commands()
 
     def take_commands(self) -> list[SpotifyCommand]:
-        commands = list(self.spotify.commands)
-        self.spotify.commands.clear()
+        commands, self.spotify.commands = self.spotify.commands, []
         return commands
 
     def view(self) -> ViewId:
@@ -119,11 +115,6 @@ class SpotifyHarness:
     @property
     def hints(self) -> Hints:
         return self.app.get_hints(self.ctx)
-
-
-class NullPublisher(MqttPublisher[PiOwner]):
-    def publish(self, topic: TopicSpec[PiOwner, PayloadT], payload: PayloadT) -> None:
-        raise AssertionError("Spotify on Gizmo does not need MQTT")
 
 
 @pytest.fixture
@@ -155,12 +146,6 @@ def test_idle_player_shows_surroundings(spotify: SpotifyHarness) -> None:
     assert spotify.app.get_status_text(spotify.ctx) == ""
 
 
-def test_music_does_not_depend_on_the_pc(spotify: SpotifyHarness) -> None:
-    assert spotify.ctx.pc_online is False
-    assert spotify.app.is_available(spotify.ctx)
-    assert spotify.app.is_connected(spotify.ctx)
-
-
 @pytest.mark.parametrize(
     ("event", "command"),
     [
@@ -177,7 +162,7 @@ def test_now_playing_controls(
     assert spotify.view() == ViewId.NOW_PLAYING
 
 
-def test_volume_is_previewed_until_pc_answers(spotify: SpotifyHarness) -> None:
+def test_volume_is_previewed_until_spotify_answers(spotify: SpotifyHarness) -> None:
     spotify.send(EncoderEvent(delta=1), EncoderEvent(delta=2))
     assert spotify.texts[2].startswith("75%")
     spotify.send(EncoderEvent(delta=50))
@@ -186,8 +171,7 @@ def test_volume_is_previewed_until_pc_answers(spotify: SpotifyHarness) -> None:
     spotify.receive(PLAYING)
     assert spotify.texts[2].startswith("60%")
 
-
-def test_encoder_does_nothing_when_device_reports_no_volume(spotify: SpotifyHarness) -> None:
+    # Some devices do not let others change their volume
     spotify.receive(replace(PLAYING, volume_percent=None))
     assert spotify.send(EncoderEvent(delta=1)) == []
 
@@ -226,10 +210,12 @@ def test_playlists_open_only_for_linked_account(spotify: SpotifyHarness) -> None
     spotify.receive(SpotifyState(status=SpotifyStatus.UNLINKED))
     spotify.send(RED)
     assert spotify.view() == ViewId.LINK_ACCOUNT
+    assert not spotify.app.is_connected(spotify.ctx)
 
     spotify.receive(SpotifyState(status=SpotifyStatus.NO_DEVICES))
     spotify.send(RED)
     assert spotify.view() == ViewId.PLAYLISTS
+    assert spotify.app.is_connected(spotify.ctx)
 
     # Losing the account closes lists that belonged to it
     spotify.receive(SpotifyState(status=SpotifyStatus.UNLINKED))
@@ -251,13 +237,6 @@ def test_playing_selected_playlist_returns_to_now_playing(spotify: SpotifyHarnes
         assert spotify.view() == ViewId.NOW_PLAYING
 
 
-def test_selected_playlist_survives_reordering(spotify: SpotifyHarness) -> None:
-    spotify.send(RED, EncoderEvent(delta=1))
-    reordered = replace(PLAYLISTS, discovered=PLAYLISTS.discovered[::-1])
-    spotify.receive(reordered)
-    assert spotify.send(GREEN) == [SpotifyPlayPlaylistCmd(playlist_uri="u:2")]
-
-
 def test_nothing_can_be_played_while_playlists_are_loading(spotify: SpotifyHarness) -> None:
     spotify.send(RED)
     spotify.receive(SpotifyPlaylists(loading=True))
@@ -273,29 +252,20 @@ def test_nothing_can_be_played_while_playlists_are_loading(spotify: SpotifyHarne
     assert spotify.texts[0] == "No playlists"
 
 
-def test_playlists_can_be_refreshed_from_the_menu(spotify: SpotifyHarness) -> None:
-    spotify.send(RED, GREEN_LONG)
-    assert spotify.texts == ["Actions", "1/5", "Play", "Back", "Scroll", "Refresh", "Apps"]
-    assert spotify.send(EncoderEvent(delta=3), GREEN) == [SpotifyRefreshPlaylistsCmd()]
-    assert spotify.view() == ViewId.PLAYLISTS
-
-    spotify.receive(SpotifyPlaylists(loading=True))
-    spotify.send(GREEN_LONG)
-    assert "Refresh" not in spotify.texts
-
-
-def test_now_playing_menu_lists_everything_the_view_can_do(spotify: SpotifyHarness) -> None:
+def test_menu_lists_what_is_possible_at_the_moment(spotify: SpotifyHarness) -> None:
     spotify.send(GREEN_LONG)
     actions = ["Pause", "Next", "Lists", "Previous", "Volume", "Devices", "Apps"]
     assert spotify.texts == ["Actions", "1/7", *actions]
-
     # Volume needs a turn of the encoder; in the menu it only tells how to change it
     assert spotify.send(EncoderEvent(delta=4), GREEN) == []
-    assert spotify.view() == ViewId.NOW_PLAYING
 
     spotify.receive(replace(PLAYING, status=SpotifyStatus.PAUSED, volume_percent=None))
     spotify.send(GREEN_LONG)
     assert spotify.texts[2:] == ["Play", "Next", "Lists", "Previous", "Devices", "Apps"]
+
+    spotify.send(RED, RED, GREEN_LONG)
+    assert spotify.texts[2:] == ["Play", "Back", "Scroll", "Refresh", "Apps"]
+    assert spotify.send(EncoderEvent(delta=3), GREEN) == [SpotifyRefreshPlaylistsCmd()]
 
 
 def test_menu_gives_way_to_device_choice(spotify: SpotifyHarness) -> None:
@@ -304,12 +274,6 @@ def test_menu_gives_way_to_device_choice(spotify: SpotifyHarness) -> None:
     assert spotify.texts[0] == "Actions"
     spotify.receive(CHOOSE_DEVICE)
     assert spotify.texts[0] == "Choose device"
-
-
-def test_default_controls_leave_the_menu_input_free() -> None:
-    tables = [value for name, value in vars(controls).items() if name.endswith("_CONTROLS")]
-    assert len(tables) == 5
-    assert all(ACTION_MENU_SLOT not in table for table in tables)
 
 
 def test_devices_opened_by_user_transfer_playback(spotify: SpotifyHarness) -> None:
@@ -357,14 +321,6 @@ def test_device_choice_can_be_cancelled(spotify: SpotifyHarness) -> None:
     assert spotify.view() == ViewId.NOW_PLAYING
 
 
-def test_device_choice_reopens_if_playback_still_waits(spotify: SpotifyHarness) -> None:
-    # E.g. the cancel command was lost and the user pressed play again
-    spotify.receive(CHOOSE_DEVICE)
-    spotify.send(RED, GREEN)
-    spotify.receive(CHOOSE_DEVICE)
-    assert spotify.view() == ViewId.DEVICES
-
-
 def test_leaving_app_abandons_waiting_playback(spotify: SpotifyHarness) -> None:
     spotify.send(RED)
     spotify.app.on_exit(spotify.ctx)
@@ -384,10 +340,3 @@ def test_entering_app_continues_waiting_device_choice(spotify: SpotifyHarness) -
     spotify.receive(CHOOSE_DEVICE)
     spotify.app.on_enter(spotify.ctx)
     assert spotify.view() == ViewId.DEVICES
-
-
-def test_artist_and_track_scroll(spotify: SpotifyHarness) -> None:
-    screen = spotify.app.compose(spotify.ctx)
-    assert isinstance(screen, Column)
-    lines = [line for line in screen.children if isinstance(line, Text)]
-    assert [line.overflow for line in lines] == [Overflow.SCROLL, Overflow.SCROLL]

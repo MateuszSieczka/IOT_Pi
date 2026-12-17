@@ -4,6 +4,7 @@ import base64
 import hashlib
 import json
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any, Final
 from urllib.parse import parse_qs, urlsplit
 
@@ -13,6 +14,12 @@ from pi_device.spotify.credentials import SpotifyCredentials
 from pi_device.spotify.oauth import CLIENT_ID, TOKEN_URL
 
 LOGIN_CODE: Final[str] = "login-code"
+STORED_LOGIN: Final[SpotifyCredentials] = SpotifyCredentials(
+    refresh_token="refresh-0",
+    authorized_at=datetime(2026, 12, 1, tzinfo=UTC),
+    user_id="acc-1",
+    display_name="Żaneta",
+)
 Handler = Callable[[httpx.Request], httpx.Response]
 
 

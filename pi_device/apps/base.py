@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 from pi_device.color import RgbColor
-from pi_device.hardware.base import LedBackend
 from pi_device.input_events import InputEvent
 from pi_device.ui.icons import Icon, InlineIcon
 from pi_device.ui.layout import Element
@@ -94,6 +93,3 @@ class GizmoApp(ABC):
 
     def get_status_badge(self, ctx: AppContext) -> StatusBadge | None:
         return None
-
-    def render_leds(self, leds: LedBackend, ctx: AppContext) -> None:
-        pass

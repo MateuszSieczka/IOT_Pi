@@ -1,0 +1,104 @@
+"""PC program without Windows: real configuration, engine and API, with recorded output."""
+
+from pathlib import Path
+from typing import Any
+
+from fake_mqtt import RecordingPublisher
+from fastapi.testclient import TestClient
+
+from pc_daemon.api import WsHub, create_app
+from pc_daemon.api.deps import ApiDeps
+from pc_daemon.dispatcher import ActionDispatcher
+from pc_daemon.engine import CallbackEvent, DaemonEngine
+from pc_daemon.plugins.base import ActionPlugin, ExecutionContext, PluginRegistry
+from pc_daemon.services import ConfigServices
+from pc_daemon.spotify.account import RemoteSpotifyAccount
+from pc_daemon.steps import ActionStep, PluginName
+from pc_daemon.storage import Database
+from shared.mqtt_client import MqttRouter
+from shared.mqtt_topics import PayloadT, PcOwner, PiOwner, TopicSpec
+from shared.protocol import FeedbackPayload
+
+
+class RecordingPlugin(ActionPlugin[ActionStep]):
+    """Remembers the steps it was told to execute."""
+
+    def __init__(self, name: PluginName) -> None:
+        self.name = name
+        self.steps: list[ActionStep] = []
+
+    def execute(self, step: ActionStep, ctx: ExecutionContext) -> FeedbackPayload | None:
+        self.steps.append(step)
+        return None
+
+
+class Pc:
+    """PC with the configuration from the first run; Gizmo is turned off."""
+
+    def __init__(self, data_dir: Path) -> None:
+        self.database = Database(f"sqlite:///{(data_dir / 'pc.db').as_posix()}")
+        self.publisher = RecordingPublisher[PcOwner]()
+        self.keyboard = RecordingPlugin(PluginName.KEYBOARD)
+        self.audio = RecordingPlugin(PluginName.AUDIO)
+        plugins = PluginRegistry()
+        plugins.register(self.keyboard)
+        plugins.register(self.audio)
+        self.dispatcher = ActionDispatcher(plugins, on_feedback=lambda _feedback: None)
+        self.engine = DaemonEngine(
+            snapshot=self.database.initialize(),
+            reload_snapshot=self.database.reload_snapshot,
+            dispatcher=self.dispatcher,
+            publisher=self.publisher,
+        )
+        self._router = MqttRouter(self.engine.routes())
+
+        self.broker = ("127.0.0.1", 1883)
+        self.windows_shown = 0
+        self._config_changes = 0
+        self.config = ConfigServices.create(self.database, on_changed=self._count_change)
+        deps = ApiDeps(
+            config=self.config,
+            engine=self.engine,
+            spotify=RemoteSpotifyAccount(
+                publisher=self.publisher,
+                is_gizmo_online=lambda: False,
+                redirect_uri="",
+                open_browser=lambda _url: None,
+                launch_spotify=lambda: None,
+                on_change=lambda _account: None,
+            ),
+            ws_hub=WsHub(),
+            get_broker=lambda: self.broker,
+            set_broker=self._set_broker,
+            on_show_window=self._count_window,
+        )
+        self.api = TestClient(create_app(deps, static_dir=None))
+
+    def _count_change(self) -> None:
+        self._config_changes += 1
+
+    def _count_window(self) -> None:
+        self.windows_shown += 1
+
+    def _set_broker(self, host: str, port: int) -> None:
+        self.broker = (host, port)
+
+    def receive(self, topic: TopicSpec[PiOwner, PayloadT], payload: PayloadT) -> None:
+        """Handle a message from Gizmo as it comes from MQTT, and finish the macros it started."""
+        raw = payload.model_dump_json()
+        self.engine.handle_event(CallbackEvent(lambda: self._router.dispatch(topic.name, raw)))
+        self.dispatcher.wait_idle()
+
+    def get(self, path: str) -> Any:
+        response = self.api.get(path)
+        assert response.status_code == 200
+        return response.json()
+
+    def take_config_changes(self) -> int:
+        """Return how many configuration changes were announced since the last call."""
+        count, self._config_changes = self._config_changes, 0
+        return count
+
+    def close(self) -> None:
+        self.dispatcher.close()
+        self.database.close()

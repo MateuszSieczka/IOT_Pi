@@ -1,5 +1,4 @@
-from collections.abc import Iterator
-from pathlib import Path
+from contextlib import nullcontext
 from typing import Final
 
 import pytest
@@ -10,6 +9,7 @@ from pi_device.spotify.client import (
     SpotifyClientError,
     SpotifyPlayback,
     SpotifyPremiumRequiredError,
+    SpotifyUnreachableError,
 )
 from pi_device.spotify.mock_client import MockSpotifyClient, SpotifyMockScenario
 from pi_device.spotify.models import (
@@ -39,6 +39,7 @@ from pi_device.spotify.player import (
     COMMAND_FAILED_FEEDBACK,
     CONFIRMATION_CHECKS,
     CONFIRMATION_INTERVAL_S,
+    LAUNCH_POLL_INTERVAL_S,
     LAUNCH_WAIT_S,
     OFFLINE_FEEDBACK,
     PC_OFFLINE_FEEDBACK,
@@ -129,16 +130,20 @@ class PlayerHarness:
 
 
 @pytest.fixture
-def db(tmp_path: Path) -> Iterator[PiDatabase]:
-    database = PiDatabase(tmp_path / "gizmo.db")
-    database.migrate()
-    yield database
-    database.close()
+def harness(pi_database: PiDatabase) -> PlayerHarness:
+    return PlayerHarness(pi_database)
 
 
-@pytest.fixture
-def harness(db: PiDatabase) -> PlayerHarness:
-    return PlayerHarness(db)
+class CountingClient(MockSpotifyClient):
+    """Counts how often the devices are read."""
+
+    def __init__(self, devices: tuple[SpotifyDevice, ...] | None = None) -> None:
+        super().__init__(devices=devices)
+        self.device_reads = 0
+
+    def get_devices(self) -> tuple[SpotifyDevice, ...]:
+        self.device_reads += 1
+        return super().get_devices()
 
 
 def idle_devices_client() -> MockSpotifyClient:
@@ -170,7 +175,8 @@ def test_losing_the_account_clears_what_belonged_to_it(harness: PlayerHarness) -
 
 
 def test_transport_and_debounced_volume(harness: PlayerHarness) -> None:
-    harness.use(MockSpotifyClient(initial_volume=50))
+    client = MockSpotifyClient(initial_volume=50)
+    harness.use(client)
     harness.execute(SpotifyPlayPlaylistCmd(COZY_PLAYLIST))
     assert (harness.state.status, harness.state.device_name) == (
         SpotifyStatus.PLAYING,
@@ -192,20 +198,22 @@ def test_transport_and_debounced_volume(harness: PlayerHarness) -> None:
 
     harness.execute(SpotifyPlayPauseCmd())
     assert harness.state.status == SpotifyStatus.PAUSED
+    playback = client.get_playback()
+    assert playback is not None and not playback.is_playing
 
 
 def test_listening_teaches_gizmo_separately_for_each_account(
-    harness: PlayerHarness, db: PiDatabase
+    harness: PlayerHarness, pi_database: PiDatabase
 ) -> None:
     client = MockSpotifyClient()
     harness.use(client)
     chosen = "spotify:playlist:mock-upbeat-2"
     harness.execute(SpotifyPlayPlaylistCmd(chosen), at=1.0)
     harness.poll(at=29.0)
-    with db.session() as session:
+    with pi_database.session() as session:
         assert list_spotify_plays(session, user_id="mock") == ()
     harness.poll(at=32.0)
-    with db.session() as session:
+    with pi_database.session() as session:
         (play,) = list_spotify_plays(session, user_id="mock")
     assert (play.playlist_uri, play.playlist_name) == (chosen, "Morning Groove & Funk")
     assert play.environment == climate().environment
@@ -217,12 +225,14 @@ def test_listening_teaches_gizmo_separately_for_each_account(
     assert [p.uri for p in harness.open_playlists(at=35.0).learned] == [chosen]
 
 
-def test_play_is_learned_once_the_climate_is_known(harness: PlayerHarness, db: PiDatabase) -> None:
+def test_play_is_learned_once_the_climate_is_known(
+    harness: PlayerHarness, pi_database: PiDatabase
+) -> None:
     client = MockSpotifyClient()
     client.play("mock-pc", COZY_PLAYLIST)
 
     def learned() -> int:
-        with db.session() as session:
+        with pi_database.session() as session:
             return len(list_spotify_plays(session, user_id="mock"))
 
     harness.use(client, mood=None)
@@ -292,23 +302,15 @@ def test_spotify_started_on_the_pc_plays_what_was_waiting(harness: PlayerHarness
 
 
 def test_spotify_that_does_not_start_is_not_looked_for_forever(harness: PlayerHarness) -> None:
-    harness.use(MockSpotifyClient(devices=()))
-    harness.player.set_active(True)
+    client = CountingClient(devices=())
+    harness.use(client)
     harness.execute(SpotifyLaunchOnPcCmd(), at=1.0)
-    for step in range(20):
-        harness.tick(at=1.0 + step * 0.5)
-    polled_at = 1.0 + LAUNCH_WAIT_S + 4.0
-    harness.poll(at=polled_at)
-    reads = harness.player._devices_read_at
-    harness.tick(at=polled_at + ACTIVE_POLL_INTERVAL_S - 0.1)
-    assert harness.player._devices_read_at == reads
-
-
-def test_launching_needs_the_pc(harness: PlayerHarness) -> None:
-    harness.has_pc = False
-    harness.use(MockSpotifyClient(devices=()))
-    harness.execute(SpotifyLaunchOnPcCmd())
-    assert harness.feedback == [PC_OFFLINE_FEEDBACK]
+    for step in range(100):
+        harness.tick(at=1.0 + step * 0.1)
+    looked_for = client.device_reads
+    assert 1 + LAUNCH_WAIT_S / LAUNCH_POLL_INTERVAL_S <= looked_for
+    harness.tick(at=10.9 + LAUNCH_POLL_INTERVAL_S)
+    assert client.device_reads == looked_for
 
 
 def test_polling_is_frequent_only_while_the_app_is_open(harness: PlayerHarness) -> None:
@@ -335,14 +337,11 @@ def test_lack_of_internet_replaces_the_player_until_it_is_back(harness: PlayerHa
     harness.poll(at=2.0)
     assert harness.state.status == SpotifyStatus.OFFLINE
 
-    harness.execute(SpotifyNextCmd())
-    assert harness.feedback == [OFFLINE_FEEDBACK]
     client.is_reachable = True
     harness.poll(at=3.0)
     assert harness.state.status == SpotifyStatus.IDLE
 
-
-def test_lack_of_internet_is_shown_at_once_after_start(harness: PlayerHarness) -> None:
+    # There is nothing to keep on the screen right after the start
     harness.use(MockSpotifyClient(is_reachable=False))
     assert harness.state.status == SpotifyStatus.OFFLINE
 
@@ -365,8 +364,10 @@ class SearchClient(MockSpotifyClient):
 def test_playlists_are_replaced_only_when_opened_after_a_break(harness: PlayerHarness) -> None:
     client = SearchClient()
     harness.use(client)
+    harness.all_playlists.clear()
     first = harness.open_playlists(at=10.0)
-    assert first.discovered and not first.loading
+    assert first.discovered
+    assert harness.all_playlists == [SpotifyPlaylists(mood=Mood.FOCUS, loading=True), first]
 
     # Neither a quick return nor polling changes what the user saw
     almost = 10.0 + PLAYLISTS_MAX_AGE_S - 1.0
@@ -403,13 +404,6 @@ def test_playlists_follow_the_mood_when_opened(harness: PlayerHarness) -> None:
     assert harness.open_playlists(at=20.0).mood == Mood.COZY
 
 
-def test_searching_for_playlists_is_announced(harness: PlayerHarness) -> None:
-    harness.use(MockSpotifyClient())
-    harness.all_playlists.clear()
-    found = harness.open_playlists(at=10.0)
-    assert harness.all_playlists == [SpotifyPlaylists(mood=Mood.FOCUS, loading=True), found]
-
-
 def test_failed_search_brings_back_previous_playlists(harness: PlayerHarness) -> None:
     client = SearchClient()
     harness.use(client)
@@ -424,29 +418,20 @@ def test_failed_search_brings_back_previous_playlists(harness: PlayerHarness) ->
     assert harness.open_playlists(at=later + 1.0) != before
 
 
-def test_every_volume_change_is_answered_with_state(db: PiDatabase) -> None:
-    class FixedVolumeClient(MockSpotifyClient):
-        def set_volume(self, volume_percent: int, device_id: str | None = None) -> None:
-            raise SpotifyClientError("Device does not support volume", status_code=403)
-
-    def volumes_after_turns(client: MockSpotifyClient, *deltas: int) -> list[int | None]:
-        client.play("mock-pc")
-        harness = PlayerHarness(db)
-        harness.use(client)
-        harness.states.clear()
-        harness.turn_volume(*deltas)
-        feedback.extend(harness.feedback)
-        return [state.volume_percent for state in harness.states]
-
-    feedback: list[FeedbackPayload] = []
-    assert volumes_after_turns(MockSpotifyClient(initial_volume=50), 1)[-1] == 55
-    # Nothing changes here, but the screen still has to drop its preview
-    assert volumes_after_turns(MockSpotifyClient(initial_volume=100), 1) == [100]
-    assert volumes_after_turns(MockSpotifyClient(initial_volume=50), 1, -1) == [50]
-    assert feedback == []
-
-    assert volumes_after_turns(FixedVolumeClient(initial_volume=50), 1) == [50]
-    assert feedback == [COMMAND_FAILED_FEEDBACK]
+@pytest.mark.parametrize(
+    ("volume", "turns", "shown"),
+    # In the last two nothing changes, but the screen still has to drop its preview
+    [(50, (1,), 55), (100, (1,), 100), (50, (1, -1), 50)],
+)
+def test_every_volume_turn_is_answered_with_state(
+    harness: PlayerHarness, volume: int, turns: tuple[int, ...], shown: int
+) -> None:
+    client = MockSpotifyClient(initial_volume=volume)
+    client.play("mock-pc")
+    harness.use(client)
+    harness.states.clear()
+    harness.turn_volume(*turns)
+    assert harness.states and harness.state.volume_percent == shown
 
 
 def test_every_playback_command_is_answered_with_state(harness: PlayerHarness) -> None:
@@ -469,13 +454,13 @@ def test_every_playback_command_is_answered_with_state(harness: PlayerHarness) -
     assert answer(SpotifyCancelPendingCmd()) == SpotifyStatus.IDLE
 
 
-class SlowlyReportingClient(MockSpotifyClient):
+class SlowlyReportingClient(CountingClient):
     """Like Spotify, keeps reporting the previous state for a moment after a command."""
 
     def __init__(self) -> None:
-        super().__init__(initial_volume=50)
+        super().__init__()
         self.play("mock-pc", COZY_PLAYLIST)
-        self.device_reads = 0
+        self.set_volume(50)
         self.playback_reads = 0
         self._reported = super().get_playback()
 
@@ -485,10 +470,6 @@ class SlowlyReportingClient(MockSpotifyClient):
     def get_playback(self) -> SpotifyPlayback | None:
         self.playback_reads += 1
         return self._reported
-
-    def get_devices(self) -> tuple[SpotifyDevice, ...]:
-        self.device_reads += 1
-        return super().get_devices()
 
     def real_volume(self) -> int | None:
         playback = super().get_playback()
@@ -557,22 +538,45 @@ def test_devices_are_read_less_often_than_playback(harness: PlayerHarness) -> No
     assert harness.devices.items[1].is_active
 
 
-def test_missing_premium_is_explained(harness: PlayerHarness) -> None:
-    class FreeAccountClient(MockSpotifyClient):
-        def next_track(self, device_id: str | None = None) -> None:
-            raise SpotifyPremiumRequiredError("Premium required", status_code=403)
+def test_volume_that_cannot_be_changed_is_explained(harness: PlayerHarness) -> None:
+    class FixedVolumeClient(MockSpotifyClient):
+        def set_volume(self, volume_percent: int, device_id: str | None = None) -> None:
+            raise SpotifyClientError("Device does not support volume", status_code=403)
 
-    harness.use(FreeAccountClient())
-    harness.execute(SpotifyNextCmd())
-    assert harness.feedback == [PREMIUM_REQUIRED_FEEDBACK]
-
-
-def test_unexpected_error_in_command_is_reported(harness: PlayerHarness) -> None:
-    class BrokenClient(MockSpotifyClient):
-        def next_track(self, device_id: str | None = None) -> None:
-            raise ValueError("unexpected")
-
-    harness.use(BrokenClient())
-    with pytest.raises(ValueError, match="unexpected"):
-        harness.execute(SpotifyNextCmd())
+    client = FixedVolumeClient(initial_volume=50)
+    client.play("mock-pc")
+    harness.use(client)
+    harness.turn_volume(1)
+    assert harness.state.volume_percent == 50
     assert harness.feedback == [COMMAND_FAILED_FEEDBACK]
+
+
+def test_launching_needs_the_pc(harness: PlayerHarness) -> None:
+    harness.has_pc = False
+    harness.use(MockSpotifyClient(devices=()))
+    harness.execute(SpotifyLaunchOnPcCmd())
+    assert harness.feedback == [PC_OFFLINE_FEEDBACK]
+
+
+@pytest.mark.parametrize(
+    ("error", "feedback"),
+    [
+        (SpotifyPremiumRequiredError("no Premium", status_code=403), PREMIUM_REQUIRED_FEEDBACK),
+        (SpotifyUnreachableError("no internet"), OFFLINE_FEEDBACK),
+        (SpotifyClientError("not found", status_code=404), COMMAND_FAILED_FEEDBACK),
+        (ValueError("a bug"), COMMAND_FAILED_FEEDBACK),
+    ],
+)
+def test_failed_command_is_explained(
+    harness: PlayerHarness, error: Exception, feedback: FeedbackPayload
+) -> None:
+    class FailingClient(MockSpotifyClient):
+        def next_track(self, device_id: str | None = None) -> None:
+            raise error
+
+    harness.use(FailingClient())
+    # Only an error of Spotify is expected; a bug also goes to the log of the worker
+    unexpected = pytest.raises(ValueError) if isinstance(error, ValueError) else nullcontext()
+    with unexpected:
+        harness.execute(SpotifyNextCmd())
+    assert harness.feedback == [feedback]

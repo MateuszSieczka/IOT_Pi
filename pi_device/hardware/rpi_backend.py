@@ -1,7 +1,8 @@
 import logging
 import threading
 import time
-from typing import Final
+from functools import partial
+from typing import Any, Final
 
 from mfrc522 import MFRC522
 from RPi import GPIO
@@ -16,7 +17,7 @@ from pi_device.gestures import (
 from pi_device.hardware.base import InputBackend, InputCallback
 from pi_device.input_events import InputEvent, RfidEvent
 from shared.protocol import ButtonControl
-from shared.threads import THREAD_STOP_TIMEOUT_S
+from shared.threads import THREAD_STOP_TIMEOUT_S, run_step
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +41,8 @@ class RpiInputBackend(InputBackend):
         }
         self._encoder_decoder: QuadratureDecoder | None = None
         self._encoder_agg = EncoderAggregator()
+        self._last_uid: str | None = None
+        self._last_uid_at = 0.0
 
         self._timer_thread: threading.Thread | None = None
         self._rfid_thread: threading.Thread | None = None
@@ -117,42 +120,45 @@ class RpiInputBackend(InputBackend):
 
     def _timer_loop(self) -> None:
         while not self._stop_event.wait(timeout=GESTURE_TICK_S):
-            now = time.monotonic()
-            emitted: list[InputEvent] = []
-            with self._lock:
-                for pin, (debouncer, sm) in self._buttons.items():
-                    raw_pressed = GPIO.input(pin) == GPIO.LOW
-                    if (stable := debouncer.sample(raw_pressed, now)) is not None:
-                        emitted.extend(sm.on_edge(stable, now))
-                    emitted.extend(sm.tick(now))
-                if (enc_ev := self._encoder_agg.poll(now)) is not None:
-                    emitted.append(enc_ev)
-            for ev in emitted:
-                self._emit(ev)
+            run_step(self._read_buttons_and_encoder)
+
+    def _read_buttons_and_encoder(self) -> None:
+        now = time.monotonic()
+        emitted: list[InputEvent] = []
+        with self._lock:
+            for pin, (debouncer, sm) in self._buttons.items():
+                raw_pressed = GPIO.input(pin) == GPIO.LOW
+                if (stable := debouncer.sample(raw_pressed, now)) is not None:
+                    emitted.extend(sm.on_edge(stable, now))
+                emitted.extend(sm.tick(now))
+            if (enc_ev := self._encoder_agg.poll(now)) is not None:
+                emitted.append(enc_ev)
+        for ev in emitted:
+            self._emit(ev)
 
     def _rfid_loop(self) -> None:
         reader = MFRC522()
-        last_uid: str | None = None
-        last_seen_at = 0.0
-
         while not self._stop_event.wait(timeout=RFID_POLL_INTERVAL_S):
-            status, _tag_type = reader.MFRC522_Request(reader.PICC_REQIDL)
-            if status != reader.MI_OK:
-                continue
-            status, raw_uid = reader.MFRC522_Anticoll()
-            if status != reader.MI_OK:
-                continue
+            run_step(partial(self._read_card, reader))
 
-            uid = "-".join(f"{byte:02X}" for byte in raw_uid)
-            now = time.monotonic()
-            # Cooldown suppresses repeated reads while a card stays near MFRC522.
-            if uid == last_uid and (now - last_seen_at) < RFID_COOLDOWN_S:
-                continue
+    def _read_card(self, reader: Any) -> None:
+        status, _tag_type = reader.MFRC522_Request(reader.PICC_REQIDL)
+        if status != reader.MI_OK:
+            return
+        status, raw_uid = reader.MFRC522_Anticoll()
+        if status != reader.MI_OK:
+            return
 
-            last_uid = uid
-            last_seen_at = now
-            logger.info("RFID card scanned: %s", uid)
-            self._emit(RfidEvent(uid=uid))
+        uid = "-".join(f"{byte:02X}" for byte in raw_uid)
+        now = time.monotonic()
+        # Cooldown suppresses repeated reads while a card stays near MFRC522.
+        if uid == self._last_uid and (now - self._last_uid_at) < RFID_COOLDOWN_S:
+            return
+
+        self._last_uid = uid
+        self._last_uid_at = now
+        logger.info("RFID card scanned: %s", uid)
+        self._emit(RfidEvent(uid=uid))
 
     def _emit(self, event: InputEvent) -> None:
         if self._on_event is not None:

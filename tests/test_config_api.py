@@ -1,22 +1,16 @@
-from collections.abc import Iterator
-from dataclasses import dataclass
-from pathlib import Path
+"""Rules of the configuration as the web UI sees them: answers of the API and what is stored."""
+
 from typing import Any, Final
 
 import pytest
-from fake_gizmo import offline_spotify_account
-from fastapi.testclient import TestClient
+from fake_pc import Pc
 from httpx import Response
+from sqlalchemy.exc import IntegrityError
 
-from pc_daemon.api import WsHub, create_app
-from pc_daemon.api.deps import ApiDeps
-from pc_daemon.dispatcher import ActionDispatcher
-from pc_daemon.engine import DaemonEngine
-from pc_daemon.plugins import PluginRegistry
+from pc_daemon.models import ProfileData
 from pc_daemon.services import ConfigServices
-from pc_daemon.storage import Database
-from shared.mqtt_client import MqttPublisher
-from shared.mqtt_topics import PayloadT, PcOwner, TopicSpec
+from pc_daemon.services.config_store import ConfigStore
+from pc_daemon.storage.repositories import profiles
 
 MUTE_STEP: Final[dict[str, Any]] = {
     "plugin": "audio",
@@ -27,64 +21,6 @@ SLEEP_STEP: Final[dict[str, Any]] = {"plugin": "delay", "action": "sleep", "para
 MISSING_ID: Final[int] = 9999
 
 
-class NullPublisher(MqttPublisher[PcOwner]):
-    def publish(self, topic: TopicSpec[PcOwner, PayloadT], payload: PayloadT) -> None:
-        pass
-
-
-class ReloadCounter:
-    def __init__(self) -> None:
-        self._count = 0
-
-    def __call__(self) -> None:
-        self._count += 1
-
-    def take(self) -> int:
-        """Return how many reloads were requested since the last call."""
-        count, self._count = self._count, 0
-        return count
-
-
-@dataclass(frozen=True, slots=True)
-class Api:
-    client: TestClient
-    reloads: ReloadCounter
-
-    def get(self, path: str) -> list[dict[str, Any]]:
-        response = self.client.get(path)
-        assert response.status_code == 200
-        items: list[dict[str, Any]] = response.json()
-        return items
-
-    def default_ids(self) -> list[int]:
-        return [p["id"] for p in self.get("/api/profiles") if p["is_default"]]
-
-
-@pytest.fixture
-def api(tmp_path: Path) -> Iterator[Api]:
-    db = Database(f"sqlite:///{(tmp_path / 'config_api.db').as_posix()}")
-    dispatcher = ActionDispatcher(registry=PluginRegistry())
-    engine = DaemonEngine(
-        snapshot=db.initialize(),
-        reload_snapshot=db.reload_snapshot,
-        dispatcher=dispatcher,
-        publisher=NullPublisher(),
-    )
-    reloads = ReloadCounter()
-    deps = ApiDeps(
-        config=ConfigServices.create(db, on_changed=reloads),
-        engine=engine,
-        spotify=offline_spotify_account(),
-        ws_hub=WsHub(),
-        get_broker=lambda: ("127.0.0.1", 1883),
-        set_broker=lambda _host, _port: None,
-    )
-    with TestClient(create_app(deps, static_dir=None)) as client:
-        yield Api(client=client, reloads=reloads)
-    dispatcher.close()
-    db.close()
-
-
 def _assert_error(response: Response, status: int, detail: str) -> None:
     assert (response.status_code, response.json()) == (status, {"detail": detail})
 
@@ -93,101 +29,105 @@ def _profile(name: str, uid: str | None = None, *, default: bool = False) -> dic
     return {"name": name, "rfid_uid": uid, "is_default": default}
 
 
-def test_exactly_one_profile_stays_default(api: Api) -> None:
-    old_default = api.default_ids()[0]
+def _default_ids(pc: Pc) -> list[int]:
+    return [p["id"] for p in pc.get("/api/profiles") if p["is_default"]]
 
-    created = api.client.post("/api/profiles", json=_profile("New", "UID-NEW", default=True))
+
+def test_exactly_one_profile_stays_default(pc: Pc) -> None:
+    old_default = _default_ids(pc)[0]
+
+    created = pc.api.post("/api/profiles", json=_profile("New", "UID-NEW", default=True))
     assert created.status_code == 201
     new_id = created.json()["id"]
     assert created.json() == {"id": new_id, **_profile("New", "UID-NEW", default=True)}
-    assert api.default_ids() == [new_id]
+    assert _default_ids(pc) == [new_id]
 
-    updated = api.client.put(
+    updated = pc.api.put(
         f"/api/profiles/{old_default}", json=_profile("Old", "UID-OLD", default=True)
     )
     assert updated.json() == {"id": old_default, **_profile("Old", "UID-OLD", default=True)}
-    assert api.default_ids() == [old_default]
-    assert api.reloads.take() == 2
+    assert _default_ids(pc) == [old_default]
+    assert pc.take_config_changes() == 2
 
     _assert_error(
-        api.client.put(f"/api/profiles/{old_default}", json=_profile("Old")),
+        pc.api.put(f"/api/profiles/{old_default}", json=_profile("Old")),
         400,
         "Cannot unset default profile; mark another profile as default instead",
     )
-    assert api.reloads.take() == 0
+    assert pc.take_config_changes() == 0
 
 
-def test_deleting_default_profile_promotes_another_and_last_one_is_protected(api: Api) -> None:
-    api.client.post("/api/profiles", json=_profile("Third"))
-    api.reloads.take()
-    ids = [p["id"] for p in api.get("/api/profiles")]
-    default_id = api.default_ids()[0]
+def test_deleting_default_profile_promotes_another_and_last_one_is_protected(pc: Pc) -> None:
+    pc.api.post("/api/profiles", json=_profile("Third"))
+    pc.take_config_changes()
+    ids = [p["id"] for p in pc.get("/api/profiles")]
+    default_id = _default_ids(pc)[0]
     remaining = [i for i in ids if i != default_id]
 
-    assert api.client.delete(f"/api/profiles/{default_id}").status_code == 204
-    assert api.default_ids() == [min(remaining)]
+    assert pc.api.delete(f"/api/profiles/{default_id}").status_code == 204
+    assert _default_ids(pc) == [min(remaining)]
 
     for profile_id in remaining[1:]:
-        assert api.client.delete(f"/api/profiles/{profile_id}").status_code == 204
-    assert api.reloads.take() == len(ids) - 1
+        assert pc.api.delete(f"/api/profiles/{profile_id}").status_code == 204
+    assert pc.take_config_changes() == len(ids) - 1
 
     _assert_error(
-        api.client.delete(f"/api/profiles/{remaining[0]}"), 400, "Cannot delete the last profile"
+        pc.api.delete(f"/api/profiles/{remaining[0]}"), 400, "Cannot delete the last profile"
     )
-    assert [p["id"] for p in api.get("/api/profiles")] == remaining[:1]
-    assert api.reloads.take() == 0
+    assert [p["id"] for p in pc.get("/api/profiles")] == remaining[:1]
+    assert pc.take_config_changes() == 0
 
 
-def test_rejected_profile_write_changes_nothing(api: Api) -> None:
-    before = api.get("/api/profiles")
+def test_rejected_profile_write_changes_nothing(pc: Pc) -> None:
+    before = pc.get("/api/profiles")
     taken_uid = next(p["rfid_uid"] for p in before if p["rfid_uid"])
     other_id = next(p["id"] for p in before if p["rfid_uid"] != taken_uid)
 
     # The default flag moves before the UID conflict is detected, so both must be rolled back
     duplicate = _profile("Dup", taken_uid, default=True)
     _assert_error(
-        api.client.post("/api/profiles", json=duplicate), 409, "RFID UID already assigned"
+        pc.api.post("/api/profiles", json=duplicate), 409, "RFID UID already assigned"
     )
     _assert_error(
-        api.client.put(f"/api/profiles/{other_id}", json=duplicate),
+        pc.api.put(f"/api/profiles/{other_id}", json=duplicate),
         409,
         "RFID UID already assigned",
     )
-    assert api.get("/api/profiles") == before
-    assert api.reloads.take() == 0
+    assert pc.get("/api/profiles") == before
+    assert pc.take_config_changes() == 0
 
 
-def test_app_rules(api: Api) -> None:
-    created = api.client.post(
+def test_app_rules(pc: Pc) -> None:
+    created = pc.api.post(
         "/api/apps", json={"process_name": "Blender.EXE", "display_name": "Blender"}
     )
     assert created.status_code == 201
     app_id = created.json()["id"]
     expected = {"id": app_id, "process_name": "blender.exe", "display_name": "Blender"}
     assert created.json() == expected
-    assert expected in api.get("/api/apps")
+    assert expected in pc.get("/api/apps")
 
     _assert_error(
-        api.client.post("/api/apps", json={"process_name": "blender.exe", "display_name": "B"}),
+        pc.api.post("/api/apps", json={"process_name": "blender.exe", "display_name": "B"}),
         409,
         "App process already exists",
     )
-    global_id = next(a["id"] for a in api.get("/api/apps") if a["process_name"] == "*")
+    global_id = next(a["id"] for a in pc.get("/api/apps") if a["process_name"] == "*")
     _assert_error(
-        api.client.delete(f"/api/apps/{global_id}"), 400, "Cannot delete global '*' app"
+        pc.api.delete(f"/api/apps/{global_id}"), 400, "Cannot delete global '*' app"
     )
-    assert api.reloads.take() == 1
+    assert pc.take_config_changes() == 1
 
-    assert api.client.delete(f"/api/apps/{app_id}").status_code == 204
-    assert expected not in api.get("/api/apps")
-    assert api.reloads.take() == 1
+    assert pc.api.delete(f"/api/apps/{app_id}").status_code == 204
+    assert expected not in pc.get("/api/apps")
+    assert pc.take_config_changes() == 1
 
 
-def test_mapping_crud_filters_and_conflicts(api: Api) -> None:
-    app_id = api.client.post(
+def test_mapping_crud_filters_and_conflicts(pc: Pc) -> None:
+    app_id = pc.api.post(
         "/api/apps", json={"process_name": "blender.exe", "display_name": "Blender"}
     ).json()["id"]
-    profile_id = api.default_ids()[0]
+    profile_id = _default_ids(pc)[0]
     body = {
         "profile_id": profile_id,
         "app_id": app_id,
@@ -195,74 +135,74 @@ def test_mapping_crud_filters_and_conflicts(api: Api) -> None:
         "label": "Mute",
         "steps": [MUTE_STEP, SLEEP_STEP],
     }
-    api.reloads.take()
+    pc.take_config_changes()
 
-    first = api.client.post("/api/mappings", json=body)
+    first = pc.api.post("/api/mappings", json=body)
     assert first.status_code == 201
     mapping_id = first.json()["id"]
     assert first.json() == {"id": mapping_id, **body}
-    second = api.client.post("/api/mappings", json={**body, "slot": "green:long"}).json()
+    second = pc.api.post("/api/mappings", json={**body, "slot": "green:long"}).json()
 
     changed = {**body, "label": "Wait", "steps": [SLEEP_STEP]}
-    updated = api.client.put(f"/api/mappings/{mapping_id}", json=changed)
+    updated = pc.api.put(f"/api/mappings/{mapping_id}", json=changed)
     assert updated.json() == {"id": mapping_id, **changed}
-    assert api.get(f"/api/mappings?app_id={app_id}") == [updated.json(), second]
-    assert api.get(f"/api/mappings?app_id={app_id}&profile_id={MISSING_ID}") == []
-    assert api.reloads.take() == 3
+    assert pc.get(f"/api/mappings?app_id={app_id}") == [updated.json(), second]
+    assert pc.get(f"/api/mappings?app_id={app_id}&profile_id={MISSING_ID}") == []
+    assert pc.take_config_changes() == 3
 
     _assert_error(
-        api.client.post("/api/mappings", json=body),
+        pc.api.post("/api/mappings", json=body),
         409,
         "Mapping slot already exists or invalid FK",
     )
     _assert_error(
-        api.client.post("/api/mappings", json={**body, "app_id": MISSING_ID}),
+        pc.api.post("/api/mappings", json={**body, "app_id": MISSING_ID}),
         409,
         "Mapping slot already exists or invalid FK",
     )
     _assert_error(
-        api.client.put(f"/api/mappings/{second['id']}", json=body),
+        pc.api.put(f"/api/mappings/{second['id']}", json=body),
         409,
         "Mapping slot conflict or invalid FK",
     )
-    assert api.get(f"/api/mappings?app_id={app_id}") == [updated.json(), second]
-    assert api.reloads.take() == 0
+    assert pc.get(f"/api/mappings?app_id={app_id}") == [updated.json(), second]
+    assert pc.take_config_changes() == 0
 
-    assert api.client.delete(f"/api/mappings/{mapping_id}").status_code == 204
-    assert api.get(f"/api/mappings?app_id={app_id}") == [second]
-    assert api.reloads.take() == 1
+    assert pc.api.delete(f"/api/mappings/{mapping_id}").status_code == 204
+    assert pc.get(f"/api/mappings?app_id={app_id}") == [second]
+    assert pc.take_config_changes() == 1
 
 
-def test_automation_crud_and_conflicts(api: Api) -> None:
+def test_automation_crud_and_conflicts(pc: Pc) -> None:
     body = {
         "profile_id": None,
         "trigger": "profile:enter",
         "enabled": True,
         "steps": [MUTE_STEP],
     }
-    created = api.client.post("/api/automations", json=body)
+    created = pc.api.post("/api/automations", json=body)
     assert created.status_code == 201
     automation_id = created.json()["id"]
     assert created.json() == {"id": automation_id, **body}
 
     changed = {**body, "enabled": False, "trigger": "profile:exit", "steps": [SLEEP_STEP]}
-    updated = api.client.put(f"/api/automations/{automation_id}", json=changed)
+    updated = pc.api.put(f"/api/automations/{automation_id}", json=changed)
     assert updated.json() == {"id": automation_id, **changed}
-    assert updated.json() in api.get("/api/automations")
-    assert api.reloads.take() == 2
+    assert updated.json() in pc.get("/api/automations")
+    assert pc.take_config_changes() == 2
 
     orphan = {**body, "profile_id": MISSING_ID}
-    _assert_error(api.client.post("/api/automations", json=orphan), 409, "Invalid profile_id")
+    _assert_error(pc.api.post("/api/automations", json=orphan), 409, "Invalid profile_id")
     _assert_error(
-        api.client.put(f"/api/automations/{automation_id}", json=orphan), 409, "Invalid profile_id"
+        pc.api.put(f"/api/automations/{automation_id}", json=orphan), 409, "Invalid profile_id"
     )
-    assert api.reloads.take() == 0
+    assert pc.take_config_changes() == 0
 
-    assert api.client.delete(f"/api/automations/{automation_id}").status_code == 204
-    assert api.reloads.take() == 1
+    assert pc.api.delete(f"/api/automations/{automation_id}").status_code == 204
+    assert pc.take_config_changes() == 1
 
 
-def test_missing_entities_return_404_without_reload(api: Api) -> None:
+def test_missing_entities_return_404_and_change_nothing(pc: Pc) -> None:
     mapping = {"profile_id": 1, "app_id": 1, "slot": "green:short", "steps": [MUTE_STEP]}
     automation = {"trigger": "profile:enter", "steps": [MUTE_STEP]}
     cases: list[tuple[str, dict[str, Any] | None, str]] = [
@@ -274,6 +214,24 @@ def test_missing_entities_return_404_without_reload(api: Api) -> None:
     for resource, body, detail in cases:
         url = f"/api/{resource}/{MISSING_ID}"
         if body is not None:
-            _assert_error(api.client.put(url, json=body), 404, detail)
-        _assert_error(api.client.delete(url), 404, detail)
-    assert api.reloads.take() == 0
+            _assert_error(pc.api.put(url, json=body), 404, detail)
+        _assert_error(pc.api.delete(url), 404, detail)
+    assert pc.take_config_changes() == 0
+
+
+def test_unexpected_database_error_is_not_disguised_as_a_conflict(pc: Pc) -> None:
+    store = ConfigStore(pc.database, on_changed=lambda: None)
+    with pytest.raises(IntegrityError), store.write() as session:
+        profiles.add(session, ProfileData(name="A", rfid_uid="SAME", is_default=False))
+        profiles.add(session, ProfileData(name="B", rfid_uid="SAME", is_default=False))
+
+
+def test_change_is_stored_before_it_is_announced(pc: Pc) -> None:
+    seen: list[str] = []
+
+    def read_stored_names() -> None:
+        seen.extend(profile.name for profile in services.profiles.list_all())
+
+    services = ConfigServices.create(pc.database, on_changed=read_stored_names)
+    services.profiles.create(ProfileData(name="Gaming", rfid_uid=None, is_default=False))
+    assert "Gaming" in seen

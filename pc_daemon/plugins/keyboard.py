@@ -1,3 +1,4 @@
+import threading
 from typing import Final
 
 from pynput.keyboard import Controller, Key, KeyCode
@@ -12,6 +13,7 @@ from pc_daemon.steps import (
     PluginName,
     SpecialKey,
 )
+from shared.completeness import require_all
 from shared.protocol import FeedbackPayload
 
 SPECIAL_KEYS: Final[dict[SpecialKey, Key]] = {
@@ -48,6 +50,7 @@ SPECIAL_KEYS: Final[dict[SpecialKey, Key]] = {
     SpecialKey.F11: Key.f11,
     SpecialKey.F12: Key.f12,
 }
+require_all(SPECIAL_KEYS, SpecialKey, "keys of the keyboard library")
 
 
 def resolve_key(key: KeySpec) -> Key | KeyCode:
@@ -64,22 +67,28 @@ class KeyboardPlugin(ActionPlugin[KeyboardStep]):
 
     def __init__(self, controller: Controller | None = None) -> None:
         self._controller = controller or Controller()
+        # Macros run on several threads, but there is one keyboard: without the lock a key of one
+        # macro could be pressed together with Ctrl of another.
+        self._lock = threading.Lock()
 
     def execute(self, step: KeyboardStep, ctx: ExecutionContext) -> FeedbackPayload | None:
+        # Quick turns of the encoder come as one event with the number of clicks.
+        times = abs(ctx.delta) if ctx.delta is not None else 1
+        with self._lock:
+            for _ in range(times):
+                self._perform(step)
+        return None
+
+    def _perform(self, step: KeyboardStep) -> None:
         match step:
             case KeyboardTapStep(params=p):
                 self._controller.tap(resolve_key(p.key))
-                return None
             case KeyboardComboStep(params=p):
                 self._press_combo([resolve_key(k) for k in p.keys])
-                return None
             case KeyboardTextStep(params=p):
                 self._controller.type(p.text)
-                return None
 
     def _press_combo(self, keys: list[Key | KeyCode]) -> None:
-        if not keys:
-            return
         *modifiers, final_key = keys
         for mod in modifiers:
             self._controller.press(mod)

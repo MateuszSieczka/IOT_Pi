@@ -1,19 +1,21 @@
 from collections import deque
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 from typing import Final
 
-from pi_device.completeness import require_all
 from pi_device.time_utils import to_local_time
+from shared.completeness import require_all
 from shared.protocol import EnvironmentPayload, Mood, MoodPayload, PressureTrend
 
-DEFAULT_PRESSURE_WINDOW_S: Final[float] = 7200.0  # 2-hour barometric trend window
-MAX_PRESSURE_SAMPLES: Final[int] = 512
+PRESSURE_WINDOW_S: Final[float] = 2 * 3600.0
 PRESSURE_TREND_THRESHOLD_HPA: Final[float] = 1.5
+# How much better another mood has to fit to replace the current one.
 HYSTERESIS_MARGIN: Final[float] = 0.65
-REASON_CONTRIBUTION_MIN: Final[float] = 0.25
+# Signals that speak for a mood less than this are not worth mentioning in its reason.
+REASON_MIN_CONTRIBUTION: Final[float] = 0.25
+REASON_MAX_SIGNALS: Final[int] = 3
 
 
 class SignalKey(StrEnum):
@@ -50,80 +52,56 @@ class Signal:
 
 @dataclass(frozen=True, slots=True)
 class MoodProfile:
-    """Declarative scoring specification for one vibe."""
+    """How much each signal speaks for a mood or, when negative, against it."""
 
-    mood: Mood
     weights: Mapping[SignalKey, float]
     base_score: float = 0.0
 
-    def evaluate(self, signals: Mapping[SignalKey, Signal]) -> tuple[float, str]:
-        """Return (total_score, explanation) derived directly from positive signal contributions."""
-        contributions = [
-            (weight * signals[key].strength, signals[key].label)
+    def score(self, signals: Mapping[SignalKey, Signal]) -> float:
+        return self.base_score + sum(
+            weight * signals[key].strength for key, weight in self.weights.items()
+        )
+
+    def explain(self, signals: Mapping[SignalKey, Signal]) -> str:
+        """Name the signals that speak for the mood the most."""
+        contributions = {
+            signals[key].label: weight * signals[key].strength
             for key, weight in self.weights.items()
+        }
+        strongest = sorted(contributions, key=lambda label: contributions[label], reverse=True)
+        worth_mentioning = [
+            label for label in strongest if contributions[label] > REASON_MIN_CONTRIBUTION
         ]
-        total = self.base_score + sum(score for score, _ in contributions)
-        top_labels = [
-            label
-            for score, label in sorted(contributions, key=lambda item: item[0], reverse=True)
-            if score > REASON_CONTRIBUTION_MIN
-        ]
-        reason = " · ".join(list(dict.fromkeys(top_labels))[:3]) or self.mood.value
-        return total, reason
-
-
-class MoodRegistry:
-    """Registry of declarative MoodProfile definitions (open for extension)."""
-
-    def __init__(self) -> None:
-        self._profiles: dict[Mood, MoodProfile] = {}
-
-    def register(self, profile: MoodProfile) -> None:
-        self._profiles[profile.mood] = profile
-
-    def require_all(self, moods: Iterable[Mood]) -> None:
-        require_all(self._profiles, moods, "mood profiles")
-
-    def evaluate_all(
-        self, signals: Mapping[SignalKey, Signal]
-    ) -> dict[Mood, tuple[float, str]]:
-        if not self._profiles:
-            raise ValueError("MoodRegistry contains no registered mood profiles")
-        return {mood: profile.evaluate(signals) for mood, profile in self._profiles.items()}
+        return " · ".join(worth_mentioning[:REASON_MAX_SIGNALS])
 
 
 def _ramp(value: float, start: float, end: float) -> float:
     """Linearly map value from 0.0 at start to 1.0 at end (clamped to [0, 1])."""
-    if start == end:
-        return 1.0 if value >= end else 0.0
     return max(0.0, min(1.0, (value - start) / (end - start)))
 
 
-def _band(value: float, low: float, high: float, margin: float = 2.0) -> float:
+def _band(value: float, low: float, high: float, margin: float) -> float:
     """Return 1.0 inside [low, high], tapering linearly to 0.0 over margin outside."""
     if low <= value <= high:
         return 1.0
-    dist = (low - value) if value < low else (value - high)
-    return max(0.0, 1.0 - dist / margin)
+    distance = (low - value) if value < low else (value - high)
+    return max(0.0, 1.0 - distance / margin)
 
 
 def _flag(condition: bool, label: str) -> Signal:
     return Signal(1.0 if condition else 0.0, label)
 
 
-def extract_signals(
-    reading: EnvironmentPayload,
-    trend: PressureTrend,
-    now: datetime,
-) -> dict[SignalKey, Signal]:
-    """Compute all normalized sensor and calendar/clock signals once per evaluation."""
-    local = to_local_time(now)
+def _read_signals(
+    reading: EnvironmentPayload, trend: PressureTrend, local_time: datetime
+) -> Mapping[SignalKey, Signal]:
+    """Compute all sensor and calendar signals."""
     t = reading.temperature_c
     p = reading.pressure_hpa
     h = reading.humidity_pct
 
-    hour = local.hour
-    is_weekend = local.weekday() >= 5
+    hour = local_time.hour
+    is_weekend = local_time.weekday() >= 5
 
     return {
         SignalKey.COOL: Signal(_ramp(t, 20.5, 16.0), f"cool {t:.1f}°C"),
@@ -143,171 +121,111 @@ def extract_signals(
         SignalKey.EVENING: _flag(17 <= hour < 22, "evening"),
         SignalKey.WEEKEND: _flag(is_weekend, "weekend"),
         SignalKey.LATE_NIGHT: _flag(hour >= 22 or hour < 6, "late night"),
-        SignalKey.COLD_SEASON: _flag(local.month in (11, 12, 1, 2, 3), "cool season"),
-        SignalKey.WARM_SEASON: _flag(local.month in (5, 6, 7, 8, 9), "warm season"),
+        SignalKey.COLD_SEASON: _flag(local_time.month in (11, 12, 1, 2, 3), "cool season"),
+        SignalKey.WARM_SEASON: _flag(local_time.month in (5, 6, 7, 8, 9), "warm season"),
     }
 
 
-def create_default_mood_registry() -> MoodRegistry:
-    registry = MoodRegistry()
-    registry.register(
-        MoodProfile(
-            mood=Mood.COZY,
-            weights={
-                SignalKey.COOL: 2.5,
-                SignalKey.LOW_PRESSURE: 2.0,
-                SignalKey.HUMID: 1.3,
-                SignalKey.PRESSURE_FALLING: 1.0,
-                SignalKey.EVENING: 0.6,
-                SignalKey.COLD_SEASON: 0.4,
-                SignalKey.WARM: -1.8,
-            },
-        )
-    )
-    registry.register(
-        MoodProfile(
-            mood=Mood.FOCUS,
-            weights={
-                SignalKey.WORKDAY: 2.3,
-                SignalKey.MILD_TEMP: 1.0,
-                SignalKey.COMFY_HUMIDITY: 0.5,
-                SignalKey.PRESSURE_STABLE: 0.5,
-                SignalKey.WEEKEND: -1.5,
-                SignalKey.LATE_NIGHT: -2.2,
-                SignalKey.EVENING: -0.9,
-            },
-        )
-    )
-    registry.register(
-        MoodProfile(
-            mood=Mood.UPBEAT,
-            weights={
-                SignalKey.WARM: 2.3,
-                SignalKey.HIGH_PRESSURE: 1.8,
-                SignalKey.DRY_CRISP: 0.6,
-                SignalKey.PRESSURE_RISING: 1.0,
-                SignalKey.MORNING: 1.0,
-                SignalKey.WEEKEND: 0.8,
-                SignalKey.WARM_SEASON: 0.4,
-                SignalKey.COOL: -1.6,
-                SignalKey.LOW_PRESSURE: -1.4,
-                SignalKey.LATE_NIGHT: -3.2,
-            },
-        )
-    )
-    registry.register(
-        MoodProfile(
-            mood=Mood.CHILL,
-            weights={
-                SignalKey.MILD_TEMP: 0.9,
-                SignalKey.NEUTRAL_PRESSURE: 0.7,
-                SignalKey.COMFY_HUMIDITY: 0.4,
-                SignalKey.EVENING: 1.4,
-                SignalKey.WEEKEND: 1.1,
-                SignalKey.LATE_NIGHT: -2.0,
-            },
-        )
-    )
-    registry.register(
-        MoodProfile(
-            mood=Mood.NIGHT,
-            base_score=-4.0,
-            weights={
-                SignalKey.LATE_NIGHT: 7.4,
-                SignalKey.COOL: 0.6,
-                SignalKey.PRESSURE_STABLE: 0.3,
-            },
-        )
-    )
-    registry.require_all(Mood)
-    return registry
+_PROFILES: Final[Mapping[Mood, MoodProfile]] = {
+    Mood.COZY: MoodProfile(
+        {
+            SignalKey.COOL: 2.5,
+            SignalKey.LOW_PRESSURE: 2.0,
+            SignalKey.HUMID: 1.3,
+            SignalKey.PRESSURE_FALLING: 1.0,
+            SignalKey.EVENING: 0.6,
+            SignalKey.COLD_SEASON: 0.4,
+            SignalKey.WARM: -1.8,
+        }
+    ),
+    Mood.FOCUS: MoodProfile(
+        {
+            SignalKey.WORKDAY: 2.3,
+            SignalKey.MILD_TEMP: 1.0,
+            SignalKey.COMFY_HUMIDITY: 0.5,
+            SignalKey.PRESSURE_STABLE: 0.5,
+            SignalKey.WEEKEND: -1.5,
+            SignalKey.LATE_NIGHT: -2.2,
+            SignalKey.EVENING: -0.9,
+        }
+    ),
+    Mood.UPBEAT: MoodProfile(
+        {
+            SignalKey.WARM: 2.3,
+            SignalKey.HIGH_PRESSURE: 1.8,
+            SignalKey.DRY_CRISP: 0.6,
+            SignalKey.PRESSURE_RISING: 1.0,
+            SignalKey.MORNING: 1.0,
+            SignalKey.WEEKEND: 0.8,
+            SignalKey.WARM_SEASON: 0.4,
+            SignalKey.COOL: -1.6,
+            SignalKey.LOW_PRESSURE: -1.4,
+            SignalKey.LATE_NIGHT: -3.2,
+        }
+    ),
+    Mood.CHILL: MoodProfile(
+        {
+            SignalKey.MILD_TEMP: 0.9,
+            SignalKey.NEUTRAL_PRESSURE: 0.7,
+            SignalKey.COMFY_HUMIDITY: 0.4,
+            SignalKey.EVENING: 1.4,
+            SignalKey.WEEKEND: 1.1,
+            SignalKey.LATE_NIGHT: -2.0,
+        }
+    ),
+    Mood.NIGHT: MoodProfile(
+        base_score=-4.0,
+        weights={
+            SignalKey.LATE_NIGHT: 7.4,
+            SignalKey.COOL: 0.6,
+            SignalKey.PRESSURE_STABLE: 0.3,
+        },
+    ),
+}
+require_all(_PROFILES, Mood, "mood profiles")
 
 
 class _PressureWindow:
-    """Rolling barometric pressure buffer computing falling/stable/rising trend."""
+    """Recent pressure readings, from which the trend is told."""
 
-    def __init__(
-        self,
-        window_s: float = DEFAULT_PRESSURE_WINDOW_S,
-        threshold_hpa: float = PRESSURE_TREND_THRESHOLD_HPA,
-    ) -> None:
-        self._window_s = max(60.0, window_s)
-        self._threshold_hpa = threshold_hpa
-        self._samples: deque[tuple[float, float]] = deque(maxlen=MAX_PRESSURE_SAMPLES)
+    def __init__(self) -> None:
+        self._samples: deque[tuple[float, float]] = deque()
 
     def record(self, timestamp_s: float, pressure_hpa: float) -> tuple[PressureTrend, float]:
+        """Add a reading; return the trend and the change since the oldest reading kept."""
         self._samples.append((timestamp_s, pressure_hpa))
-        cutoff = timestamp_s - self._window_s
-        while self._samples and self._samples[0][0] < cutoff:
+        while self._samples[0][0] < timestamp_s - PRESSURE_WINDOW_S:
             self._samples.popleft()
-        if len(self._samples) < 2:
-            return PressureTrend.STABLE, 0.0
-        delta = round(self._samples[-1][1] - self._samples[0][1], 2)
-        if delta <= -self._threshold_hpa:
+        delta = round(pressure_hpa - self._samples[0][1], 2)
+        if delta <= -PRESSURE_TREND_THRESHOLD_HPA:
             return PressureTrend.FALLING, delta
-        if delta >= self._threshold_hpa:
+        if delta >= PRESSURE_TREND_THRESHOLD_HPA:
             return PressureTrend.RISING, delta
         return PressureTrend.STABLE, delta
 
 
 class MoodClassifier:
-    """Stateful ambient-to-vibe classifier backed by a MoodRegistry and hysteresis."""
+    """Names the mood of the surroundings and keeps it until another one fits clearly better."""
 
-    def __init__(
-        self,
-        *,
-        registry: MoodRegistry | None = None,
-        clock: Callable[[], datetime] | None = None,
-        pressure_window_s: float = DEFAULT_PRESSURE_WINDOW_S,
-        trend_threshold_hpa: float = PRESSURE_TREND_THRESHOLD_HPA,
-        hysteresis_margin: float = HYSTERESIS_MARGIN,
-    ) -> None:
-        self._registry = registry or create_default_mood_registry()
-        self._clock = clock or (lambda: datetime.now().astimezone())
-        self._pressure = _PressureWindow(
-            window_s=pressure_window_s,
-            threshold_hpa=trend_threshold_hpa,
-        )
-        self._hysteresis_margin = hysteresis_margin
-        self._current: MoodPayload | None = None
+    def __init__(self) -> None:
+        self._pressure = _PressureWindow()
+        self._current: Mood | None = None
 
-    def update(
-        self,
-        reading: EnvironmentPayload,
-        *,
-        now: datetime | None = None,
-    ) -> MoodPayload:
-        """Ingest a fresh environment reading and return the stabilized vibe assessment."""
-        ts = to_local_time(now if now is not None else self._clock())
-        trend, delta = self._pressure.record(ts.timestamp(), reading.pressure_hpa)
-        return self._evaluate(reading, trend, delta, ts)
-
-    def _evaluate(
-        self,
-        reading: EnvironmentPayload,
-        trend: PressureTrend,
-        delta_hpa: float,
-        now: datetime,
-    ) -> MoodPayload:
-        signals = extract_signals(reading, trend, now)
-        evaluated = self._registry.evaluate_all(signals)
-        best_mood = max(evaluated, key=lambda mood: evaluated[mood][0])
-
-        if (
-            self._current is not None
-            and best_mood != self._current.mood
-            and self._current.mood in evaluated
-        ):
-            current_score = evaluated[self._current.mood][0]
-            if (evaluated[best_mood][0] - current_score) < self._hysteresis_margin:
-                best_mood = self._current.mood
-
-        _score, reason = evaluated[best_mood]
-        assessment = MoodPayload(
-            mood=best_mood,
+    def update(self, reading: EnvironmentPayload, *, now: datetime | None = None) -> MoodPayload:
+        local_time = to_local_time(now if now is not None else datetime.now().astimezone())
+        trend, delta_hpa = self._pressure.record(local_time.timestamp(), reading.pressure_hpa)
+        signals = _read_signals(reading, trend, local_time)
+        mood = self._choose({mood: p.score(signals) for mood, p in _PROFILES.items()})
+        self._current = mood
+        return MoodPayload(
+            mood=mood,
             pressure_trend=trend,
             pressure_delta_hpa=delta_hpa,
-            reason=reason,
+            reason=_PROFILES[mood].explain(signals) or mood.value,
         )
-        self._current = assessment
-        return assessment
+
+    def _choose(self, scores: Mapping[Mood, float]) -> Mood:
+        best = max(scores, key=lambda mood: scores[mood])
+        if self._current is None or scores[best] - scores[self._current] >= HYSTERESIS_MARGIN:
+            return best
+        return self._current

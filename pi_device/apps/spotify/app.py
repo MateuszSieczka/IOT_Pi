@@ -14,7 +14,6 @@ from pi_device.apps.spotify.setup import (
 )
 from pi_device.apps.spotify.view import ViewId
 from pi_device.apps.views import ViewApp
-from pi_device.completeness import require_all
 from pi_device.spotify.models import (
     SpotifyCancelPendingCmd,
     SpotifyCommand,
@@ -26,6 +25,7 @@ from pi_device.spotify.models import (
 )
 from pi_device.ui.icons import Icon, InlineIcon
 from pi_device.ui.theme import COLOR_GREEN
+from shared.completeness import require_all
 from shared.protocol import AppMode
 
 _PLAYING_BADGE: Final[StatusBadge] = StatusBadge("♪", color=COLOR_GREEN)

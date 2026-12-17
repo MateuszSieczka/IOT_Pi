@@ -13,12 +13,7 @@ from pi_device.climate import ClimateMonitor
 from pi_device.config import PiConfig, parse_args
 from pi_device.device import CallbackEvent, GizmoDevice, MqttLinkEvent
 from pi_device.environment import EnvironmentPoller
-from pi_device.hardware import (
-    DisplayBackend,
-    EnvironmentSensorBackend,
-    InputBackend,
-    NullLedBackend,
-)
+from pi_device.hardware import DisplayBackend, EnvironmentSensorBackend, InputBackend
 from pi_device.spotify.models import SpotifyUpdate
 from pi_device.spotify.system import create_spotify
 from pi_device.storage import PiDatabase
@@ -83,7 +78,6 @@ class PiApplication:
             registry=create_registry(self._spotify_app),
             display=display,
             inputs=inputs,
-            leds=NullLedBackend(),
             publisher=self._mqtt,
         )
         climate = ClimateMonitor(self._mqtt, on_change=self._spotify.set_climate)
@@ -102,7 +96,7 @@ class PiApplication:
         self._env_poller.start()
         try:
             if self._sim is not None:
-                self._sim.run_mainloop(on_close=lambda: None)
+                self._sim.run_mainloop()
             else:
                 stop_event = threading.Event()
                 signal.signal(signal.SIGINT, lambda *_: stop_event.set())

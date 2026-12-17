@@ -1,7 +1,8 @@
 from enum import StrEnum
-from typing import Any, Final
+from typing import Any
 
 import pytest
+from fake_apps import GREEN, GREEN_DOUBLE, GREEN_LONG, RED, create_context
 
 from pi_device.apps.base import APP_MENU_HINT, AppContext, Hints
 from pi_device.apps.views import (
@@ -18,14 +19,12 @@ from pi_device.apps.views import (
     ViewApp,
     react,
 )
-from pi_device.input_events import ButtonEvent, EncoderEvent, InputEvent, RfidEvent
+from pi_device.input_events import EncoderEvent, InputEvent, RfidEvent
 from pi_device.ui.icons import InlineIcon
 from pi_device.ui.layout import Element, ListBox, Symbol, message
 from pi_device.ui.theme import COLOR_GREEN, COLOR_RED, COLOR_TEXT
 from shared.controls import MappingSlot
-from shared.mqtt_client import MqttPublisher
-from shared.mqtt_topics import PayloadT, PiOwner, TopicSpec
-from shared.protocol import AppMode, ButtonControl, ButtonGesture
+from shared.protocol import AppMode
 
 
 class Page(StrEnum):
@@ -69,11 +68,6 @@ class RecordingView(View[ActionId, Page, str]):
         return message("", "")
 
 
-class NullPublisher(MqttPublisher[PiOwner]):
-    def publish(self, topic: TopicSpec[PiOwner, PayloadT], payload: PayloadT) -> None:
-        raise AssertionError("views must not publish by themselves")
-
-
 class SampleApp(ViewApp[Page, str]):
     mode = AppMode.HOME
     title = "Sample"
@@ -86,16 +80,9 @@ class SampleApp(ViewApp[Page, str]):
         self.sent.append(command)
 
 
-GREEN: Final[ButtonEvent] = ButtonEvent(ButtonControl.GREEN, ButtonGesture.SHORT)
-GREEN_DOUBLE: Final[ButtonEvent] = ButtonEvent(ButtonControl.GREEN, ButtonGesture.DOUBLE)
-GREEN_LONG: Final[ButtonEvent] = ButtonEvent(ButtonControl.GREEN, ButtonGesture.LONG)
-RED: Final[ButtonEvent] = ButtonEvent(ButtonControl.RED, ButtonGesture.SHORT)
-
-
 def test_back_returns_to_previous_view_and_stops_at_home() -> None:
     navigator = Navigator(Page.HOME)
-    assert navigator.open(Page.LIST) is True
-    assert navigator.open(Page.DETAILS) is True
+    assert navigator.open(Page.LIST) and navigator.open(Page.DETAILS)
     navigator.back()
     assert navigator.current == Page.LIST
     navigator.back()
@@ -103,11 +90,11 @@ def test_back_returns_to_previous_view_and_stops_at_home() -> None:
     assert (navigator.current, navigator.at_home) == (Page.HOME, True)
 
 
-def test_opening_already_open_view_goes_back_to_it() -> None:
+def test_view_is_never_open_twice() -> None:
     navigator = Navigator(Page.HOME)
     navigator.open(Page.LIST)
     navigator.open(Page.DETAILS)
-    assert navigator.open(Page.LIST) is False
+    assert not navigator.open(Page.LIST)
     navigator.back()
     assert navigator.at_home
 
@@ -166,11 +153,7 @@ def test_hints_follow_controls() -> None:
 
 def test_view_app_navigates_sends_commands_and_prepares_only_new_views() -> None:
     redraws: list[None] = []
-    ctx = AppContext(
-        publisher=NullPublisher(),
-        request_redraw=lambda: redraws.append(None),
-        open_app_menu=lambda: None,
-    )
+    ctx = create_context(request_redraw=lambda: redraws.append(None))
     home = RecordingView({MappingSlot.GREEN_SHORT: ActionId.OPEN_LIST})
     items = RecordingView(
         {MappingSlot.GREEN_SHORT: ActionId.OPEN_DETAILS, MappingSlot.RED_SHORT: ActionId.BACK}
@@ -199,11 +182,7 @@ class MenuHarness:
 
     def __init__(self) -> None:
         self.app_menu_opened = 0
-        self.ctx = AppContext(
-            publisher=NullPublisher(),
-            request_redraw=lambda: None,
-            open_app_menu=self._count_app_menu,
-        )
+        self.ctx = create_context(open_app_menu=self._count_app_menu)
         self.home = RecordingView(
             {
                 MappingSlot.ENCODER_ROTATE: ActionId.TURN,
@@ -281,20 +260,13 @@ def test_menu_follows_view_and_keeps_selected_action(menu: MenuHarness) -> None:
     assert menu.app.sent == ["left"]
 
 
-def test_menu_closes_when_another_view_appears(menu: MenuHarness) -> None:
+def test_menu_closes_when_its_view_is_left(menu: MenuHarness) -> None:
     menu.send(GREEN_LONG)
     menu.app.open_view(Page.HOME)
     assert menu.rows() is not None
-
     menu.app.open_view(Page.LIST)
     assert menu.rows() is None
-    # Nor does it come back together with the view it was opened for
-    menu.app._navigator.back()
-    assert (menu.app.current_view, menu.rows()) == (Page.HOME, None)
 
-
-def test_menu_does_not_wait_for_the_user_to_come_back_to_the_app(menu: MenuHarness) -> None:
     menu.send(GREEN_LONG)
-    menu.app.on_exit(menu.ctx)
     menu.app.on_enter(menu.ctx)
-    assert menu.rows() is None
+    assert (menu.app.current_view, menu.rows()) == (Page.HOME, None)

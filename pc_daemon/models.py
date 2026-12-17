@@ -3,19 +3,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final
 
-from pc_daemon.steps import (
-    ActionStep,
-    ActiveAudioTarget,
-    AudioAction,
-    AudioTarget,
-    AudioTargetKind,
-    DelayAction,
-    KeyboardAction,
-    MasterAudioTarget,
-    PluginName,
-    ProcessAudioTarget,
-    SpecialKey,
-)
+from pc_daemon.steps import ActionStep
 from shared.controls import (
     ENCODER_HINT_SLOTS,
     GREEN_HINT_SLOTS,
@@ -37,12 +25,6 @@ class TriggerType(StrEnum):
     PROFILE_ENTER = "profile:enter"
     PROFILE_EXIT = "profile:exit"
     PROFILE_RESCAN = "profile:rescan"
-
-
-class WsEventType(StrEnum):
-    STATUS = "status"
-    RFID = "rfid"
-    SPOTIFY_ACCOUNT = "spotify_account"
 
 
 @dataclass(frozen=True, slots=True)
@@ -186,30 +168,3 @@ class ConfigSnapshot:
             ),
             "",
         )
-
-
-__all__ = [
-    "GLOBAL_APP_PROCESS",
-    "ActionStep",
-    "ActiveAudioTarget",
-    "AppConfig",
-    "AppData",
-    "AudioAction",
-    "AudioTarget",
-    "AudioTargetKind",
-    "Automation",
-    "AutomationData",
-    "ConfigSnapshot",
-    "DelayAction",
-    "KeyboardAction",
-    "Mapping",
-    "MappingData",
-    "MasterAudioTarget",
-    "PluginName",
-    "ProcessAudioTarget",
-    "Profile",
-    "ProfileData",
-    "SpecialKey",
-    "TriggerType",
-    "WsEventType",
-]

@@ -14,6 +14,9 @@ from shared.threads import THREAD_START_TIMEOUT_S, THREAD_STOP_TIMEOUT_S
 logger = logging.getLogger(__name__)
 
 ACTIONS_FINISH_TIMEOUT_S: Final[float] = 5.0
+PLUGIN_THREADS: Final[int] = 2
+# A button pressed over and over cannot pile up more macros than this.
+MAX_IN_FLIGHT: Final[int] = 32
 
 FeedbackCallback: TypeAlias = Callable[[FeedbackPayload], None]
 
@@ -21,18 +24,11 @@ FeedbackCallback: TypeAlias = Callable[[FeedbackPayload], None]
 class ActionDispatcher:
     """Executes multi-step macros on an asyncio loop so delays never occupy worker threads."""
 
-    def __init__(
-        self,
-        registry: PluginRegistry,
-        on_feedback: FeedbackCallback | None = None,
-        max_workers: int = 2,
-        max_in_flight: int = 32,
-    ) -> None:
+    def __init__(self, registry: PluginRegistry, on_feedback: FeedbackCallback) -> None:
         self._registry = registry
         self._on_feedback = on_feedback
-        self._max_in_flight = max_in_flight
 
-        self._pool = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="gizmo-act")
+        self._pool = ThreadPoolExecutor(PLUGIN_THREADS, thread_name_prefix="gizmo-act")
         self._loop = asyncio.new_event_loop()
         self._ready = threading.Event()
         self._lock = threading.Lock()
@@ -51,22 +47,21 @@ class ActionDispatcher:
     ) -> Future[None]:
         """Submit a macro step sequence for asynchronous execution."""
         with self._lock:
-            if self._closed or len(self._active) >= self._max_in_flight:
+            if self._closed or len(self._active) >= MAX_IN_FLIGHT:
                 if not self._closed:
-                    logger.warning(
-                        "Dropping action: max_in_flight (%d) reached", self._max_in_flight
-                    )
-                done: Future[None] = Future()
-                done.set_result(None)
-                return done
+                    logger.warning("Dropping action: %d are already running", MAX_IN_FLIGHT)
+                dropped: Future[None] = Future()
+                dropped.set_result(None)
+                return dropped
 
-            fut = asyncio.run_coroutine_threadsafe(
-                self._execute_steps(steps, ctx, default_label),
-                self._loop,
+            future = asyncio.run_coroutine_threadsafe(
+                self._execute_steps(steps, ctx, default_label), self._loop
             )
-            self._active.add(fut)
-            fut.add_done_callback(self._release_future)
-            return fut
+            self._active.add(future)
+        # Not under the lock: the callback of a macro that has already finished runs at once, in
+        # this thread, and takes the same lock.
+        future.add_done_callback(self._release_future)
+        return future
 
     def wait_idle(self, timeout: float = ACTIONS_FINISH_TIMEOUT_S) -> None:
         """Block until all currently in-flight actions finish."""
@@ -75,20 +70,17 @@ class ActionDispatcher:
         if pending:
             concurrent.futures.wait(pending, timeout=timeout)
 
-    def close(self, wait: bool = False) -> None:
+    def close(self) -> None:
+        """Stop at once, abandoning macros that are still running."""
         with self._lock:
             if self._closed:
                 return
             self._closed = True
-            pending = tuple(self._active)
-
-        if wait and pending:
-            concurrent.futures.wait(pending, timeout=ACTIONS_FINISH_TIMEOUT_S)
 
         if self._loop.is_running():
             asyncio.run_coroutine_threadsafe(self._shutdown_loop(), self._loop)
         self._thread.join(timeout=THREAD_STOP_TIMEOUT_S)
-        self._pool.shutdown(wait=wait)
+        self._pool.shutdown(wait=False)
 
     def _run_loop(self) -> None:
         asyncio.set_event_loop(self._loop)
@@ -105,9 +97,9 @@ class ActionDispatcher:
             await asyncio.gather(*tasks, return_exceptions=True)
         self._loop.stop()
 
-    def _release_future(self, fut: Future[None]) -> None:
+    def _release_future(self, future: Future[None]) -> None:
         with self._lock:
-            self._active.discard(fut)
+            self._active.discard(future)
 
     async def _execute_steps(
         self,
@@ -127,16 +119,11 @@ class ActionDispatcher:
                 result = await self._loop.run_in_executor(self._pool, plugin.execute, step, ctx)
                 if result is not None:
                     last_feedback = result
-        except asyncio.CancelledError:
-            raise
         except Exception:
             logger.exception("Action execution failed")
-            if self._on_feedback is not None:
-                self._on_feedback(FeedbackPayload(text="Action error", ok=False))
+            self._on_feedback(FeedbackPayload(text="Action error", ok=False))
             return
 
-        if self._on_feedback is None:
-            return
         if last_feedback is not None:
             self._on_feedback(last_feedback)
         elif default_label:

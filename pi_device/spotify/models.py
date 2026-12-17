@@ -63,6 +63,10 @@ class SpotifyDevice:
 class SpotifyDevices:
     items: tuple[SpotifyDevice, ...] = ()
 
+    @property
+    def active(self) -> SpotifyDevice | None:
+        return next((device for device in self.items if device.is_active), None)
+
 
 SpotifyUpdate: TypeAlias = SpotifyState | SpotifyPlaylists | SpotifyDevices
 

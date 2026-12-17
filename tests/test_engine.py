@@ -1,170 +1,99 @@
-from pathlib import Path
-from typing import Any
+import threading
 
-from pydantic import BaseModel
+import pytest
+from fake_pc import Pc
 
-from pc_daemon.dispatcher import ActionDispatcher
-from pc_daemon.engine import (
-    ActiveWindowEvent,
-    CallbackEvent,
-    DaemonEngine,
-    MqttConnectionEvent,
-    ReloadDbEvent,
-)
-from pc_daemon.plugins.base import ActionPlugin, ExecutionContext, PluginRegistry
+from pc_daemon.engine import ActiveWindowEvent, CallbackEvent, MqttConnectionEvent, ReloadDbEvent
+from pc_daemon.models import AutomationData, ProfileData, TriggerType
 from pc_daemon.steps import (
-    ActionStep,
     AudioSetMuteStep,
     KeyboardComboStep,
-    PluginName,
+    KeyboardTapStep,
     ProcessAudioTarget,
+    TapParams,
 )
-from pc_daemon.storage import Database
-from shared.mqtt_client import MqttPublisher, MqttRouter
-from shared.mqtt_topics import PayloadT, PcOwner, PcTopics, PiTopics, TopicSpec
+from shared.mqtt_topics import PcTopics, PiTopics
 from shared.protocol import (
     AppMode,
-    AppStatePayload,
     ButtonControl,
     ButtonGesture,
     ButtonInputPayload,
     EncoderInputPayload,
-    EnvironmentPayload,
     FeedbackPayload,
     ModePayload,
-    Mood,
-    MoodPayload,
-    PressureTrend,
     RfidPayload,
 )
 
-
-class FakePublisher(MqttPublisher[PcOwner]):
-    def __init__(self) -> None:
-        self.messages: list[tuple[TopicSpec[PcOwner, Any], BaseModel]] = []
-
-    def publish(self, topic: TopicSpec[PcOwner, PayloadT], payload: PayloadT) -> None:
-        self.messages.append((topic, payload))
+GREEN = ButtonInputPayload(button=ButtonControl.GREEN, gesture=ButtonGesture.SHORT)
 
 
-class StubPlugin(ActionPlugin[ActionStep]):
-    def __init__(self, name: PluginName) -> None:
-        self.name = name
-        self.calls: list[tuple[ActionStep, ExecutionContext]] = []
+def test_gizmo_controls_the_app_in_the_foreground(pc: Pc) -> None:
+    pc.engine.handle_event(MqttConnectionEvent(connected=True))
+    pc.engine.handle_event(ActiveWindowEvent(process_name="Chrome.EXE"))
+    state = pc.publisher.sent(PcTopics.APP_STATE)[-1]
+    assert (state.app_name, state.green_hint, state.encoder_hint) == ("Chrome", "NewTab", "Tabs")
 
-    def execute(self, step: ActionStep, ctx: ExecutionContext) -> FeedbackPayload | None:
-        self.calls.append((step, ctx))
-        return FeedbackPayload(text=f"{self.name.value}:{step.action.value}")
+    pc.receive(PiTopics.APP_BUTTON, GREEN)
+    pc.receive(PiTopics.APP_ENCODER, EncoderInputPayload(delta=1))
+    pressed = [s.params.keys for s in pc.keyboard.steps if isinstance(s, KeyboardComboStep)]
+    assert pressed == [("ctrl", "t"), ("ctrl", "tab")]
+
+    # Another app is open on Gizmo, so its buttons are not for the PC
+    pc.receive(PiTopics.MODE, ModePayload(mode=AppMode.POMODORO))
+    pc.receive(PiTopics.APP_BUTTON, GREEN)
+    assert len(pc.keyboard.steps) == 2
 
 
-def test_engine_window_rfid_and_input_routing(tmp_path: Path) -> None:
-    db = Database(f"sqlite:///{(tmp_path / 'engine.db').as_posix()}")
-    snapshot = db.initialize()
-
-    kb = StubPlugin(PluginName.KEYBOARD)
-    audio = StubPlugin(PluginName.AUDIO)
-    registry = PluginRegistry()
-    registry.register(kb)
-    registry.register(audio)
-
-    pub = FakePublisher()
-    dispatcher = ActionDispatcher(
-        registry=registry,
-        on_feedback=lambda fb: pub.publish(PcTopics.FEEDBACK, fb),
+def test_card_switches_the_profile_and_runs_its_automations(pc: Pc) -> None:
+    goodbye = KeyboardTapStep(params=TapParams(key="x"))
+    left = pc.engine.get_status().active_profile_id
+    pc.config.automations.create(
+        AutomationData(left, TriggerType.PROFILE_EXIT, enabled=True, steps=(goodbye,))
     )
-    engine = DaemonEngine(
-        snapshot=snapshot,
-        reload_snapshot=db.reload_snapshot,
-        dispatcher=dispatcher,
-        publisher=pub,
-    )
-    router = MqttRouter(engine.routes())
+    pc.engine.handle_event(ReloadDbEvent())
+    pc.publisher.messages.clear()
 
-    def deliver(topic: str, payload: str) -> None:
-        engine.handle_event(CallbackEvent(lambda: router.dispatch(topic, payload)))
+    pc.receive(PiTopics.RFID, RfidPayload(uid="SIM-WORK"))
+    assert pc.keyboard.steps == [goodbye]
+    assert pc.engine.get_status().active_profile == "Work"
+    assert pc.publisher.sent(PcTopics.APP_STATE)[-1].profile == "Work"
+    (step,) = pc.audio.steps
+    assert isinstance(step, AudioSetMuteStep)
+    assert step.params.target == ProcessAudioTarget(process="discord.exe")
 
-    try:
-        assert set(router.topics) == {
-            PiTopics.RFID,
-            PiTopics.APP_BUTTON,
-            PiTopics.APP_ENCODER,
-            PiTopics.ENVIRONMENT,
-            PiTopics.MOOD,
-            PiTopics.MODE,
-            PiTopics.STATUS,
-        }
-        engine.handle_event(MqttConnectionEvent(connected=True))
-        engine.handle_event(ActiveWindowEvent(process_name="chrome.exe"))
+    pc.receive(PiTopics.RFID, RfidPayload(uid="UNKNOWN"))
+    assert pc.engine.get_status().active_profile == "Work"
+    assert [f.ok for f in pc.publisher.sent(PcTopics.FEEDBACK)] == [True, False]
 
-        # Telemetry from Gizmo updates the status snapshot
-        env = EnvironmentPayload(temperature_c=21.4, pressure_hpa=1012.8, humidity_pct=48.5)
-        deliver(PiTopics.ENVIRONMENT.name, env.model_dump_json())
-        assert engine.get_status().environment == env
-        vibe = MoodPayload(
-            mood=Mood.FOCUS,
-            pressure_trend=PressureTrend.STABLE,
-            pressure_delta_hpa=0.0,
-            reason="workday",
-        )
-        deliver(PiTopics.MOOD.name, vibe.model_dump_json())
-        assert engine.get_status().vibe == vibe
 
-        state_msgs = [
-            p for t, p in pub.messages if t == PcTopics.APP_STATE and isinstance(p, AppStatePayload)
-        ]
-        latest_state = state_msgs[-1]
-        assert latest_state.app_name == "Chrome"
-        assert latest_state.green_hint == "NewTab"
-        assert latest_state.encoder_hint == "Tabs"
+def test_edited_configuration_is_used_at_once(pc: Pc) -> None:
+    profile_id = pc.engine.get_status().active_profile_id
+    renamed = ProfileData(name="Desk", rfid_uid=None, is_default=True)
+    pc.config.profiles.update(profile_id, renamed)
+    pc.engine.handle_event(ReloadDbEvent())
+    assert pc.engine.get_status().active_profile == "Desk"
+    assert pc.publisher.sent(PcTopics.APP_STATE)[-1].profile == "Desk"
 
-        # Input in APP mode triggers Chrome mapping
-        deliver(
-            PiTopics.APP_BUTTON.name,
-            ButtonInputPayload(
-                button=ButtonControl.GREEN, gesture=ButtonGesture.SHORT
-            ).model_dump_json(),
-        )
-        deliver(
-            PiTopics.APP_ENCODER.name,
-            EncoderInputPayload(delta=1).model_dump_json(),
-        )
-        dispatcher.wait_idle()
-        assert len(kb.calls) == 2
-        assert isinstance(kb.calls[0][0], KeyboardComboStep)
-        assert kb.calls[0][0].params.keys == ("ctrl", "t")
-        assert isinstance(kb.calls[1][0], KeyboardComboStep)
-        assert kb.calls[1][0].params.keys == ("ctrl", "tab")
 
-        # Non-APP mode ignores PC input
-        deliver(PiTopics.MODE.name, ModePayload(mode=AppMode.POMODORO).model_dump_json())
-        deliver(
-            PiTopics.APP_BUTTON.name,
-            ButtonInputPayload(
-                button=ButtonControl.GREEN, gesture=ButtonGesture.SHORT
-            ).model_dump_json(),
-        )
-        dispatcher.wait_idle()
-        assert len(kb.calls) == 2
+def test_failed_reload_keeps_the_previous_configuration(
+    pc: Pc, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail() -> None:
+        raise RuntimeError("database is locked")
 
-        # RFID switches to Work profile and runs profile:enter automation
-        deliver(PiTopics.RFID.name, RfidPayload(uid="SIM-WORK").model_dump_json())
-        dispatcher.wait_idle()
-        assert engine.active_profile.name == "Work"
-        assert any(
-            isinstance(step, AudioSetMuteStep)
-            and step.params.target == ProcessAudioTarget(process="discord.exe")
-            for step, _ in audio.calls
-        )
+    monkeypatch.setattr(pc.engine, "_reload_snapshot", fail)
+    pc.engine.handle_event(ReloadDbEvent())
+    assert pc.engine.get_status().active_profile == "Default"
+    assert pc.publisher.sent(PcTopics.FEEDBACK) == [FeedbackPayload(text="DB reload err", ok=False)]
 
-        # Unknown RFID publishes error feedback
-        deliver(PiTopics.RFID.name, RfidPayload(uid="UNKNOWN").model_dump_json())
-        fb_msgs = [
-            p for t, p in pub.messages if t == PcTopics.FEEDBACK and isinstance(p, FeedbackPayload)
-        ]
-        assert fb_msgs[-1].ok is False
 
-        # Reload DB succeeds cleanly
-        engine.handle_event(ReloadDbEvent())
-    finally:
-        dispatcher.close()
-        db.close()
+def test_error_in_one_event_does_not_stop_the_engine(pc: Pc) -> None:
+    def fail() -> None:
+        raise ValueError("tooltip too long")
+
+    reached = threading.Event()
+    pc.engine.start()
+    pc.engine.post(CallbackEvent(fail))
+    pc.engine.post(CallbackEvent(reached.set))
+    assert reached.wait(timeout=5.0)
+    pc.engine.stop()

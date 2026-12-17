@@ -88,29 +88,28 @@ class MqttClient(MqttPublisher[OwnerT]):
         self._on_message_cb = on_message
         self._on_connection_change = on_connection_change
         self._connected = False
+        self._client = self._create_client()
 
-        self._client = mqtt.Client(
-            callback_api_version=CallbackAPIVersion.VERSION2,
-            client_id=config.client_id,
+    def _create_client(self) -> mqtt.Client:
+        client = mqtt.Client(
+            callback_api_version=CallbackAPIVersion.VERSION2, client_id=self._config.client_id
         )
-        self._client.reconnect_delay_set(min_delay=1, max_delay=15)
+        client.reconnect_delay_set(min_delay=1, max_delay=15)
 
         # LWT notifies peers automatically if this process drops off the network.
-        if config.status_topic is not None:
-            self._client.will_set(
-                config.status_topic.name,
+        status_topic = self._config.status_topic
+        if status_topic is not None:
+            client.will_set(
+                status_topic.name,
                 payload=StatusPayload(status=DeviceStatus.OFFLINE).model_dump_json(),
-                qos=config.status_topic.qos,
-                retain=config.status_topic.retain,
+                qos=status_topic.qos,
+                retain=status_topic.retain,
             )
 
-        self._client.on_connect = self._handle_connect
-        self._client.on_disconnect = self._handle_disconnect
-        self._client.on_message = self._handle_message
-
-    @property
-    def connected(self) -> bool:
-        return self._connected
+        client.on_connect = self._handle_connect
+        client.on_disconnect = self._handle_disconnect
+        client.on_message = self._handle_message
+        return client
 
     @property
     def host(self) -> str:
@@ -132,16 +131,21 @@ class MqttClient(MqttPublisher[OwnerT]):
 
     def reconnect_broker(self, host: str, port: int) -> None:
         """Switch broker endpoint at runtime without restarting the daemon."""
+        self.stop()
         self._config = replace(self._config, host=host, port=port)
-        self._client.disconnect()
-        self._client.loop_stop()
         self._connected = False
+        # The old client would repeat to the new broker what the old one has not confirmed, also
+        # that this device is offline.
+        self._client = self._create_client()
         if self._on_connection_change is not None:
             self._on_connection_change(False)
         self.start(self._topics)
 
     def stop(self) -> None:
-        """Publish clean offline status and stop the MQTT network loop."""
+        """Leave the broker and stop the network loop.
+
+        The broker announces only a lost connection by itself, so the offline status is sent first.
+        """
         if self._connected and self._config.status_topic is not None:
             self.publish(self._config.status_topic, StatusPayload(status=DeviceStatus.OFFLINE))
         self._client.disconnect()
