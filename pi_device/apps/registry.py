@@ -2,7 +2,7 @@ from pi_device.apps.app_control import AppControlApp
 from pi_device.apps.base import GizmoApp
 from pi_device.apps.placeholder import PlaceholderApp
 from pi_device.apps.spotify import SpotifyApp
-from pi_device.ui.icons import Icon
+from pi_device.ui.icons import Icon, InlineIcon
 from shared.protocol import AppMode
 
 
@@ -26,12 +26,22 @@ def create_default_registry() -> AppRegistry:
     registry = AppRegistry()
     registry.register(AppControlApp())
     registry.register(
-        PlaceholderApp(AppMode.HOME, "Home", "HOME", icon=Icon.HOME, accent=(110, 225, 175))
+        PlaceholderApp(
+            AppMode.HOME,
+            "Home",
+            icon=Icon.HOME,
+            status_icon=InlineIcon.HOME,
+            accent=(110, 225, 175),
+        )
     )
     registry.register(SpotifyApp())
     registry.register(
         PlaceholderApp(
-            AppMode.POMODORO, "Pomodoro", "POMO", icon=Icon.TIMER, accent=(255, 120, 100)
+            AppMode.POMODORO,
+            "Pomodoro",
+            icon=Icon.TIMER,
+            status_icon=InlineIcon.TIMER,
+            accent=(255, 120, 100),
         )
     )
     return registry

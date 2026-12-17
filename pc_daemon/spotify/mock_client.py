@@ -8,7 +8,6 @@ from pc_daemon.spotify.client import SpotifyClientError, SpotifyPlayback, Spotif
 from shared.protocol import (
     SpotifyDeviceItem,
     SpotifyPlaylistItem,
-    SpotifyPlaylistSource,
 )
 
 
@@ -115,21 +114,6 @@ _DEFAULT_MOCK_CATALOG: Final[tuple[_MockPlaylistSpec, ...]] = (
     ),
 )
 
-_DEFAULT_USER_PLAYLISTS: Final[tuple[_MockPlaylistSpec, ...]] = (
-    _MockPlaylistSpec(
-        uri="spotify:playlist:mock-user-fav",
-        name="Desk Favorites",
-        tags=("user",),
-        tracks=(("Daft Punk", "Instant Crush"), ("Radiohead", "Weird Fishes")),
-    ),
-    _MockPlaylistSpec(
-        uri="spotify:playlist:mock-user-work",
-        name="My Coding Mix",
-        tags=("user",),
-        tracks=(("Boards of Canada", "Dayvan Cowboy"), ("C418", "Sweden")),
-    ),
-)
-
 
 class MockSpotifyClient:
     """In-memory Spotify backend for full end-to-end development and testing without Premium."""
@@ -155,7 +139,7 @@ class MockSpotifyClient:
             )
         )
         self._catalog: dict[str, _MockPlaylistSpec] = {
-            spec.uri: spec for spec in (*_DEFAULT_MOCK_CATALOG, *_DEFAULT_USER_PLAYLISTS)
+            spec.uri: spec for spec in _DEFAULT_MOCK_CATALOG
         }
         self._volume = max(0, min(100, initial_volume))
         self._is_playing = False
@@ -233,14 +217,6 @@ class MockSpotifyClient:
             self._require_auth_locked()
             return tuple(self._devices)
 
-    def get_user_playlists(self) -> tuple[SpotifyPlaylistItem, ...]:
-        with self._lock:
-            self._require_auth_locked()
-            return tuple(
-                SpotifyPlaylistItem(uri=spec.uri, name=spec.name, source=SpotifyPlaylistSource.USER)
-                for spec in _DEFAULT_USER_PLAYLISTS
-            )
-
     def search_playlists(self, query: str, limit: int = 10) -> tuple[SpotifyPlaylistItem, ...]:
         with self._lock:
             self._require_auth_locked()
@@ -253,12 +229,7 @@ class MockSpotifyClient:
             scored.sort(key=lambda pair: (-pair[0], pair[1].uri))
             matches = [spec for _, spec in scored] or list(_DEFAULT_MOCK_CATALOG)
             return tuple(
-                SpotifyPlaylistItem(
-                    uri=spec.uri,
-                    name=spec.name,
-                    source=SpotifyPlaylistSource.DISCOVERED,
-                )
-                for spec in matches[:limit]
+                SpotifyPlaylistItem(uri=spec.uri, name=spec.name) for spec in matches[:limit]
             )
 
     def play(self, device_id: str, context_uri: str | None = None) -> None:
@@ -273,7 +244,7 @@ class MockSpotifyClient:
                 self._playlist_uri = context_uri
                 self._track_index = 0
             elif self._playlist_uri is None:
-                self._playlist_uri = _DEFAULT_USER_PLAYLISTS[0].uri
+                self._playlist_uri = _DEFAULT_MOCK_CATALOG[0].uri
                 self._track_index = 0
             self._is_playing = True
 
@@ -311,7 +282,7 @@ class MockSpotifyClient:
             self._activate_device_locked(device_id)
             if play:
                 if self._playlist_uri is None:
-                    self._playlist_uri = _DEFAULT_USER_PLAYLISTS[0].uri
+                    self._playlist_uri = _DEFAULT_MOCK_CATALOG[0].uri
                 self._is_playing = True
 
     def _require_auth_locked(self) -> None:

@@ -17,6 +17,7 @@ MARGIN_X: Final[int] = 3
 
 
 class TextStyle(StrEnum):
+    TINY = "tiny"
     SMALL = "small"
     TITLE = "title"
     LARGE = "large"
@@ -42,6 +43,7 @@ class _StyleMetrics:
 
 
 _STYLES: Final[Mapping[TextStyle, _StyleMetrics]] = {
+    TextStyle.TINY: _StyleMetrics(load_font(8), line_height=10),
     TextStyle.SMALL: _StyleMetrics(load_font(9), line_height=11),
     TextStyle.TITLE: _StyleMetrics(load_font(11), line_height=14),
     TextStyle.LARGE: _StyleMetrics(load_font(12), line_height=14),

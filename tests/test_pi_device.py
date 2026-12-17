@@ -22,6 +22,8 @@ from pi_device.input_events import ButtonEvent, EncoderEvent, RfidEvent
 from pi_device.shell import AppSwitcher, SwitcherAction
 from pi_device.shell.renderer import FONT_BADGE
 from pi_device.ui.fonts import FontFamily, load_font
+from pi_device.ui.icons import load_icon
+from pi_device.ui.theme import COLOR_GREEN, COLOR_OFFLINE
 from shared.mqtt_client import MqttPublisher, MqttRouter
 from shared.mqtt_topics import PayloadT, PcTopics, PiOwner, PiTopics, TopicSpec
 from shared.protocol import (
@@ -353,6 +355,79 @@ def test_only_status_topic_marks_pc_online() -> None:
 
     router.dispatch(PcTopics.STATUS.name, ONLINE.model_dump_json())
     assert device.context.pc_online is True
+
+
+@pytest.mark.parametrize("mqtt_connected", [False, True])
+def test_missing_connection_looks_the_same_in_every_app(mqtt_connected: bool) -> None:
+    bodies: set[bytes] = set()
+    for mode in AppMode:
+        display = FakeDisplay()
+        device = GizmoDevice(
+            registry=create_default_registry(),
+            display=display,
+            inputs=FakeInputs(),
+            leds=NullLedBackend(),
+            publisher=FakePublisher(),
+            initial_mode=mode,
+        )
+        icon = load_icon(device.active_app.status_icon)
+        solid = next(x for x in range(icon.width) if icon.getpixel((x, 5)) == 255)
+
+        device.handle_event(MqttLinkEvent(connected=mqtt_connected), now=1.0)
+        device.render_now(now=1.0)
+        assert display.frames[-1].getpixel((2 + solid, 6)) == COLOR_OFFLINE
+        bodies.add(display.frames[-1].crop((0, 13, OLED_WIDTH, OLED_HEIGHT)).tobytes())
+
+        device.context.pc_online = True
+        device.render_now(now=2.0)
+        assert display.frames[-1].getpixel((2 + solid, 6)) == COLOR_GREEN
+    assert len(bodies) == 1
+
+
+@pytest.mark.parametrize(
+    ("device_name", "moves"), [("Desktop PC", False), ("Głośnik w salonie na piętrze", True)]
+)
+def test_long_text_in_status_bar_scrolls(device_name: str, moves: bool) -> None:
+    display = FakeDisplay()
+    device = GizmoDevice(
+        registry=create_default_registry(),
+        display=display,
+        inputs=FakeInputs(),
+        leds=NullLedBackend(),
+        publisher=FakePublisher(),
+        initial_mode=AppMode.SPOTIFY,
+    )
+    router = MqttRouter(device.routes())
+    router.dispatch(PcTopics.STATUS.name, ONLINE.model_dump_json())
+    state = SpotifyStatePayload(status=SpotifyStatus.PLAYING, device_name=device_name)
+    router.dispatch(PcTopics.SPOTIFY_STATE.name, state.model_dump_json())
+
+    for tick in range(100):  # 2 s in 20 ms steps
+        device.tick(now=10.0 + tick * 0.02)
+    texts = {frame.crop((15, 0, 80, 12)).tobytes() for frame in display.frames}
+    icons = {frame.crop((0, 0, 15, 12)).tobytes() for frame in display.frames}
+    assert (len(texts) > 4) is moves
+    assert len(icons) == 1
+
+
+def test_app_menu_opens_from_the_action_menu() -> None:
+    device = GizmoDevice(
+        registry=create_default_registry(),
+        display=FakeDisplay(),
+        inputs=FakeInputs(),
+        leds=NullLedBackend(),
+        publisher=FakePublisher(),
+        initial_mode=AppMode.SPOTIFY,
+    )
+    device.context.pc_online = True
+    for event in (
+        ButtonEvent(ButtonControl.GREEN, ButtonGesture.LONG),
+        EncoderEvent(delta=9),
+        ButtonEvent(ButtonControl.GREEN, ButtonGesture.SHORT),
+    ):
+        device.handle_event(HardwareInputEvent(event), now=1.0)
+    assert device.switcher.is_open
+    assert device.switcher.selected_mode == AppMode.SPOTIFY
 
 
 def test_app_that_needs_pc_gets_no_input_while_offline() -> None:

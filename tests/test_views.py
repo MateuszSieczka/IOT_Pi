@@ -3,10 +3,12 @@ from typing import Any, Final
 
 import pytest
 
-from pi_device.apps.base import MENU_HINT, AppContext, Hints
+from pi_device.apps.base import APP_MENU_HINT, AppContext, Hints
 from pi_device.apps.views import Back, Controls, GoHome, Navigator, Open, Reaction, View, ViewApp
 from pi_device.input_events import ButtonEvent, EncoderEvent, InputEvent, RfidEvent
-from pi_device.ui.layout import Element, message
+from pi_device.ui.icons import InlineIcon
+from pi_device.ui.layout import Element, ListBox, Symbol, message
+from pi_device.ui.theme import COLOR_GREEN, COLOR_RED, COLOR_TEXT
 from shared.controls import MappingSlot
 from shared.mqtt_client import MqttPublisher
 from shared.mqtt_topics import PayloadT, PiOwner, TopicSpec
@@ -30,8 +32,9 @@ class Action(StrEnum):
 
 class RecordingView(View[Action, Page, str]):
     def __init__(self, controls: Controls[Action]) -> None:
-        super().__init__(controls)
+        super().__init__(Action, controls)
         self.opened = 0
+        self.impossible: set[Action] = set()
 
     def on_open(self) -> None:
         self.opened += 1
@@ -50,7 +53,7 @@ class RecordingView(View[Action, Page, str]):
                 return Reaction(command=f"turn {delta}")
 
     def label(self, action: Action) -> str:
-        return action.value
+        return "" if action in self.impossible else action.value
 
     def compose(self) -> Element:
         return message("", "")
@@ -64,7 +67,6 @@ class NullPublisher(MqttPublisher[PiOwner]):
 class SampleApp(ViewApp[Page, str]):
     mode = AppMode.HOME
     title = "Sample"
-    short_tag = "SMPL"
 
     def __init__(self, views: dict[Page, View[Any, Page, str]]) -> None:
         super().__init__(views, home=Page.HOME)
@@ -76,6 +78,7 @@ class SampleApp(ViewApp[Page, str]):
 
 GREEN: Final[ButtonEvent] = ButtonEvent(ButtonControl.GREEN, ButtonGesture.SHORT)
 GREEN_DOUBLE: Final[ButtonEvent] = ButtonEvent(ButtonControl.GREEN, ButtonGesture.DOUBLE)
+GREEN_LONG: Final[ButtonEvent] = ButtonEvent(ButtonControl.GREEN, ButtonGesture.LONG)
 RED: Final[ButtonEvent] = ButtonEvent(ButtonControl.RED, ButtonGesture.SHORT)
 
 
@@ -131,12 +134,16 @@ def test_controls_bind_inputs_to_actions(event: InputEvent, command: str | None)
 def test_hints_follow_controls() -> None:
     controls = {MappingSlot.GREEN_SHORT: Action.OPEN_LIST, MappingSlot.RED_SHORT: Action.BACK}
     assert RecordingView(controls).get_hints() == Hints(green="open_list", red="back")
-    assert RecordingView({}).get_hints() == Hints(green="", red=MENU_HINT)
+    assert RecordingView({}).get_hints() == Hints(green="", red=APP_MENU_HINT)
 
 
 def test_view_app_navigates_sends_commands_and_prepares_only_new_views() -> None:
     redraws: list[None] = []
-    ctx = AppContext(publisher=NullPublisher(), request_redraw=lambda: redraws.append(None))
+    ctx = AppContext(
+        publisher=NullPublisher(),
+        request_redraw=lambda: redraws.append(None),
+        open_app_menu=lambda: None,
+    )
     home = RecordingView({MappingSlot.GREEN_SHORT: Action.OPEN_LIST})
     items = RecordingView(
         {MappingSlot.GREEN_SHORT: Action.OPEN_DETAILS, MappingSlot.RED_SHORT: Action.BACK}
@@ -158,3 +165,109 @@ def test_view_app_navigates_sends_commands_and_prepares_only_new_views() -> None
     assert (items.opened, details.opened) == (1, 2)
     assert app.sent == ["left"]
     assert len(redraws) == 5
+
+
+class MenuHarness:
+    """App whose home view binds some of its actions, with helpers to read the menu."""
+
+    def __init__(self) -> None:
+        self.app_menu_opened = 0
+        self.ctx = AppContext(
+            publisher=NullPublisher(),
+            request_redraw=lambda: None,
+            open_app_menu=self._count_app_menu,
+        )
+        self.home = RecordingView(
+            {
+                MappingSlot.ENCODER_ROTATE: Action.TURN,
+                MappingSlot.GREEN_SHORT: Action.OPEN_LIST,
+                MappingSlot.RED_DOUBLE: Action.BACK,
+            }
+        )
+        self.app = SampleApp(
+            {Page.HOME: self.home, Page.OTHER_HOME: RecordingView({}), Page.LIST: RecordingView({})}
+        )
+
+    def _count_app_menu(self) -> None:
+        self.app_menu_opened += 1
+
+    def send(self, *events: InputEvent) -> None:
+        for event in events:
+            self.app.on_input(event, self.ctx)
+
+    def rows(self) -> list[tuple[str, Symbol | None]] | None:
+        """Return labels with input symbols, or None when the menu is closed."""
+        screen = self.app.compose(self.ctx)
+        if not isinstance(screen, ListBox):
+            return None
+        return [(row.text, row.symbol) for row in screen.rows]
+
+
+@pytest.fixture
+def menu() -> MenuHarness:
+    return MenuHarness()
+
+
+def test_menu_lists_actions_by_input_then_unbound_then_apps(menu: MenuHarness) -> None:
+    assert menu.rows() is None
+    menu.send(GREEN_LONG)
+    assert menu.rows() == [
+        ("open_list", Symbol(InlineIcon.PRESS, COLOR_GREEN)),
+        ("back", Symbol(InlineIcon.DOUBLE_PRESS, COLOR_RED)),
+        ("turn", Symbol(InlineIcon.TURN, COLOR_TEXT)),
+        ("open_details", None),
+        ("go_home", None),
+        ("Apps", Symbol(InlineIcon.HOLD, COLOR_RED)),
+    ]
+    assert menu.app.get_hints(menu.ctx) == Hints(green="OK", red="Back")
+
+
+def test_menu_performs_selected_action_and_closes(menu: MenuHarness) -> None:
+    menu.send(GREEN_LONG, EncoderEvent(delta=4), GREEN)
+    assert menu.app.sent == ["left"]
+    assert menu.rows() is None
+
+    # It opens at the top again, whatever was selected before
+    menu.send(GREEN_LONG, GREEN)
+    assert menu.app.current_view == Page.LIST
+
+
+@pytest.mark.parametrize("event", [RED, GREEN_LONG])
+def test_menu_can_be_closed_without_doing_anything(menu: MenuHarness, event: InputEvent) -> None:
+    menu.send(GREEN_LONG, event)
+    assert menu.rows() is None
+    assert (menu.app.sent, menu.app.current_view) == ([], Page.HOME)
+
+
+def test_menu_leads_to_the_app_menu(menu: MenuHarness) -> None:
+    menu.send(GREEN_LONG, EncoderEvent(delta=9), GREEN)
+    assert menu.app_menu_opened == 1
+    assert (menu.rows(), menu.app.current_view) == (None, Page.HOME)
+
+
+def test_menu_follows_view_and_keeps_selected_action(menu: MenuHarness) -> None:
+    menu.send(GREEN_LONG, EncoderEvent(delta=4))
+    menu.home.impossible = {Action.OPEN_DETAILS}
+    rows = menu.rows()
+    assert rows is not None and rows[3] == ("go_home", None)
+    menu.send(GREEN)
+    assert menu.app.sent == ["left"]
+
+
+def test_menu_closes_when_another_view_appears(menu: MenuHarness) -> None:
+    menu.send(GREEN_LONG)
+    menu.app.open_view(Page.HOME)
+    assert menu.rows() is not None
+
+    menu.app.open_view(Page.LIST)
+    assert menu.rows() is None
+    # Nor does it come back together with the view it was opened for
+    menu.app._navigator.back()
+    assert (menu.app.current_view, menu.rows()) == (Page.HOME, None)
+
+
+def test_menu_does_not_wait_for_the_user_to_come_back_to_the_app(menu: MenuHarness) -> None:
+    menu.send(GREEN_LONG)
+    menu.app.on_exit(menu.ctx)
+    menu.app.on_enter(menu.ctx)
+    assert menu.rows() is None

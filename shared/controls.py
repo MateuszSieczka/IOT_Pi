@@ -41,7 +41,8 @@ _BUTTON_TO_SLOT: Final[dict[tuple[ButtonControl, ButtonGesture], MappingSlot]] =
 
 # System-reserved slots (currently App Switcher shortcut). Kept separate from MappingSlot
 # so changing the menu shortcut is a runtime policy change, not a schema/enum migration.
-RESERVED_SYSTEM_SLOTS: Final[frozenset[MappingSlot]] = frozenset({MappingSlot.RED_LONG})
+APP_MENU_SLOT: Final[MappingSlot] = MappingSlot.RED_LONG
+RESERVED_SYSTEM_SLOTS: Final[frozenset[MappingSlot]] = frozenset({APP_MENU_SLOT})
 
 # The first bound slot provides the label shown for a control on the OLED.
 GREEN_HINT_SLOTS: Final[tuple[MappingSlot, ...]] = (

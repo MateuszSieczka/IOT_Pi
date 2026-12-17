@@ -97,12 +97,6 @@ class SpotifyMood(StrEnum):
     NIGHT = "night"
 
 
-class SpotifyPlaylistSource(StrEnum):
-    LEARNED = "learned"
-    DISCOVERED = "discovered"
-    USER = "user"
-
-
 class SpotifyAction(StrEnum):
     PLAY_PAUSE = "play_pause"
     NEXT = "next"
@@ -113,7 +107,7 @@ class SpotifyAction(StrEnum):
     CANCEL_PENDING = "cancel_pending"
     OPEN_PC_APP = "open_pc_app"
     REQUEST_LOGIN = "request_login"
-    REFRESH = "refresh"
+    OPEN_PLAYLISTS = "open_playlists"
 
 
 class SpotifyPlayPauseCmd(_StrictPayloadModel):
@@ -157,8 +151,10 @@ class SpotifyRequestLoginCmd(_StrictPayloadModel):
     action: Literal[SpotifyAction.REQUEST_LOGIN] = SpotifyAction.REQUEST_LOGIN
 
 
-class SpotifyRefreshCmd(_StrictPayloadModel):
-    action: Literal[SpotifyAction.REFRESH] = SpotifyAction.REFRESH
+class SpotifyOpenPlaylistsCmd(_StrictPayloadModel):
+    """Tell the PC that the user looks at the playlists, so it can replace old ones."""
+
+    action: Literal[SpotifyAction.OPEN_PLAYLISTS] = SpotifyAction.OPEN_PLAYLISTS
 
 
 SpotifyCommand: TypeAlias = Annotated[
@@ -171,7 +167,7 @@ SpotifyCommand: TypeAlias = Annotated[
     | SpotifyCancelPendingCmd
     | SpotifyOpenPcAppCmd
     | SpotifyRequestLoginCmd
-    | SpotifyRefreshCmd,
+    | SpotifyOpenPlaylistsCmd,
     Field(discriminator="action"),
 ]
 
@@ -194,12 +190,19 @@ class SpotifyStatePayload(_PayloadModel):
 class SpotifyPlaylistItem(_PayloadModel):
     uri: str = Field(min_length=1)
     name: str = Field(min_length=1)
-    source: SpotifyPlaylistSource = SpotifyPlaylistSource.USER
 
 
 class SpotifyPlaylistsPayload(_PayloadModel):
+    """Recommendations: playlists that suited similar conditions, then new ones for the mood."""
+
     mood: SpotifyMood | None = None
-    items: tuple[SpotifyPlaylistItem, ...] = ()
+    learned: tuple[SpotifyPlaylistItem, ...] = ()
+    discovered: tuple[SpotifyPlaylistItem, ...] = ()
+    loading: bool = False
+
+    @property
+    def items(self) -> tuple[SpotifyPlaylistItem, ...]:
+        return self.learned + self.discovered
 
 
 class SpotifyDeviceItem(_PayloadModel):

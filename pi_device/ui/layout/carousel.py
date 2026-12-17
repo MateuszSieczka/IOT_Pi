@@ -5,7 +5,7 @@ from PIL import Image
 from PIL.ImageDraw import ImageDraw
 
 from pi_device.color import RgbColor
-from pi_device.ui.icons import ICON_SIZE, Icon, letter_icon, load_icon
+from pi_device.ui.icons import ICON_SIZE, Icon, load_icon
 from pi_device.ui.layout.element import Element, ElementPainter, Rect
 
 SLIDE_S: Final[float] = 0.2
@@ -19,11 +19,10 @@ _SIDE_OPACITY: Final[float] = 0.35
 
 @dataclass(frozen=True, slots=True)
 class Tile:
-    """Icon in a color; the letter replaces a missing icon."""
+    """Icon in a color."""
 
-    letter: str
+    icon: Icon
     color: RgbColor
-    icon: Icon | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,6 +100,5 @@ def _draw_tile(draw: ImageDraw, box: Rect, tile: Tile, distance: float) -> None:
 
     center_x = (x0 + x1) / 2 + distance * (x1 - x0) * _SPACING_RATIO
     center_y = (y0 + y1) / 2
-    icon = load_icon(tile.icon) if tile.icon is not None else letter_icon(tile.letter)
-    mask = icon.resize((size, size), Image.Resampling.LANCZOS).point(lambda v: round(v * opacity))
+    mask = load_icon(tile.icon).resize((size, size), Image.Resampling.LANCZOS).point(lambda v: round(v * opacity))
     draw.bitmap((round(center_x - size / 2), round(center_y - size / 2)), mask, fill=tile.color)

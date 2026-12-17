@@ -6,11 +6,10 @@ from pc_daemon.spotify.client import (
 )
 from pc_daemon.spotify.mock_client import MockSpotifyClient
 from pc_daemon.spotify.recommender import (
-    DEFAULT_DISCOVERY_TTL_S,
     DEFAULT_MIN_PLAY_DURATION_S,
     DEFAULT_RECOMMENDED_LIMIT,
     CompletedPlaySession,
-    DiscoveryCache,
+    MoodDiscovery,
     MoodQueryRegistry,
     PlaybackHistoryTracker,
     PlaylistRecommender,
@@ -22,12 +21,11 @@ from pc_daemon.spotify.recommender import (
 from pc_daemon.spotify.service import SpotifyContext, SpotifyService
 
 __all__ = [
-    "DEFAULT_DISCOVERY_TTL_S",
     "DEFAULT_MIN_PLAY_DURATION_S",
     "DEFAULT_RECOMMENDED_LIMIT",
     "CompletedPlaySession",
-    "DiscoveryCache",
     "MockSpotifyClient",
+    "MoodDiscovery",
     "MoodQueryRegistry",
     "PlaybackHistoryTracker",
     "PlaylistRecommender",

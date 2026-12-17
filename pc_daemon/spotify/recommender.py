@@ -11,16 +11,13 @@ from shared.protocol import (
     EnvironmentPayload,
     SpotifyMood,
     SpotifyPlaylistItem,
-    SpotifyPlaylistSource,
     SpotifyPlaylistsPayload,
 )
 
 DEFAULT_MIN_PLAY_DURATION_S: Final[float] = 30.0
-DEFAULT_DISCOVERY_TTL_S: Final[float] = 2700.0  # 45 min cache per mood
 DEFAULT_SEARCH_LIMIT: Final[int] = 10
 DEFAULT_RECOMMENDED_LIMIT: Final[int] = 6
 DEFAULT_MIN_DISCOVERED_MIX: Final[int] = 2
-DEFAULT_MAX_USER_PLAYLISTS: Final[int] = 20
 
 # Similarity kernel widths and recency decay for learned playlist ranking.
 _SIGMA_TEMP_C: Final[float] = 3.5
@@ -237,164 +234,75 @@ def rank_learned_playlists(
     eligible.sort(key=lambda uri: (-agg_score[uri], -latest_meta[uri][0].timestamp(), uri))
 
     return tuple(
-        SpotifyPlaylistItem(
-            uri=uri,
-            name=latest_meta[uri][1],
-            source=SpotifyPlaylistSource.LEARNED,
-        )
-        for uri in eligible[:limit]
+        SpotifyPlaylistItem(uri=uri, name=latest_meta[uri][1]) for uri in eligible[:limit]
     )
 
 
-@dataclass(frozen=True, slots=True)
-class _CacheEntry:
-    items: tuple[SpotifyPlaylistItem, ...]
-    expires_at: float
+class MoodDiscovery:
+    """Finds public playlists for a mood, with a different result each time.
 
-
-class DiscoveryCache:
-    """Per-mood TTL cache for public playlist discovery with rotating search queries."""
+    Consecutive calls take the next search query of the mood and start from a further result.
+    """
 
     def __init__(
         self,
         *,
         query_resolver: QueryResolver | None = None,
-        ttl_s: float = DEFAULT_DISCOVERY_TTL_S,
         search_limit: int = DEFAULT_SEARCH_LIMIT,
-        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._resolve_queries: QueryResolver = query_resolver or create_default_query_registry()
-        self._ttl_s = max(1.0, ttl_s)
         self._search_limit = max(1, search_limit)
-        self._clock = clock
-        self._entries: dict[SpotifyMood, _CacheEntry] = {}
-        self._rotations: dict[SpotifyMood, int] = {}
+        self._steps: dict[SpotifyMood, int] = {}
 
-    def get_or_fetch(
-        self,
-        mood: SpotifyMood,
-        fetcher: PlaylistSearchFn,
-    ) -> tuple[SpotifyPlaylistItem, ...]:
-        now = self._clock()
-        entry = self._entries.get(mood)
-        if entry is not None and now < entry.expires_at:
-            return entry.items
-
-        mood_queries = self._resolve_queries(mood)
-        if not mood_queries:
+    def find(self, mood: SpotifyMood, search: PlaylistSearchFn) -> tuple[SpotifyPlaylistItem, ...]:
+        queries = self._resolve_queries(mood)
+        if not queries:
             raise ValueError(f"QueryResolver returned no queries for mood '{mood.value}'")
-        idx = self._rotations.get(mood, 0)
-        query = mood_queries[idx % len(mood_queries)]
-        self._rotations[mood] = idx + 1
+        step = self._steps.get(mood, 0)
+        found: dict[str, SpotifyPlaylistItem] = {}
+        for item in search(queries[step % len(queries)], self._search_limit):
+            found.setdefault(item.uri, item)
+        self._steps[mood] = step + 1
 
-        raw_items = fetcher(query, self._search_limit)
-        seen: set[str] = set()
-        normalized: list[SpotifyPlaylistItem] = []
-        for item in raw_items:
-            if item.uri in seen:
-                continue
-            seen.add(item.uri)
-            normalized.append(
-                SpotifyPlaylistItem(
-                    uri=item.uri,
-                    name=item.name,
-                    source=SpotifyPlaylistSource.DISCOVERED,
-                )
-            )
-
-        items = tuple(normalized)
-        self._entries[mood] = _CacheEntry(items=items, expires_at=now + self._ttl_s)
-        return items
-
-    def invalidate(self, mood: SpotifyMood | None = None) -> None:
-        if mood is None:
-            self._entries.clear()
-        else:
-            self._entries.pop(mood, None)
-
-
-def _rotate_items(
-    items: Sequence[SpotifyPlaylistItem], step: int
-) -> tuple[SpotifyPlaylistItem, ...]:
-    if not items:
-        return ()
-    offset = step % len(items)
-    if offset == 0:
-        return tuple(items)
-    return (*items[offset:], *items[:offset])
+        items = tuple(found.values())
+        offset = step % len(items) if items else 0
+        return items[offset:] + items[:offset]
 
 
 class PlaylistRecommender:
-    """Combines learned history, rotated mood discovery (cold start + mix), and user playlists."""
+    """Combines learned history with playlists found for the mood (cold start + mix)."""
 
     def __init__(
         self,
         *,
         recommended_limit: int = DEFAULT_RECOMMENDED_LIMIT,
         min_discovered_mix: int = DEFAULT_MIN_DISCOVERED_MIX,
-        max_user_playlists: int = DEFAULT_MAX_USER_PLAYLISTS,
     ) -> None:
         self._recommended_limit = max(1, recommended_limit)
         self._min_discovered_mix = max(0, min(min_discovered_mix, self._recommended_limit))
-        self._max_user_playlists = max(0, max_user_playlists)
 
     def recommend(
         self,
         *,
-        mood: SpotifyMood | None,
-        environment: EnvironmentPayload | None,
+        mood: SpotifyMood,
+        environment: EnvironmentPayload,
         history: Sequence[SpotifyPlayEvent],
         discovered_pool: Sequence[SpotifyPlaylistItem],
-        user_playlists: Sequence[SpotifyPlaylistItem] = (),
         profile_id: int | None = None,
         now: datetime | None = None,
-        rotation_step: int = 0,
     ) -> SpotifyPlaylistsPayload:
-        """Build the final OLED/WebUI playlist payload: top recommended mix followed by user lists.
-
-        Without a sensor reading there is nothing to compare history against, so learned
-        playlists are skipped and only discovered and user playlists remain.
-        """
-        learned: tuple[SpotifyPlaylistItem, ...] = ()
-        if environment is not None:
-            learned = rank_learned_playlists(
-                history,
-                environment,
-                now=now,
-                profile_id=profile_id,
-                limit=self._recommended_limit - self._min_discovered_mix,
-            )
-
-        recommended: list[SpotifyPlaylistItem] = list(learned)
-        seen_uris: set[str] = {item.uri for item in recommended}
-
-        for candidate in _rotate_items(discovered_pool, rotation_step):
-            if len(recommended) >= self._recommended_limit:
-                break
-            if candidate.uri in seen_uris:
-                continue
-            seen_uris.add(candidate.uri)
-            recommended.append(
-                SpotifyPlaylistItem(
-                    uri=candidate.uri,
-                    name=candidate.name,
-                    source=SpotifyPlaylistSource.DISCOVERED,
-                )
-            )
-
-        user_section: list[SpotifyPlaylistItem] = []
-        for item in user_playlists:
-            if len(user_section) >= self._max_user_playlists:
-                break
-            if item.uri in seen_uris:
-                continue
-            seen_uris.add(item.uri)
-            user_section.append(
-                SpotifyPlaylistItem(
-                    uri=item.uri,
-                    name=item.name,
-                    source=SpotifyPlaylistSource.USER,
-                )
-            )
-
-        return SpotifyPlaylistsPayload(mood=mood, items=(*recommended, *user_section))
+        """Return playlists that suited similar conditions, followed by new ones for the mood."""
+        learned = rank_learned_playlists(
+            history,
+            environment,
+            now=now,
+            profile_id=profile_id,
+            limit=self._recommended_limit - self._min_discovered_mix,
+        )
+        learned_uris = {item.uri for item in learned}
+        discovered = [item for item in discovered_pool if item.uri not in learned_uris]
+        return SpotifyPlaylistsPayload(
+            mood=mood,
+            learned=learned,
+            discovered=tuple(discovered[: self._recommended_limit - len(learned)]),
+        )

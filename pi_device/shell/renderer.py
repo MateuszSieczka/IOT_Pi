@@ -3,16 +3,26 @@ from typing import Final
 
 from PIL import Image, ImageDraw, ImageFont
 
-from pi_device.apps.base import AppContext, GizmoApp, Hints, StatusBadge
+from pi_device.apps.base import APP_MENU_HINT, AppContext, GizmoApp, Hints, StatusBadge
 from pi_device.hardware.base import OLED_HEIGHT, OLED_WIDTH
 from pi_device.shell.switcher import AppSwitcher
 from pi_device.ui.fonts import FontFamily, load_font
-from pi_device.ui.layout import Element, Rect, ScreenArea, message
+from pi_device.ui.icons import load_icon
+from pi_device.ui.layout import (
+    Element,
+    Overflow,
+    Rect,
+    ScreenArea,
+    Text,
+    TextStyle,
+    message,
+)
+from pi_device.ui.layout.element import earliest
+from pi_device.ui.layout.text import MARGIN_X
 from pi_device.ui.theme import (
     BG_BAR,
     BG_MAIN,
     BORDER,
-    COLOR_AMBER,
     COLOR_GREEN,
     COLOR_OFFLINE,
     COLOR_RED,
@@ -21,6 +31,8 @@ from pi_device.ui.theme import (
 
 TOP_BAR_HEIGHT: Final[int] = 12
 BOTTOM_BAR_Y: Final[int] = 51
+# Badges leave the space before this point to the status text.
+BADGES_MIN_X: Final[int] = 40
 BODY_BOX: Final[Rect] = (0, TOP_BAR_HEIGHT + 1, OLED_WIDTH, BOTTOM_BAR_Y)
 
 FONT_TINY: Final[ImageFont.FreeTypeFont] = load_font(8)
@@ -42,7 +54,9 @@ def _clip(
     return text
 
 
-PC_OFFLINE: Final[Element] = message("PC offline", "Waiting MQTT...", COLOR_OFFLINE)
+def _offline_notice(ctx: AppContext) -> Element:
+    missing = "Start Gizmo" if ctx.mqtt_connected else "No MQTT broker"
+    return message("PC offline", missing, COLOR_OFFLINE)
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +71,7 @@ class OledRenderer:
     """Renders Gizmo's 3-zone layout (status bar, body, hints) into a 96x64 RGB image."""
 
     def __init__(self) -> None:
+        self._status_area = ScreenArea()
         self._body_area = ScreenArea()
 
     def render(
@@ -71,19 +86,19 @@ class OledRenderer:
         draw = ImageDraw.Draw(img)
 
         badges = self._collect_badges(all_apps, ctx)
-        self._draw_top_bar(draw, active_app, badges, ctx)
+        status_redraw_at = self._draw_top_bar(draw, active_app, badges, ctx, now)
 
         if switcher.is_open:
             body, hints = switcher.compose(), switcher.get_hints()
         elif active_app.is_available(ctx):
             body, hints = active_app.compose(ctx), active_app.get_hints(ctx)
         else:
-            body, hints = PC_OFFLINE, Hints()
-        redraw_at = self._body_area.paint(draw, BODY_BOX, body, now)
+            body, hints = _offline_notice(ctx), Hints(red=APP_MENU_HINT)
+        body_redraw_at = self._body_area.paint(draw, BODY_BOX, body, now)
         if ctx.feedback is not None and not switcher.is_open:
             self._draw_feedback_toast(draw, ctx.feedback.text, ctx.feedback.ok)
         self._draw_bottom_hints(draw, hints)
-        return Frame(img, redraw_at)
+        return Frame(img, earliest((status_redraw_at, body_redraw_at)))
 
     def _collect_badges(self, all_apps: tuple[GizmoApp, ...], ctx: AppContext) -> list[StatusBadge]:
         badges: list[StatusBadge] = []
@@ -99,28 +114,28 @@ class OledRenderer:
         active_app: GizmoApp,
         badges: list[StatusBadge],
         ctx: AppContext,
-    ) -> None:
+        now: float,
+    ) -> float | None:
+        """Draw the status bar; its text scrolls if it does not fit before the badges."""
         draw.rectangle((0, 0, OLED_WIDTH - 1, TOP_BAR_HEIGHT - 1), fill=BG_BAR)
         draw.line((0, TOP_BAR_HEIGHT, OLED_WIDTH - 1, TOP_BAR_HEIGHT), fill=BORDER)
 
-        if ctx.mqtt_connected and ctx.pc_online:
-            dot_color = COLOR_GREEN
-        elif ctx.mqtt_connected:
-            dot_color = COLOR_AMBER
-        else:
-            dot_color = COLOR_RED
-
-        draw.ellipse((3, 3, 8, 8), fill=dot_color)
-        draw.text((12, 1), active_app.short_tag, font=FONT_TINY, fill=COLOR_TEXT)
+        icon = load_icon(active_app.status_icon)
+        icon_color = COLOR_GREEN if ctx.pc_online else COLOR_OFFLINE
+        draw.bitmap((2, (TOP_BAR_HEIGHT - icon.height) // 2), icon, fill=icon_color)
 
         cursor_x = OLED_WIDTH - 3
         for badge in reversed(badges):
             text_w = int(draw.textlength(badge.text, font=FONT_BADGE))
-            cursor_x -= text_w
-            if cursor_x < 40:
+            if cursor_x - text_w < BADGES_MIN_X:
                 break
+            cursor_x -= text_w
             draw.text((cursor_x, 1), badge.text, font=FONT_BADGE, fill=badge.color)
             cursor_x -= 4
+
+        text = Text(active_app.get_status_text(ctx), TextStyle.TINY, overflow=Overflow.SCROLL)
+        text_box = (2 + icon.width, 1, cursor_x + MARGIN_X, TOP_BAR_HEIGHT)
+        return self._status_area.paint(draw, text_box, text, now)
 
     def _draw_feedback_toast(self, draw: ImageDraw.ImageDraw, text: str, ok: bool) -> None:
         border = COLOR_GREEN if ok else COLOR_RED

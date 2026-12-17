@@ -3,7 +3,7 @@ from typing import Any, Final
 from pi_device.apps.base import AppContext, GizmoApp, Hints
 from pi_device.color import RgbColor
 from pi_device.input_events import ButtonEvent, EncoderEvent, InputEvent
-from pi_device.ui.icons import Icon
+from pi_device.ui.icons import Icon, InlineIcon
 from pi_device.ui.layout import Column, Element, Overflow, Text, TextStyle
 from shared.mqtt_client import MqttRoute
 from shared.mqtt_topics import PcTopics, PiTopics
@@ -19,8 +19,8 @@ class AppControlApp(GizmoApp):
 
     mode = AppMode.APP
     title = "PC Control"
-    short_tag = "APP"
     icon = Icon.MONITOR
+    status_icon = InlineIcon.MONITOR
     accent = COLOR_PROFILE
     needs_pc = True
 

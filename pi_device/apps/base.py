@@ -6,15 +6,15 @@ from typing import Any, Final
 from pi_device.color import RgbColor
 from pi_device.hardware.base import LedBackend
 from pi_device.input_events import InputEvent
-from pi_device.ui.icons import Icon
+from pi_device.ui.icons import Icon, InlineIcon
 from pi_device.ui.layout import Element
 from pi_device.ui.theme import COLOR_TEXT
 from shared.mqtt_client import MqttPublisher, MqttRoute
 from shared.mqtt_topics import PiOwner
 from shared.protocol import AppMode, FeedbackPayload
 
-# Hint for views where the red button has no action besides the system menu.
-MENU_HINT: Final[str] = "Hold:Menu"
+# Hint for views where the red button only opens the app menu.
+APP_MENU_HINT: Final[str] = "Hold:Apps"
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,9 +36,11 @@ class AppContext:
         self,
         publisher: MqttPublisher[PiOwner],
         request_redraw: Callable[[], None],
+        open_app_menu: Callable[[], None],
     ) -> None:
         self.publisher = publisher
         self.request_redraw = request_redraw
+        self.open_app_menu = open_app_menu
         self.mqtt_connected: bool = False
         self.pc_online: bool = False
         self.feedback: FeedbackPayload | None = None
@@ -49,14 +51,15 @@ class GizmoApp(ABC):
     """Base contract for Mini-OS apps running on the Raspberry Pi terminal.
 
     Apps describe their screen with compose(); drawing, text scrolling and redraw timing belong
-    to the system. The title, icon and accent color represent the app in the menu. An app with
-    needs_pc is replaced by an offline notice and gets no input while the PC is unreachable.
+    to the system. The title, icon and accent color represent the app in the menu. In the
+    status bar, the color of status_icon shows the connection. An app with needs_pc
+    is replaced by an offline notice and gets no input while the PC is unreachable.
     """
 
     mode: AppMode
     title: str
-    short_tag: str
-    icon: Icon | None = None
+    icon: Icon
+    status_icon: InlineIcon
     accent: RgbColor = COLOR_TEXT
     needs_pc: bool = False
 
@@ -80,6 +83,10 @@ class GizmoApp(ABC):
 
     def get_hints(self, ctx: AppContext) -> Hints:
         return Hints()
+
+    def get_status_text(self, ctx: AppContext) -> str:
+        """Return the text of the status bar while the app is open."""
+        return self.title
 
     def get_status_badge(self, ctx: AppContext) -> StatusBadge | None:
         return None

@@ -20,7 +20,11 @@ from pc_daemon.spotify import (
     SpotifyUser,
 )
 from pc_daemon.spotify.client import SpotifyPremiumRequiredError
-from pc_daemon.spotify.service import COMMAND_FAILED_FEEDBACK, PREMIUM_REQUIRED_FEEDBACK
+from pc_daemon.spotify.service import (
+    COMMAND_FAILED_FEEDBACK,
+    PLAYLISTS_MAX_AGE_S,
+    PREMIUM_REQUIRED_FEEDBACK,
+)
 from pc_daemon.storage import Database, list_spotify_play_history
 from shared.mqtt_client import MqttPublisher
 from shared.mqtt_topics import PayloadT, PcOwner, PcTopics, TopicSpec
@@ -33,12 +37,12 @@ from shared.protocol import (
     SpotifyDeviceItem,
     SpotifyNextCmd,
     SpotifyOpenPcAppCmd,
+    SpotifyOpenPlaylistsCmd,
     SpotifyPlaylistItem,
-    SpotifyPlaylistSource,
+    SpotifyPlaylistsPayload,
     SpotifyPlayPauseCmd,
     SpotifyPlayPlaylistCmd,
     SpotifyPreviousCmd,
-    SpotifyRefreshCmd,
     SpotifyRequestLoginCmd,
     SpotifySelectDeviceCmd,
     SpotifyStatePayload,
@@ -127,16 +131,15 @@ def test_mock_service_playback_debounced_volume_and_sqlite_learning(tmp_path: Pa
     try:
         service.update_context(_context(profile_id=snapshot.default_profile.id, mood=Mood.FOCUS))
         _drain(service, now=now)
+        chosen = "spotify:playlist:mock-upbeat-2"
 
-        # Playlists generated for FOCUS mood (discovered + user)
-        playlists = service.get_playlists()
-        assert playlists.mood == Mood.FOCUS
-        assert any(p.source == SpotifyPlaylistSource.DISCOVERED for p in playlists.items)
-        assert any(p.source == SpotifyPlaylistSource.USER for p in playlists.items)
-        chosen = playlists.items[0]
+        def learned_when_opened(at: float) -> list[str]:
+            service.execute_command(SpotifyOpenPlaylistsCmd(), now=at)
+            return [p.uri for p in service.get_playlists().learned]
+
 
         # Play playlist -> transitions to PLAYING
-        service.execute_command(SpotifyPlayPlaylistCmd(playlist_uri=chosen.uri), now=now)
+        service.execute_command(SpotifyPlayPlaylistCmd(playlist_uri=chosen), now=now)
         state = service.get_state()
         assert state.status == SpotifyStatus.PLAYING
         assert state.device_name == "Desktop PC"
@@ -159,42 +162,32 @@ def test_mock_service_playback_debounced_volume_and_sqlite_learning(tmp_path: Pa
         service.tick(now=now)
         assert service.get_state().volume_percent == 65
 
-        # Polling across 30s of active playback records habit to SQLite and promotes to LEARNED
+        # Polling across 30s of active playback records habit to SQLite
         now = 45.0
         service.poll_once(now=now)
         with db.session() as session:
             rows = list_spotify_play_history(session)
         assert len(rows) == 1
         assert rows[0].spotify_user_id == "mock"
-        assert rows[0].playlist_uri == chosen.uri
+        assert rows[0].playlist_uri == chosen
         assert rows[0].temperature_c == 21.0
-        assert any(
-            p.uri == chosen.uri and p.source == SpotifyPlaylistSource.LEARNED
-            for p in service.get_playlists().items
-        )
+        assert learned_when_opened(45.0) == [chosen]
 
         # Switching to another Spotify account isolates learned history
         service.set_client(MockSpotifyClient(user_id="other-account", display_name="Other"))
         _drain(service, now=46.0)
+        assert learned_when_opened(46.0) == []
         assert service.get_user() == SpotifyUser(id="other-account", display_name="Other")
-        assert not any(
-            p.source == SpotifyPlaylistSource.LEARNED for p in service.get_playlists().items
-        )
 
         # Switching back restores the original account's learned recommendations
         service.set_client(client)
         _drain(service, now=47.0)
+        assert learned_when_opened(47.0) == [chosen]
         assert service.get_user() == SpotifyUser(id="mock", display_name="Mock User")
-        assert any(
-            p.uri == chosen.uri and p.source == SpotifyPlaylistSource.LEARNED
-            for p in service.get_playlists().items
-        )
 
-        # Pause & Refresh
+        # Pause
         service.execute_command(SpotifyPlayPauseCmd(), now=48.0)
         assert service.get_state().status == SpotifyStatus.PAUSED
-        service.execute_command(SpotifyRefreshCmd(), now=49.0)
-        assert service.get_playlists().mood == Mood.FOCUS
     finally:
         db.close()
 
@@ -288,34 +281,109 @@ def test_playback_started_elsewhere_drops_postponed_playlist(db: Database) -> No
     assert playback.playlist_uri == "spotify:playlist:mock-night-1"
 
 
-def test_user_playlists_are_available_without_sensor_readings(db: Database) -> None:
+class SearchClient(MockSpotifyClient):
+    """Counts searches, which can be made to fail."""
+
+    def __init__(self, user_id: str = "mock") -> None:
+        super().__init__(user_id=user_id)
+        self.searches = 0
+        self.fails = False
+
+    def search_playlists(self, query: str, limit: int = 10) -> tuple[SpotifyPlaylistItem, ...]:
+        self.searches += 1
+        if self.fails:
+            raise SpotifyClientError("Spotify is down", status_code=503)
+        return super().search_playlists(query, limit)
+
+
+class PlaylistsHarness:
+    """Service with a sensor reading, opened and reopened at chosen times."""
+
+    def __init__(self, db: Database) -> None:
+        self.client = SearchClient()
+        self.publisher = FakePublisher()
+        self.feedback: list[FeedbackPayload] = []
+        self.service = SpotifyService(
+            client=self.client,
+            database=db,
+            publisher=self.publisher,
+            on_feedback=self.feedback.append,
+        )
+        self.set_mood(Mood.FOCUS)
+
+    def set_mood(self, mood: Mood) -> None:
+        self.service.update_context(_context(mood=mood))
+        _drain(self.service, now=0.0)
+
+    def open(self, *, at: float) -> SpotifyPlaylistsPayload:
+        self.service.execute_command(SpotifyOpenPlaylistsCmd(), now=at)
+        return self.service.get_playlists()
+
+    def take_published(self) -> list[BaseModel]:
+        topic = PcTopics.SPOTIFY_PLAYLISTS
+        published = [payload for sent_to, payload in self.publisher.messages if sent_to == topic]
+        self.publisher.messages.clear()
+        return published
+
+
+@pytest.fixture
+def playlists(db: Database) -> PlaylistsHarness:
+    return PlaylistsHarness(db)
+
+
+def test_playlists_are_replaced_only_when_opened_after_a_break(playlists: PlaylistsHarness) -> None:
+    first = playlists.open(at=10.0)
+    assert first.discovered and not first.loading
+
+    # Neither a quick return nor polling changes what the user saw
+    almost = 10.0 + PLAYLISTS_MAX_AGE_S - 1.0
+    playlists.service.poll_once(now=almost)
+    assert playlists.open(at=almost) == first
+    assert playlists.client.searches == 1
+
+    # Time passes from the last replacement, not from the last visit
+    assert playlists.open(at=10.0 + PLAYLISTS_MAX_AGE_S) != first
+    assert playlists.client.searches == 2
+
+
+def test_playlists_follow_the_mood_when_opened(playlists: PlaylistsHarness) -> None:
+    focus = playlists.open(at=10.0)
+    playlists.set_mood(Mood.COZY)
+    assert playlists.service.get_playlists() == focus
+    assert playlists.open(at=20.0).mood == Mood.COZY
+
+
+def test_searching_for_playlists_is_announced(playlists: PlaylistsHarness) -> None:
+    playlists.take_published()
+    found = playlists.open(at=10.0)
+    loading = SpotifyPlaylistsPayload(mood=Mood.FOCUS, loading=True)
+    assert playlists.take_published() == [loading, found]
+
+
+def test_failed_search_brings_back_previous_playlists(playlists: PlaylistsHarness) -> None:
+    before = playlists.open(at=10.0)
+    later = 10.0 + PLAYLISTS_MAX_AGE_S
+    playlists.client.fails = True
+    assert playlists.open(at=later) == before
+    assert [f.text for f in playlists.feedback] == ["Spotify error"]
+
+    # The next visit tries again without waiting
+    playlists.client.fails = False
+    assert playlists.open(at=later + 1.0) != before
+
+
+def test_playlists_wait_for_the_first_sensor_reading(db: Database) -> None:
     service = SpotifyService(client=MockSpotifyClient(), database=db, publisher=FakePublisher())
-    service.poll_once(now=1.0)
-    playlists = service.get_playlists()
-    assert playlists.mood is None
-    assert playlists.items
-    assert all(p.source == SpotifyPlaylistSource.USER for p in playlists.items)
-
-    # The first sensor reading adds mood-based recommendations
-    service.update_context(_context(mood=Mood.COZY))
-    _drain(service, now=2.0)
-    assert service.get_playlists().mood == Mood.COZY
-    assert any(p.source == SpotifyPlaylistSource.DISCOVERED for p in service.get_playlists().items)
+    service.execute_command(SpotifyOpenPlaylistsCmd(), now=1.0)
+    assert service.get_playlists() == SpotifyPlaylistsPayload()
 
 
-def test_account_without_playlists_is_not_refetched_on_every_poll(db: Database) -> None:
-    class EmptyAccountClient(MockSpotifyClient):
-        fetches = 0
-
-        def get_user_playlists(self) -> tuple[SpotifyPlaylistItem, ...]:
-            self.fetches += 1
-            return ()
-
-    client = EmptyAccountClient()
-    service = SpotifyService(client=client, database=db, publisher=FakePublisher())
-    for now in (1.0, 2.0, 3.0):
-        service.poll_once(now=now)
-    assert client.fetches == 1
+def test_playlists_of_previous_account_do_not_stay(playlists: PlaylistsHarness) -> None:
+    playlists.open(at=10.0)
+    playlists.service.set_client(SearchClient(user_id="other"))
+    _drain(playlists.service, now=11.0)
+    assert playlists.service.get_playlists().items == ()
+    assert playlists.open(at=12.0).items
 
 
 def test_play_is_recorded_once_sensor_reading_arrives_after_threshold(db: Database) -> None:

@@ -1,8 +1,17 @@
 from pi_device.apps.spotify.controls import NOW_PLAYING_CONTROLS, NowPlayingAction
-from pi_device.apps.spotify.view import SpotifyReaction, SpotifyView, ViewId
+from pi_device.apps.spotify.view import OPEN_PLAYLISTS, SpotifyReaction, SpotifyView, ViewId
 from pi_device.apps.views import Open
-from pi_device.ui.layout import Column, Element, Overflow, Text, TextStyle
-from pi_device.ui.theme import COLOR_GREEN, COLOR_MUTED, COLOR_TEXT
+from pi_device.ui.icons import InlineIcon
+from pi_device.ui.layout import (
+    Column,
+    Element,
+    Overflow,
+    StatusItem,
+    StatusLine,
+    Text,
+    TextStyle,
+)
+from pi_device.ui.theme import COLOR_GREEN, COLOR_TEXT
 from shared.protocol import (
     SPOTIFY_VOLUME_STEP_PCT,
     SpotifyNextCmd,
@@ -18,7 +27,7 @@ class NowPlayingView(SpotifyView[NowPlayingAction]):
     """Current track with transport and volume control."""
 
     def __init__(self) -> None:
-        super().__init__(NOW_PLAYING_CONTROLS)
+        super().__init__(NowPlayingAction, NOW_PLAYING_CONTROLS)
         self._state = SpotifyStatePayload()
         self._unconfirmed_volume_delta = 0
 
@@ -45,10 +54,12 @@ class NowPlayingView(SpotifyView[NowPlayingAction]):
             case NowPlayingAction.CHANGE_VOLUME:
                 return self._change_volume(delta)
             case NowPlayingAction.OPEN_PLAYLISTS:
-                return SpotifyReaction(navigate=Open(ViewId.PLAYLISTS))
+                return OPEN_PLAYLISTS
+            case NowPlayingAction.OPEN_DEVICES:
+                return SpotifyReaction(navigate=Open(ViewId.DEVICES))
 
     def _change_volume(self, delta: int) -> SpotifyReaction:
-        if self._state.volume_percent is None:
+        if self._state.volume_percent is None or delta == 0:
             return SpotifyReaction()
         self._unconfirmed_volume_delta += delta
         return SpotifyReaction(command=SpotifyVolumeDeltaCmd(delta=delta))
@@ -62,9 +73,11 @@ class NowPlayingView(SpotifyView[NowPlayingAction]):
             case NowPlayingAction.PREVIOUS:
                 return "Previous"
             case NowPlayingAction.CHANGE_VOLUME:
-                return "Volume"
+                return "Volume" if self._state.volume_percent is not None else ""
             case NowPlayingAction.OPEN_PLAYLISTS:
                 return "Lists"
+            case NowPlayingAction.OPEN_DEVICES:
+                return "Devices"
 
     def compose(self) -> Element:
         artist = self._state.artist_name or "Spotify"
@@ -73,18 +86,16 @@ class NowPlayingView(SpotifyView[NowPlayingAction]):
             (
                 Text(artist, TextStyle.SMALL, COLOR_GREEN, Overflow.SCROLL),
                 Text(track, TextStyle.TITLE, COLOR_TEXT, Overflow.SCROLL),
-                Text(self._describe_playback(), TextStyle.SMALL, COLOR_MUTED),
+                StatusLine(self._status_items()),
             )
         )
 
-    def _describe_playback(self) -> str:
-        parts: list[str] = []
+    def _status_items(self) -> tuple[StatusItem, ...]:
+        items: list[StatusItem] = []
         if self.volume_percent is not None:
-            parts.append(f"{self.volume_percent}%")
+            items.append(StatusItem(f"{self.volume_percent}%", InlineIcon.VOLUME))
         if self._state.mood is not None:
-            parts.append(self._state.mood.value.capitalize())
+            items.append(StatusItem(self._state.mood.value.capitalize()))
         if self._state.temperature_c is not None and not self._state.track_name:
-            parts.append(f"{self._state.temperature_c:.0f}°C")
-        if self._state.device_name:
-            parts.append(self._state.device_name)
-        return " ".join(parts)
+            items.append(StatusItem(f"{self._state.temperature_c:.0f}°C"))
+        return tuple(items)

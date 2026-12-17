@@ -11,7 +11,7 @@ from pc_daemon.spotify.client import SpotifyPremiumRequiredError
 from pc_daemon.spotify.http_client import UNKNOWN_PLAYLIST_NAME, HttpSpotifyClient
 from pc_daemon.spotify.oauth import SpotifyAuthApi
 from pc_daemon.spotify.session import RETRY_AFTER_FAILURE_S, SpotifySession
-from shared.protocol import SpotifyDeviceItem, SpotifyPlaylistItem, SpotifyPlaylistSource
+from shared.protocol import SpotifyDeviceItem, SpotifyPlaylistItem
 
 PLAYLIST_URI: Final[str] = "spotify:playlist:abc"
 DEVICE: Final[dict[str, Any]] = {
@@ -104,13 +104,9 @@ def test_devices_that_cannot_be_controlled_are_skipped(api: ClientHarness) -> No
 def test_playlists_skip_empty_entries(api: ClientHarness) -> None:
     items = [{"uri": PLAYLIST_URI, "name": "Jazz"}, None, {"uri": "spotify:playlist:y", "name": ""}]
     api.spotify.answer("GET", "/search", {"playlists": {"items": items}})
-    api.spotify.answer("GET", "/me/playlists", {"items": items})
 
-    def jazz(source: SpotifyPlaylistSource) -> tuple[SpotifyPlaylistItem, ...]:
-        return (SpotifyPlaylistItem(uri=PLAYLIST_URI, name="Jazz", source=source),)
-
-    assert api.client.search_playlists("late jazz") == jazz(SpotifyPlaylistSource.DISCOVERED)
-    assert api.client.get_user_playlists() == jazz(SpotifyPlaylistSource.USER)
+    found = api.client.search_playlists("late jazz")
+    assert found == (SpotifyPlaylistItem(uri=PLAYLIST_URI, name="Jazz"),)
     query = dict(api.spotify.calls("/search")[0].url.params)
     assert query == {"q": "late jazz", "type": "playlist", "limit": "10"}
 

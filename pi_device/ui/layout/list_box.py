@@ -5,6 +5,7 @@ from PIL.ImageDraw import ImageDraw
 
 from pi_device.color import RgbColor
 from pi_device.ui.layout.element import Element, ElementPainter, Rect
+from pi_device.ui.layout.symbol import Symbol, paint_symbol
 from pi_device.ui.layout.text import MARGIN_X, Align, Overflow, Text, TextPainter
 from pi_device.ui.theme import COLOR_HIGHLIGHT, COLOR_MUTED, COLOR_TEXT
 
@@ -14,8 +15,11 @@ _ROW_HEIGHT: Final[int] = 9
 
 @dataclass(frozen=True, slots=True)
 class ListRow:
+    """Row of a list; the symbol stands at the right edge."""
+
     text: str
     color: RgbColor = COLOR_MUTED
+    symbol: Symbol | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +58,11 @@ class ListBoxPainter(ElementPainter[ListBox]):
             text_box = (x0, y - 1, x1, y + _ROW_HEIGHT)
             if index == selected:
                 draw.rectangle((x0 + 1, y, x1 - 2, y + _ROW_HEIGHT - 1), fill=COLOR_HIGHLIGHT)
+            if row.symbol is not None:
+                symbol_x = x1 - MARGIN_X - row.symbol.width
+                paint_symbol(draw, row.symbol, symbol_x, y, y + _ROW_HEIGHT)
+                text_box = (x0, y - 1, symbol_x, y + _ROW_HEIGHT)
+            if index == selected:
                 text = Text(row.text, color=COLOR_TEXT, overflow=Overflow.SCROLL)
                 next_frame = self._selected_text.paint(draw, text_box, text, now)
             else:

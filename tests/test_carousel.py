@@ -4,7 +4,7 @@ import pytest
 from PIL import Image, ImageDraw
 
 from pi_device.color import RgbColor
-from pi_device.ui.icons import ICON_SIZE, Icon, letter_icon, load_icon
+from pi_device.ui.icons import ICON_SIZE, Icon, load_icon
 from pi_device.ui.layout import Carousel, Column, Element, Rect, ScreenArea, Tile
 from pi_device.ui.layout.carousel import SLIDE_S, shortest_step
 
@@ -25,7 +25,7 @@ class Screen:
 
 
 def _menu(selected: int, count: int = 4) -> Carousel:
-    tiles = tuple(Tile(str(index), COLORS[index % 4]) for index in range(count))
+    tiles = tuple(Tile(Icon.HOME, COLORS[index % 4]) for index in range(count))
     return Carousel(tiles, selected)
 
 
@@ -80,7 +80,7 @@ def test_quick_turns_end_together_instead_of_queueing() -> None:
 
 def test_slide_continues_past_the_last_tile() -> None:
     def halfway(before: int, after: int) -> bytes:
-        tiles = tuple(Tile("A", COLORS[0]) for _ in range(4))
+        tiles = tuple(Tile(Icon.HOME, COLORS[0]) for _ in range(4))
         screen = Screen()
         screen.paint(Carousel(tiles, before), now=0.0)
         return screen.paint(Carousel(tiles, after), now=SLIDE_S / 2)
@@ -101,10 +101,3 @@ def test_bundled_icons_fill_the_expected_size(icon: Icon) -> None:
     mask = load_icon(icon)
     assert (mask.mode, mask.size) == ("L", (ICON_SIZE, ICON_SIZE))
     assert mask.getextrema() == (0, 255)
-
-
-def test_letter_replaces_missing_icon() -> None:
-    assert letter_icon("A").tobytes() != letter_icon("B").tobytes()
-    with_letter = Screen().paint(Carousel((Tile("N", COLORS[0]),), 0), now=0.0)
-    with_icon = Screen().paint(Carousel((Tile("N", COLORS[0], Icon.HOME),), 0), now=0.0)
-    assert with_letter != with_icon

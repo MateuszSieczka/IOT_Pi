@@ -7,7 +7,7 @@ from pi_device.apps.spotify.playlists import PlaylistsView
 from pi_device.apps.spotify.setup import create_link_account_view, create_no_device_view
 from pi_device.apps.spotify.view import ViewId
 from pi_device.apps.views import ViewApp
-from pi_device.ui.icons import Icon
+from pi_device.ui.icons import Icon, InlineIcon
 from pi_device.ui.theme import COLOR_GREEN
 from shared.mqtt_client import MqttRoute
 from shared.mqtt_topics import PcTopics, PiTopics
@@ -39,13 +39,14 @@ class SpotifyApp(ViewApp[ViewId, SpotifyCommand]):
 
     mode = AppMode.SPOTIFY
     title = "Spotify"
-    short_tag = "SPOT"
     icon = Icon.SPOTIFY
+    status_icon = InlineIcon.SPOTIFY
     accent = COLOR_GREEN
     needs_pc = True
 
     def __init__(self) -> None:
         self._status = SpotifyStatus.UNLINKED
+        self._device_name = ""
         self._now_playing = NowPlayingView()
         self._playlists = PlaylistsView()
         self._devices = DevicesView()
@@ -81,6 +82,9 @@ class SpotifyApp(ViewApp[ViewId, SpotifyCommand]):
         if ctx.pc_online and may_wait:
             self.send(SpotifyCancelPendingCmd(), ctx)
 
+    def get_status_text(self, ctx: AppContext) -> str:
+        return self._device_name if ctx.pc_online else ""
+
     def get_status_badge(self, ctx: AppContext) -> StatusBadge | None:
         playing = ctx.pc_online and self._status == SpotifyStatus.PLAYING
         return _PLAYING_BADGE if playing else None
@@ -89,6 +93,7 @@ class SpotifyApp(ViewApp[ViewId, SpotifyCommand]):
         waited_for_device = self._status == SpotifyStatus.CHOOSE_DEVICE
         waits_for_device = state.status == SpotifyStatus.CHOOSE_DEVICE
         self._status = state.status
+        self._device_name = state.device_name
         self._now_playing.update(state)
         self._devices.set_playback_waits(waits_for_device)
         self._navigator.set_home(_home_view(state.status))

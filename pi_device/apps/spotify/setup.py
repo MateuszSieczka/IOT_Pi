@@ -3,8 +3,8 @@ from pi_device.apps.spotify.controls import (
     NO_DEVICE_CONTROLS,
     SetupAction,
 )
-from pi_device.apps.spotify.view import SpotifyReaction, SpotifyView, ViewId
-from pi_device.apps.views import Controls, Open
+from pi_device.apps.spotify.view import OPEN_PLAYLISTS, SpotifyReaction, SpotifyView
+from pi_device.apps.views import Controls
 from pi_device.ui.layout import Element, message
 from pi_device.ui.theme import COLOR_GREEN, COLOR_OFFLINE
 from shared.protocol import SpotifyCommand, SpotifyOpenPcAppCmd, SpotifyRequestLoginCmd
@@ -21,7 +21,7 @@ class SetupView(SpotifyView[SetupAction]):
         step_label: str,
         step: SpotifyCommand,
     ) -> None:
-        super().__init__(controls)
+        super().__init__(controls.values(), controls)
         self._screen = screen
         self._step_label = step_label
         self._step = step
@@ -31,7 +31,7 @@ class SetupView(SpotifyView[SetupAction]):
             case SetupAction.CONTINUE:
                 return SpotifyReaction(command=self._step)
             case SetupAction.OPEN_PLAYLISTS:
-                return SpotifyReaction(navigate=Open(ViewId.PLAYLISTS))
+                return OPEN_PLAYLISTS
 
     def label(self, action: SetupAction) -> str:
         match action:

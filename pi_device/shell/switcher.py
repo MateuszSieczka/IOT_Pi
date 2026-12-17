@@ -39,7 +39,7 @@ class AppSwitcher:
         self._open = False
 
     def compose(self) -> Element:
-        tiles = tuple(Tile(app.title[:1], app.accent, app.icon) for app in self._apps)
+        tiles = tuple(Tile(app.icon, app.accent) for app in self._apps)
         name = Text(
             self._apps[self._selected_index].title, overflow=Overflow.SCROLL, align=Align.CENTER
         )

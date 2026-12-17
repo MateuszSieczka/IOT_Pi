@@ -85,6 +85,7 @@ class GizmoDevice:
         self._ctx = AppContext(
             publisher=self._publisher,
             request_redraw=self.mark_dirty,
+            open_app_menu=self._open_app_menu,
         )
 
     def routes(self) -> tuple[MqttRoute[Any], ...]:
@@ -202,8 +203,7 @@ class GizmoDevice:
             and isinstance(event, ButtonEvent)
             and MappingSlot.from_button(event.button, event.gesture) in RESERVED_SYSTEM_SLOTS
         ):
-            self._switcher.open(self._active_app.mode)
-            self._dirty = True
+            self._open_app_menu()
             return
 
         if self._switcher.is_open:
@@ -223,6 +223,10 @@ class GizmoDevice:
 
     def _handle_pc_status(self, msg: StatusPayload) -> None:
         self._ctx.pc_online = msg.status == DeviceStatus.ONLINE
+        self._dirty = True
+
+    def _open_app_menu(self) -> None:
+        self._switcher.open(self._active_app.mode)
         self._dirty = True
 
     def _switch_to(self, mode: AppMode) -> None:

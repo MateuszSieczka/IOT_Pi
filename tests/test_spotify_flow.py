@@ -8,7 +8,7 @@ from typing import Any, Final
 import pytest
 
 from pc_daemon.models import SpotifyMockScenario
-from pc_daemon.spotify import MockSpotifyClient, SpotifyService
+from pc_daemon.spotify import MockSpotifyClient, SpotifyContext, SpotifyService
 from pc_daemon.storage import Database
 from pi_device.apps.base import AppContext
 from pi_device.apps.spotify import SpotifyApp
@@ -18,12 +18,21 @@ from shared.mqtt_client import MqttPublisher, MqttRouter
 from shared.mqtt_topics import OwnerT, PayloadT, TopicSpec
 from shared.protocol import (
     SPOTIFY_COMMAND_ADAPTER,
+    AppMode,
     ButtonControl,
     ButtonGesture,
+    EnvironmentPayload,
+    SpotifyMood,
     SpotifyStatus,
 )
 
-SECOND_PLAYLIST: Final[str] = "spotify:playlist:mock-user-work"
+CONTEXT: Final[SpotifyContext] = SpotifyContext(
+    mqtt_connected=True,
+    pi_online=True,
+    pi_mode=AppMode.SPOTIFY,
+    environment=EnvironmentPayload(temperature_c=21.0, pressure_hpa=1013.0, humidity_pct=50.0),
+    mood=SpotifyMood.CHILL,
+)
 
 
 class QueuePublisher(MqttPublisher[OwnerT]):
@@ -57,9 +66,12 @@ class SpotifyLink:
         self._ctx = AppContext(
             publisher=QueuePublisher(self._messages, lambda _name, raw: self._execute(raw)),
             request_redraw=lambda: None,
+            open_app_menu=lambda: None,
         )
         self._ctx.pc_online = True
         self._pi_router = MqttRouter(self.app.routes(self._ctx))
+        self._service.update_context(CONTEXT)
+        self._service.handle_event(self._service._queue.get_nowait(), now=self._now)
         self.wait()
 
     def _execute(self, raw_command: str) -> None:
@@ -89,6 +101,9 @@ class SpotifyLink:
 
     def view(self) -> ViewId:
         return self.app.current_view
+
+    def second_playlist(self) -> str:
+        return self._service.get_playlists().items[1].uri
 
     def playlist_uri(self) -> str | None:
         playback = self.client.get_playback()
@@ -120,7 +135,7 @@ def test_playlist_waits_for_device_chosen_on_pi(db: Database) -> None:
     link.turn(1)
     link.press(ButtonControl.GREEN)
     assert link.view() == ViewId.NOW_PLAYING
-    assert link.playlist_uri() == SECOND_PLAYLIST
+    assert link.playlist_uri() == link.second_playlist()
     playback = link.client.get_playback()
     assert playback is not None and playback.device_name == "Phone"
 
@@ -141,7 +156,7 @@ def test_playlist_starts_after_opening_spotify_on_pc(db: Database) -> None:
 
     link.press(ButtonControl.GREEN)
     assert (link.view(), link.status()) == (ViewId.NOW_PLAYING, SpotifyStatus.PLAYING)
-    assert link.playlist_uri() == SECOND_PLAYLIST
+    assert link.playlist_uri() == link.second_playlist()
 
 
 def test_login_requested_on_pi_unlocks_player(db: Database) -> None:
@@ -152,7 +167,7 @@ def test_login_requested_on_pi_unlocks_player(db: Database) -> None:
     link.wait()
     assert link.status() == SpotifyStatus.IDLE
     _play_second_playlist(link)
-    assert link.playlist_uri() == SECOND_PLAYLIST
+    assert link.playlist_uri() == link.second_playlist()
 
 
 def test_transport_and_volume(db: Database) -> None:

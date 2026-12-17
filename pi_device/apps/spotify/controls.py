@@ -8,6 +8,7 @@ from shared.controls import MappingSlot
 
 
 class NowPlayingAction(StrEnum):
+    OPEN_DEVICES = "open_devices"
     PLAY_PAUSE = "play_pause"
     NEXT = "next"
     PREVIOUS = "previous"
@@ -16,16 +17,14 @@ class NowPlayingAction(StrEnum):
 
 
 class PlaylistsAction(StrEnum):
-    SCROLL = "scroll"
     PLAY = "play"
-    REFRESH = "refresh"
-    OPEN_DEVICES = "open_devices"
+    SCROLL = "scroll"
     BACK = "back"
 
 
 class DevicesAction(StrEnum):
-    SCROLL = "scroll"
     SELECT = "select"
+    SCROLL = "scroll"
     BACK = "back"
 
 
@@ -46,9 +45,8 @@ PLAYLISTS_CONTROLS: Final[Controls[PlaylistsAction]] = {
     MappingSlot.ENCODER_ROTATE: PlaylistsAction.SCROLL,
     MappingSlot.GREEN_SHORT: PlaylistsAction.PLAY,
     MappingSlot.GREEN_DOUBLE: PlaylistsAction.PLAY,
-    MappingSlot.GREEN_LONG: PlaylistsAction.REFRESH,
     MappingSlot.RED_SHORT: PlaylistsAction.BACK,
-    MappingSlot.RED_DOUBLE: PlaylistsAction.OPEN_DEVICES,
+    MappingSlot.RED_DOUBLE: PlaylistsAction.BACK,
 }
 
 DEVICES_CONTROLS: Final[Controls[DevicesAction]] = {

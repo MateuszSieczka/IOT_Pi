@@ -5,6 +5,7 @@ from typing import Final
 import pytest
 from PIL import Image, ImageDraw
 
+from pi_device.ui.icons import InlineIcon
 from pi_device.ui.layout import (
     Align,
     Column,
@@ -15,10 +16,14 @@ from pi_device.ui.layout import (
     Overflow,
     Rect,
     ScreenArea,
+    StatusItem,
+    StatusLine,
+    Symbol,
     Text,
     TextStyle,
 )
 from pi_device.ui.layout.marquee import PAUSE_S, SPEED_PX_PER_S, MarqueeState, marquee_state
+from pi_device.ui.layout.text import MARGIN_X
 
 BOX: Final[Rect] = (0, 13, 96, 51)
 LONG: Final[str] = "Wyjątkowo długi tytuł, który się nie mieści"
@@ -203,6 +208,22 @@ def test_list_shows_rows_that_fit_around_selection(
     assert paint_rows("ABCDE", name) == paint_rows(visible, name)
 
 
+@pytest.mark.parametrize("selected", [0, 1])
+def test_row_text_does_not_reach_the_symbol(selected: int) -> None:
+    symbol = Symbol(InlineIcon.HOLD, (255, 0, 0))
+    symbol_x = BOX[2] - MARGIN_X - symbol.width
+
+    def right_edge(text: str, now: float) -> bytes:
+        rows = (ListRow(text, symbol=symbol), ListRow(text, symbol=symbol))
+        screen = Screen()
+        screen.paint(ListBox("List", rows, selected), now=0.0)
+        frame = screen.paint(ListBox("List", rows, selected), now=now)
+        return frame.crop((symbol_x, 23, 96, 41)).tobytes()
+
+    # Neither when it is cut nor when it moves
+    assert right_edge(LONG, 0.0) == right_edge("A", 0.0) == right_edge(LONG, PAUSE_S + 2.0)
+
+
 def test_moving_selection_restarts_scrolling_even_for_equal_names() -> None:
     def devices(selected: int) -> ListBox:
         return ListBox("Devices", (ListRow(LONG), ListRow(LONG)), selected)
@@ -211,6 +232,28 @@ def test_moving_selection_restarts_scrolling_even_for_equal_names() -> None:
     screen.paint(devices(0), now=0.0)
     screen.paint(devices(1), now=10.0)
     assert screen.redraw_at == pytest.approx(10.0 + PAUSE_S)
+
+
+def test_status_line_scrolls_only_the_last_item() -> None:
+    def paint(*names: str, now: float) -> Image.Image:
+        return screen.paint(StatusLine(tuple(StatusItem(name) for name in names)), now)
+
+    screen = Screen()
+    still, moved = paint("60%", LONG, now=0.0), paint("60%", LONG, now=PAUSE_S + 1.0)
+    last_item_x = MARGIN_X + Text("60%").width
+    fixed_part = (0, 0, last_item_x, 64)
+    assert moved.crop(fixed_part).tobytes() == still.crop(fixed_part).tobytes()
+    assert moved.tobytes() != still.tobytes()
+
+    paint("60%", "PC", now=0.0)
+    assert screen.redraw_at is None
+
+
+def test_status_line_survives_more_items_than_fit() -> None:
+    items = tuple(StatusItem(LONG, InlineIcon.VOLUME) for _ in range(3))
+    screen = Screen()
+    screen.paint(StatusLine(items), now=0.0)
+    assert screen.redraw_at is None
 
 
 @dataclass(frozen=True, slots=True)

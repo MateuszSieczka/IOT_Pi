@@ -13,14 +13,13 @@ from pc_daemon.spotify.client import (
     SpotifyUser,
 )
 from pc_daemon.spotify.session import SpotifySession
-from shared.protocol import SpotifyDeviceItem, SpotifyPlaylistItem, SpotifyPlaylistSource
+from shared.protocol import SpotifyDeviceItem, SpotifyPlaylistItem
 
 logger = logging.getLogger(__name__)
 
 API_URL: Final[str] = "https://api.spotify.com/v1"
 REQUEST_TIMEOUT_S: Final[float] = 8.0
 DEFAULT_RETRY_AFTER_S: Final[float] = 30.0
-USER_PLAYLISTS_LIMIT: Final[int] = 50
 UNKNOWN_PLAYLIST_NAME: Final[str] = "Spotify playlist"
 
 ModelT = TypeVar("ModelT", bound=BaseModel)
@@ -156,14 +155,12 @@ class HttpSpotifyClient:
             if d.id and not d.is_restricted
         )
 
-    def get_user_playlists(self) -> tuple[SpotifyPlaylistItem, ...]:
-        response = self._request("GET", "/me/playlists", params={"limit": USER_PLAYLISTS_LIMIT})
-        return self._to_items(_parse(_PlaylistPage, response), SpotifyPlaylistSource.USER)
-
     def search_playlists(self, query: str, limit: int = 10) -> tuple[SpotifyPlaylistItem, ...]:
         params = {"q": query, "type": "playlist", "limit": limit}
         page = _parse(_SearchResult, self._request("GET", "/search", params=params)).playlists
-        return self._to_items(page, SpotifyPlaylistSource.DISCOVERED)
+        playlists = [p for p in page.items if p is not None and p.uri and p.name]
+        self._playlist_names.update((p.uri, p.name) for p in playlists)
+        return tuple(SpotifyPlaylistItem(uri=p.uri, name=p.name) for p in playlists)
 
     def play(self, device_id: str, context_uri: str | None = None) -> None:
         body = {"context_uri": context_uri} if context_uri is not None else None
@@ -184,13 +181,6 @@ class HttpSpotifyClient:
 
     def transfer_playback(self, device_id: str, *, play: bool = False) -> None:
         self._request("PUT", "/me/player", body={"device_ids": [device_id], "play": play})
-
-    def _to_items(
-        self, page: _PlaylistPage, source: SpotifyPlaylistSource
-    ) -> tuple[SpotifyPlaylistItem, ...]:
-        playlists = [p for p in page.items if p is not None and p.uri and p.name]
-        self._playlist_names.update((p.uri, p.name) for p in playlists)
-        return tuple(SpotifyPlaylistItem(uri=p.uri, name=p.name, source=source) for p in playlists)
 
     def _playlist_name(self, uri: str) -> str:
         """Return the name of a playing playlist, asking Spotify about each one only once."""

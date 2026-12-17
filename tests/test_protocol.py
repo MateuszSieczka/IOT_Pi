@@ -20,7 +20,6 @@ from shared.protocol import (
     SpotifyDevicesPayload,
     SpotifyMood,
     SpotifyPlaylistItem,
-    SpotifyPlaylistSource,
     SpotifyPlaylistsPayload,
     SpotifyPlayPauseCmd,
     SpotifyPlayPlaylistCmd,
@@ -133,13 +132,8 @@ def test_environment_and_spotify_payload_roundtrips() -> None:
 
     playlists = SpotifyPlaylistsPayload(
         mood=SpotifyMood.COZY,
-        items=(
-            SpotifyPlaylistItem(
-                uri="spotify:playlist:abc123",
-                name="Cozy Rain",
-                source=SpotifyPlaylistSource.DISCOVERED,
-            ),
-        ),
+        learned=(SpotifyPlaylistItem(uri="spotify:playlist:abc123", name="Cozy Rain"),),
+        discovered=(SpotifyPlaylistItem(uri="spotify:playlist:def456", name="Warm Folk"),),
     )
     assert PcTopics.SPOTIFY_PLAYLISTS.parse(playlists.model_dump_json()) == playlists
 

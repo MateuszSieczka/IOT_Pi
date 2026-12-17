@@ -16,7 +16,7 @@ class DevicesView(SpotifyView[DevicesAction]):
     """Spotify Connect devices, opened by the user or when playback waits for a choice."""
 
     def __init__(self) -> None:
-        super().__init__(DEVICES_CONTROLS)
+        super().__init__(DevicesAction, DEVICES_CONTROLS)
         self._devices: SelectableList[SpotifyDeviceItem] = SelectableList(key=lambda item: item.id)
         self._playback_waits = False
 

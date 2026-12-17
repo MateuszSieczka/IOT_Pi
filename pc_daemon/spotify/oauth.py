@@ -18,6 +18,7 @@ TOKEN_URL: Final[str] = "https://accounts.spotify.com/api/token"
 SCOPES: Final[tuple[str, ...]] = (
     "user-read-playback-state",
     "user-modify-playback-state",
+    # Names of private playlists, needed to recommend them after the user played them.
     "playlist-read-private",
 )
 # Counted from the login; renewing access does not extend it.

@@ -2,16 +2,15 @@ from enum import StrEnum
 from functools import cache
 from typing import Final
 
-from PIL import Image, ImageDraw
+from PIL import Image
 
 from pi_device.assets import ICONS_DIR
-from pi_device.ui.fonts import load_font
 
 ICON_SIZE: Final[int] = 24
 
 
 class Icon(StrEnum):
-    """Icons bundled in pi_device/assets/icons (values are file names).
+    """App icons bundled in pi_device/assets/icons (values are file names).
 
     Files are ICON_SIZE pixels square and grayscale: white is painted in the app's color.
     """
@@ -22,19 +21,24 @@ class Icon(StrEnum):
     TIMER = "timer.png"
 
 
+class InlineIcon(StrEnum):
+    """Icons from the same directory, as small as the text they stand next to."""
+
+    MONITOR = "monitor_small.png"
+    HOME = "home_small.png"
+    SPOTIFY = "spotify_small.png"
+    TIMER = "timer_small.png"
+    VOLUME = "volume.png"
+    PRESS = "press.png"
+    DOUBLE_PRESS = "double_press.png"
+    HOLD = "hold.png"
+    TURN = "turn.png"
+    TURN_LEFT = "turn_left.png"
+    TURN_RIGHT = "turn_right.png"
+
+
 @cache
-def load_icon(icon: Icon) -> Image.Image:
+def load_icon(icon: Icon | InlineIcon) -> Image.Image:
     """Return the icon as a grayscale mask."""
     with Image.open(ICONS_DIR / icon.value) as image:
         return image.convert("L")
-
-
-@cache
-def letter_icon(letter: str) -> Image.Image:
-    """Return a mask for an app without an icon: a rounded tile with the letter cut out."""
-    mask = Image.new("L", (ICON_SIZE, ICON_SIZE))
-    draw = ImageDraw.Draw(mask)
-    draw.rounded_rectangle((1, 1, ICON_SIZE - 2, ICON_SIZE - 2), radius=5, fill=255)
-    center = ICON_SIZE / 2
-    draw.text((center, center), letter, font=load_font(16), fill=0, anchor="mm")
-    return mask
