@@ -24,6 +24,7 @@ from pc_daemon.storage import Database, list_spotify_play_history, record_spotif
 from shared.mqtt_client import MqttPublisher, MqttRoute
 from shared.mqtt_topics import PcOwner, PcTopics, PiTopics
 from shared.protocol import (
+    SPOTIFY_VOLUME_STEP_PCT,
     AppMode,
     EnvironmentPayload,
     FeedbackPayload,
@@ -52,7 +53,6 @@ logger = logging.getLogger(__name__)
 ACTIVE_POLL_INTERVAL_S: Final[float] = 2.5
 BACKGROUND_POLL_INTERVAL_S: Final[float] = 15.0
 VOLUME_DEBOUNCE_S: Final[float] = 0.20
-VOLUME_STEP_PCT: Final[int] = 5
 OPEN_PC_WAIT_S: Final[float] = 6.0
 OPEN_PC_POLL_STEP_S: Final[float] = 0.5
 WORKER_TICK_S: Final[float] = 0.1
@@ -130,7 +130,6 @@ class SpotifyService:
         active_poll_interval_s: float = ACTIVE_POLL_INTERVAL_S,
         background_poll_interval_s: float = BACKGROUND_POLL_INTERVAL_S,
         volume_debounce_s: float = VOLUME_DEBOUNCE_S,
-        volume_step_pct: int = VOLUME_STEP_PCT,
         open_pc_wait_s: float = OPEN_PC_WAIT_S,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
@@ -148,7 +147,6 @@ class SpotifyService:
         self._active_poll_interval_s = active_poll_interval_s
         self._background_poll_interval_s = background_poll_interval_s
         self._volume_debounce_s = volume_debounce_s
-        self._volume_step_pct = volume_step_pct
         self._open_pc_wait_s = open_pc_wait_s
         self._clock = clock
         self._sleep = sleep
@@ -257,6 +255,13 @@ class SpotifyService:
             self._emit_feedback(FeedbackPayload(text="Spotify unlinked", ok=False))
             return
 
+        if isinstance(cmd, SpotifyVolumeDeltaCmd):
+            self._pending_volume_delta += cmd.delta
+            self._volume_flush_at = ts + self._volume_debounce_s
+            return
+
+        # The Pi needs an answer to every command, even when the state stays the same.
+        self._published_state = None
         try:
             match cmd:
                 case SpotifyPlayPauseCmd():
@@ -265,10 +270,6 @@ class SpotifyService:
                     self._handle_skip(client, forward=True, now=ts)
                 case SpotifyPreviousCmd():
                     self._handle_skip(client, forward=False, now=ts)
-                case SpotifyVolumeDeltaCmd(delta=delta):
-                    if delta != 0:
-                        self._pending_volume_delta += delta
-                        self._volume_flush_at = ts + self._volume_debounce_s
                 case SpotifyPlayPlaylistCmd(playlist_uri=uri):
                     self._play_or_choose_device(client, context_uri=uri, now=ts)
                 case SpotifySelectDeviceCmd(device_id=device_id):
@@ -286,6 +287,9 @@ class SpotifyService:
         except SpotifyClientError as exc:
             logger.warning("Spotify command %s failed: %s", cmd.action.value, exc)
             self._emit_feedback(COMMAND_FAILED_FEEDBACK)
+            self.poll_once(now=ts)
+        if self._published_state is None:
+            self._update_state(self._state)
 
     def poll_once(
         self,
@@ -430,22 +434,30 @@ class SpotifyService:
         self._pending_volume_delta = 0
         self._volume_flush_at = None
         client = self._active_client()
-        if delta == 0 or client is None:
+        if client is None:
             return
 
-        try:
-            playback = client.get_playback()
-            base_vol = (
-                playback.volume_percent
-                if playback is not None and playback.volume_percent is not None
-                else (self._state.volume_percent if self._state.volume_percent is not None else 50)
-            )
-            device_id = playback.device_id if playback is not None else None
-            target = max(0, min(100, base_vol + delta * self._volume_step_pct))
-            client.set_volume(target, device_id)
-            self.poll_once(now=now)
-        except SpotifyClientError as exc:
-            logger.warning("Spotify volume update failed: %s", exc)
+        if delta != 0:
+            try:
+                self._change_volume(client, delta)
+            except SpotifyClientError as exc:
+                logger.warning("Spotify volume update failed: %s", exc)
+                self._emit_feedback(COMMAND_FAILED_FEEDBACK)
+
+        # The Pi previews the new volume until a state message arrives, so always send one.
+        self._published_state = None
+        self.poll_once(now=now)
+
+    def _change_volume(self, client: SpotifyClient, delta: int) -> None:
+        playback = client.get_playback()
+        base_vol = (
+            playback.volume_percent
+            if playback is not None and playback.volume_percent is not None
+            else (self._state.volume_percent if self._state.volume_percent is not None else 50)
+        )
+        device_id = playback.device_id if playback is not None else None
+        target = max(0, min(100, base_vol + delta * SPOTIFY_VOLUME_STEP_PCT))
+        client.set_volume(target, device_id)
 
     def _play_or_choose_device(
         self, client: SpotifyClient, *, context_uri: str | None, now: float

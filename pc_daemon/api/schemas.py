@@ -3,17 +3,16 @@ from typing import Literal, TypeAlias
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from pc_daemon.models import (
-    RESERVED_SYSTEM_SLOTS,
     AppData,
     AutomationData,
     MappingData,
-    MappingSlot,
     ProfileData,
     TriggerType,
     WsEventType,
 )
 from pc_daemon.mood import PressureTrend
 from pc_daemon.steps import ActionStep
+from shared.controls import RESERVED_SYSTEM_SLOTS, MappingSlot
 from shared.protocol import AppMode, EnvironmentPayload, SpotifyMood
 
 

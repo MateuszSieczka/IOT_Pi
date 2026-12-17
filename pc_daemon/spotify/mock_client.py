@@ -1,8 +1,9 @@
 import threading
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Final
+from typing import Final, Self
 
+from pc_daemon.models import SpotifyMockScenario
 from pc_daemon.spotify.client import SpotifyClientError, SpotifyPlayback, SpotifyUser
 from shared.protocol import (
     SpotifyDeviceItem,
@@ -160,6 +161,23 @@ class MockSpotifyClient:
         self._is_playing = False
         self._playlist_uri: str | None = None
         self._track_index = 0
+
+    @classmethod
+    def for_scenario(cls, scenario: SpotifyMockScenario) -> Self:
+        match scenario:
+            case SpotifyMockScenario.READY:
+                return cls()
+            case SpotifyMockScenario.IDLE_DEVICES:
+                return cls(
+                    devices=(
+                        SpotifyDeviceItem(id="mock-pc", name="Desktop PC"),
+                        SpotifyDeviceItem(id="mock-phone", name="Phone"),
+                    )
+                )
+            case SpotifyMockScenario.NO_DEVICES:
+                return cls(devices=())
+            case SpotifyMockScenario.UNLINKED:
+                return cls(authenticated=False)
 
     def is_authenticated(self) -> bool:
         with self._lock:

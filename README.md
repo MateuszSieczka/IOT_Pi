@@ -62,6 +62,8 @@ mosquitto -c mosquitto_local.conf
 .venv\Scripts\gizmo-sim.exe
 ```
 
+Add `--spotify-mock` to `gizmo-pc.exe` to try the Spotify app without a Premium account. An optional scenario (`ready`, `idle-devices`, `no-devices`, `unlinked`) selects the starting situation.
+
 OpenAPI interactive docs are available at `http://127.0.0.1:8765/docs`.
 
 ## Tests

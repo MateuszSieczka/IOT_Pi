@@ -4,18 +4,17 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, TypeAlias
+from typing import Any, Final, TypeAlias
 
 from pi_device.apps import AppContext, AppRegistry, GizmoApp
 from pi_device.hardware.base import DisplayBackend, InputBackend, LedBackend
 from pi_device.input_events import ButtonEvent, InputEvent, RfidEvent
-from pi_device.ui import AppSwitcher, OledRenderer, SwitcherAction
+from pi_device.shell import AppSwitcher, OledRenderer, SwitcherAction
+from shared.controls import RESERVED_SYSTEM_SLOTS, MappingSlot
 from shared.mqtt_client import MqttPublisher, MqttRoute
 from shared.mqtt_topics import PcTopics, PiOwner, PiTopics
 from shared.protocol import (
     AppMode,
-    ButtonControl,
-    ButtonGesture,
     DeviceStatus,
     FeedbackPayload,
     ModePayload,
@@ -24,6 +23,9 @@ from shared.protocol import (
 )
 
 logger = logging.getLogger(__name__)
+
+IDLE_TICK_S: Final[float] = 0.04
+MAX_FPS: Final[int] = 30
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,7 +62,7 @@ class GizmoDevice:
         leds: LedBackend,
         publisher: MqttPublisher[PiOwner],
         initial_mode: AppMode = AppMode.APP,
-        min_frame_interval_s: float = 0.05,
+        min_frame_interval_s: float = 1 / MAX_FPS,
     ) -> None:
         self._registry = registry
         self._display = display
@@ -74,6 +76,7 @@ class GizmoDevice:
         self._active_app: GizmoApp = registry.get(initial_mode)
         self._dirty = True
         self._last_render_at = 0.0
+        self._redraw_at: float | None = None
         self._current_ts = 0.0
 
         self._queue: queue.Queue[DeviceEvent] = queue.Queue()
@@ -140,32 +143,45 @@ class GizmoDevice:
                 action()
 
     def tick(self, now: float | None = None) -> None:
-        """Expire feedback toasts and flush dirty frames within the FPS cap."""
+        """Expire feedback toasts, advance animations and flush dirty frames within the FPS cap."""
         ts = time.monotonic() if now is None else now
         if self._ctx.feedback is not None and ts >= self._ctx.feedback_expires_at:
             self._ctx.feedback = None
+            self._dirty = True
+
+        if self._redraw_at is not None and ts >= self._redraw_at:
             self._dirty = True
 
         if self._dirty and (ts - self._last_render_at) >= self._min_frame_interval_s:
             self.render_now(ts)
 
     def render_now(self, now: float | None = None) -> None:
+        ts = time.monotonic() if now is None else now
         frame = self._renderer.render(
             active_app=self._active_app,
             all_apps=self._registry.all(),
             switcher=self._switcher,
             ctx=self._ctx,
+            now=ts,
         )
-        self._display.show(frame)
+        self._display.show(frame.image)
+        self._redraw_at = frame.redraw_at
         self._active_app.render_leds(self._leds, self._ctx)
         self._dirty = False
-        self._last_render_at = time.monotonic() if now is None else now
+        self._last_render_at = ts
+
+    def _seconds_to_next_tick(self) -> float:
+        """Return how long to wait for events, waking up on time for an animation frame."""
+        if self._redraw_at is None:
+            return IDLE_TICK_S
+        next_frame_at = max(self._redraw_at, self._last_render_at + self._min_frame_interval_s)
+        return min(IDLE_TICK_S, max(0.0, next_frame_at - time.monotonic()))
 
     def _run(self) -> None:
         self.render_now()
         while True:
             try:
-                event = self._queue.get(timeout=0.04)
+                event = self._queue.get(timeout=self._seconds_to_next_tick())
             except queue.Empty:
                 self.tick()
                 continue
@@ -180,12 +196,11 @@ class GizmoDevice:
             self._publisher.publish(PiTopics.RFID, RfidPayload(uid=event.uid))
             return
 
-        # RED long-press is system-reserved to toggle the App Switcher.
+        # The reserved gesture always opens the App Switcher and never reaches apps.
         if (
             not self._switcher.is_open
             and isinstance(event, ButtonEvent)
-            and event.button == ButtonControl.RED
-            and event.gesture == ButtonGesture.LONG
+            and MappingSlot.from_button(event.button, event.gesture) in RESERVED_SYSTEM_SLOTS
         ):
             self._switcher.open(self._active_app.mode)
             self._dirty = True
@@ -198,7 +213,8 @@ class GizmoDevice:
             self._dirty = True
             return
 
-        self._active_app.on_input(event, self._ctx)
+        if self._active_app.is_available(self._ctx):
+            self._active_app.on_input(event, self._ctx)
 
     def _handle_feedback(self, fb: FeedbackPayload) -> None:
         self._ctx.feedback = fb

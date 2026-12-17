@@ -1,8 +1,9 @@
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Final
 
 import pytest
 from PIL import Image, ImageDraw
+from PIL.ImageFont import FreeTypeFont
 from pydantic import BaseModel
 
 from pi_device.apps import create_default_registry
@@ -16,9 +17,10 @@ from pi_device.hardware import (
     InputBackend,
     NullLedBackend,
 )
-from pi_device.hardware.base import InputCallback
+from pi_device.hardware.base import OLED_HEIGHT, OLED_WIDTH, InputCallback
 from pi_device.input_events import ButtonEvent, EncoderEvent, RfidEvent
-from pi_device.ui import OLED_HEIGHT, OLED_WIDTH
+from pi_device.shell import AppSwitcher, SwitcherAction
+from pi_device.shell.renderer import FONT_BADGE
 from pi_device.ui.fonts import FontFamily, load_font
 from shared.mqtt_client import MqttPublisher, MqttRouter
 from shared.mqtt_topics import PayloadT, PcTopics, PiOwner, PiTopics, TopicSpec
@@ -34,14 +36,12 @@ from shared.protocol import (
     FeedbackPayload,
     ModePayload,
     RfidPayload,
-    SpotifyMood,
-    SpotifyOpenPcAppCmd,
-    SpotifyPlayPauseCmd,
-    SpotifyRequestLoginCmd,
     SpotifyStatePayload,
     SpotifyStatus,
     StatusPayload,
 )
+
+ONLINE: Final[StatusPayload] = StatusPayload(status=DeviceStatus.ONLINE)
 
 
 class FakeDisplay(DisplayBackend):
@@ -99,6 +99,7 @@ def test_pi_device_app_control_switcher_and_rendering() -> None:
         PcTopics.STATUS,
     }
     device.handle_event(MqttLinkEvent(connected=True), now=1.0)
+    deliver(PcTopics.STATUS.name, ONLINE.model_dump_json(), now=1.05)
     deliver(
         PcTopics.APP_STATE.name,
         AppStatePayload(
@@ -163,8 +164,6 @@ def test_pi_device_app_control_switcher_and_rendering() -> None:
 
 
 def test_switcher_accepts_any_green_or_red_gesture() -> None:
-    from pi_device.ui import AppSwitcher, SwitcherAction
-
     switcher = AppSwitcher(create_default_registry().all())
     for gesture in (ButtonGesture.SHORT, ButtonGesture.DOUBLE, ButtonGesture.LONG):
         switcher.open(AppMode.APP)
@@ -335,100 +334,88 @@ def test_environment_poller_publishes_readings_and_handles_sensor_errors() -> No
     ]
 
 
-def test_spotify_app_skeleton_routes_commands_and_rendering() -> None:
+def test_only_status_topic_marks_pc_online() -> None:
+    device = GizmoDevice(
+        registry=create_default_registry(),
+        display=FakeDisplay(),
+        inputs=FakeInputs(),
+        leds=NullLedBackend(),
+        publisher=FakePublisher(),
+    )
+    router = MqttRouter(device.routes())
+
+    # Retained app payloads outlive the PC daemon
+    app_state = AppStatePayload(profile="Default", app_name="Chrome", process_name="chrome.exe")
+    router.dispatch(PcTopics.APP_STATE.name, app_state.model_dump_json())
+    spotify_state = SpotifyStatePayload(status=SpotifyStatus.PLAYING)
+    router.dispatch(PcTopics.SPOTIFY_STATE.name, spotify_state.model_dump_json())
+    assert device.context.pc_online is False
+
+    router.dispatch(PcTopics.STATUS.name, ONLINE.model_dump_json())
+    assert device.context.pc_online is True
+
+
+def test_app_that_needs_pc_gets_no_input_while_offline() -> None:
+    publisher = FakePublisher()
+    device = GizmoDevice(
+        registry=create_default_registry(),
+        display=FakeDisplay(),
+        inputs=FakeInputs(),
+        leds=NullLedBackend(),
+        publisher=publisher,
+    )
+    press = HardwareInputEvent(ButtonEvent(ButtonControl.GREEN, ButtonGesture.SHORT))
+    device.handle_event(press, now=1.0)
+    assert publisher.messages == []
+
+    device.context.pc_online = True
+    device.handle_event(press, now=2.0)
+    assert [topic for topic, _payload in publisher.messages] == [PiTopics.APP_BUTTON]
+
+
+@pytest.mark.parametrize(
+    ("app_name", "moves"),
+    [("Chrome", False), ("Microsoft Visual Studio Code Insiders", True)],
+)
+def test_long_app_name_scrolls_and_still_screen_is_not_redrawn(app_name: str, moves: bool) -> None:
     display = FakeDisplay()
-    pub = FakePublisher()
     device = GizmoDevice(
         registry=create_default_registry(),
         display=display,
         inputs=FakeInputs(),
         leds=NullLedBackend(),
-        publisher=pub,
-        initial_mode=AppMode.SPOTIFY,
-        min_frame_interval_s=0.0,
+        publisher=FakePublisher(),
     )
     router = MqttRouter(device.routes())
+    router.dispatch(PcTopics.STATUS.name, ONLINE.model_dump_json())
+    state = AppStatePayload(profile="Default", app_name=app_name, process_name="app.exe")
+    router.dispatch(PcTopics.APP_STATE.name, state.model_dump_json())
 
-    def deliver(topic: str, payload: str, now: float) -> None:
-        device.handle_event(
-            CallbackEvent(lambda: router.dispatch(topic, payload)),
-            now=now,
-        )
-
-    # Retained app payloads outlive the PC daemon, so only gizmo/status/pc marks it online
-    deliver(
-        PcTopics.APP_STATE.name,
-        AppStatePayload(
-            profile="Default", app_name="Chrome", process_name="chrome.exe"
-        ).model_dump_json(),
-        now=0.1,
-    )
-    deliver(
-        PcTopics.SPOTIFY_STATE.name,
-        SpotifyStatePayload(status=SpotifyStatus.PLAYING).model_dump_json(),
-        now=0.2,
-    )
-    assert device.context.pc_online is False
-    deliver(
-        PcTopics.STATUS.name,
-        StatusPayload(status=DeviceStatus.ONLINE).model_dump_json(),
-        now=0.3,
-    )
-    assert device.context.pc_online is True
-
-    # Unlinked state: GREEN short requests login on PC
-    deliver(
-        PcTopics.SPOTIFY_STATE.name,
-        SpotifyStatePayload(status=SpotifyStatus.UNLINKED).model_dump_json(),
-        now=1.0,
-    )
-    device.handle_event(
-        HardwareInputEvent(ButtonEvent(ButtonControl.GREEN, ButtonGesture.SHORT)), now=1.1
-    )
-    assert (PiTopics.SPOTIFY_CMD, SpotifyRequestLoginCmd()) in pub.messages
-
-    # No devices state: GREEN short requests opening Spotify on PC
-    deliver(
-        PcTopics.SPOTIFY_STATE.name,
-        SpotifyStatePayload(status=SpotifyStatus.NO_DEVICES).model_dump_json(),
-        now=1.15,
-    )
-    device.handle_event(
-        HardwareInputEvent(ButtonEvent(ButtonControl.GREEN, ButtonGesture.SHORT)), now=1.18
-    )
-    assert (PiTopics.SPOTIFY_CMD, SpotifyOpenPcAppCmd()) in pub.messages
-
-    # Playing state: renders body + badge and sends SpotifyPlayPauseCmd
-    deliver(
-        PcTopics.SPOTIFY_STATE.name,
-        SpotifyStatePayload(
-            status=SpotifyStatus.PLAYING,
-            artist_name="Bonobo",
-            track_name="Cirrus",
-            volume_percent=60,
-            mood=SpotifyMood.CHILL,
-            temperature_c=20.0,
-        ).model_dump_json(),
-        now=1.2,
-    )
-    device.tick(now=1.3)
-    assert display.frames[-1].size == (OLED_WIDTH, OLED_HEIGHT)
-    assert device.active_app.get_status_badge(device.context) is not None
-
-    device.handle_event(
-        HardwareInputEvent(ButtonEvent(ButtonControl.GREEN, ButtonGesture.SHORT)), now=1.4
-    )
-    assert (PiTopics.SPOTIFY_CMD, SpotifyPlayPauseCmd()) in pub.messages
+    for tick in range(100):  # 2 s in 20 ms steps
+        device.tick(now=10.0 + tick * 0.02)
+    distinct = {frame.tobytes() for frame in display.frames}
+    if not moves:
+        assert len(display.frames) == 1
+        return
+    # One frame before the pause, then about 20 FPS of movement
+    assert 5 <= len(display.frames) <= 12
+    assert len(distinct) > 4
 
 
-@pytest.mark.parametrize("family", list(FontFamily))
-def test_bundled_fonts_render_polish_and_accented_letters(family: FontFamily) -> None:
-    font = load_font(11, family)
-
-    def glyph(char: str) -> bytes:
+def _missing_glyphs(chars: str, font: FreeTypeFont) -> list[str]:
+    def draw(char: str) -> bytes:
         image = Image.new("L", (24, 24))
         ImageDraw.Draw(image).text((2, 2), char, font=font, fill=255)
         return image.tobytes()
 
-    missing = glyph("\U0010fffe")
-    assert [c for c in "ąćęłńóśźżĄĆĘŁŃÓŚŹŻéüñö—’°" if glyph(c) == missing] == []
+    placeholder = draw("\U0010fffe")
+    return [char for char in chars if draw(char) == placeholder]
+
+
+@pytest.mark.parametrize("family", list(FontFamily))
+def test_bundled_fonts_render_polish_and_accented_letters(family: FontFamily) -> None:
+    assert _missing_glyphs("ąćęłńóśźżĄĆĘŁŃÓŚŹŻéüñö—’°", load_font(11, family)) == []
+
+
+def test_badge_font_contains_playing_symbol() -> None:
+    assert _missing_glyphs("♪", FONT_BADGE) == []

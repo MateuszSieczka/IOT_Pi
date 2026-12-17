@@ -36,7 +36,10 @@ flowchart LR
 2. **Jednowątkowe maszyny stanu:** `GizmoDevice` (RPi) i `DaemonEngine` (PC) przetwarzają zdarzenia sekwencyjnie z własnej kolejki — brak wyścigów na stanie.
 3. **Brak blokującego I/O w głównych pętlach:** makra z opóźnieniami lecą w `ActionDispatcher` (asyncio + pula wątków), COM/audio w dedykowanym wątku `AudioPlugin`, a czujniki (np. I2C BME280) w osobnych wątkach tła.
 4. **Jedno źródło prawdy i danych na PC:** konfiguracja (`gizmo.toml`), baza (`gizmo.db`), logi i tokeny OAuth żyją w `default_data_dir()` (`%LOCALAPPDATA%/Gizmo/` w buildzie spakowanym, bieżący katalog w devie).
-5. **Enkapsulacja aplikacji na RPi:** każdy tryb (`APP`, `HOME`, `SPOTIFY`, `POMODORO`) to osobna klasa `GizmoApp` rejestrowana w `pi_device/apps/registry.py`, posiadająca własne `routes()`, `on_input()` i `render_body()` — bez rozlewania `if mode == ...` po `GizmoDevice`.
+5. **Enkapsulacja aplikacji na RPi:** każdy tryb (`APP`, `HOME`, `SPOTIFY`, `POMODORO`) to osobna klasa `GizmoApp` rejestrowana w `pi_device/apps/registry.py`, posiadająca własne `routes()`, `on_input()` i `compose()` — bez rozlewania `if mode == ...` po `GizmoDevice`.
+   - **Aplikacja opisuje ekran, system go rysuje.** `compose()` zwraca układ z `pi_device/ui/layout/` (`Column`, `ListBox`, `message()`). Pozycje, ucinanie, przewijanie i odświeżanie należą do systemu. `Overflow.SCROLL` oznacza tekst, który ma się przewijać, gdy się nie mieści.
+   - **Aplikacje z wieloma ekranami** dziedziczą po `ViewApp` (`pi_device/apps/views/`). Widok zna nazwane akcje, a nie przyciski: wiąże je tabela slot → akcja (`Controls`), z której powstają też podpisy na ekranie. Nawigacja to stos z operacjami `Open`, `Back` i `GoHome`.
+   - **Kierunek zależności:** `ui/` ← `apps/` ← `shell/` (pasek, podpisy, menu) ← `device.py`. `ui/` nie importuje niczego z `apps/`, `shell/`, `hardware/` ani `shared/`, także pośrednio; pilnuje tego `tests/test_import_order.py`.
 6. **Jeden font dla całego UI OLED:** krój wybiera stała `ACTIVE_FONT` w `pi_device/ui/fonts.py`; pliki `.ttf` i licencje leżą w `pi_device/assets/fonts/`.
 7. **Warstwy na PC: route → serwis → repozytorium → ORM.** Zależności idą tylko w tę stronę.
    - `api/` zna wyłącznie HTTP: zamienia DTO na dane domenowe i woła serwis. Błędy serwisów na kody HTTP zamienia tylko `api/errors.py`.

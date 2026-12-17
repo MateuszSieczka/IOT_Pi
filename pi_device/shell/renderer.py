@@ -1,14 +1,23 @@
+from dataclasses import dataclass
 from typing import Final
 
 from PIL import Image, ImageDraw, ImageFont
 
-from pi_device.apps.base import AppContext, GizmoApp, Hints, Rect, StatusBadge
-from pi_device.hardware.base import RgbColor
-from pi_device.ui.fonts import load_font
-from pi_device.ui.switcher import AppSwitcher
-
-OLED_WIDTH: Final[int] = 96
-OLED_HEIGHT: Final[int] = 64
+from pi_device.apps.base import AppContext, GizmoApp, Hints, StatusBadge
+from pi_device.hardware.base import OLED_HEIGHT, OLED_WIDTH
+from pi_device.shell.switcher import AppSwitcher
+from pi_device.ui.fonts import FontFamily, load_font
+from pi_device.ui.layout import BodyPainter, Layout, Rect, message
+from pi_device.ui.theme import (
+    BG_BAR,
+    BG_MAIN,
+    BORDER,
+    COLOR_AMBER,
+    COLOR_GREEN,
+    COLOR_OFFLINE,
+    COLOR_RED,
+    COLOR_TEXT,
+)
 
 TOP_BAR_HEIGHT: Final[int] = 12
 BOTTOM_BAR_Y: Final[int] = 51
@@ -16,16 +25,8 @@ BODY_BOX: Final[Rect] = (0, TOP_BAR_HEIGHT + 1, OLED_WIDTH, BOTTOM_BAR_Y)
 
 FONT_TINY: Final[ImageFont.FreeTypeFont] = load_font(8)
 FONT_SMALL: Final[ImageFont.FreeTypeFont] = load_font(9)
-
-BG_MAIN: Final[RgbColor] = (10, 12, 18)
-BG_BAR: Final[RgbColor] = (20, 26, 38)
-BORDER: Final[RgbColor] = (45, 56, 76)
-COLOR_GREEN: Final[RgbColor] = (46, 213, 115)
-COLOR_RED: Final[RgbColor] = (255, 95, 95)
-COLOR_AMBER: Final[RgbColor] = (245, 180, 60)
-COLOR_TEXT: Final[RgbColor] = (235, 240, 248)
-COLOR_MUTED: Final[RgbColor] = (145, 160, 180)
-COLOR_HIGHLIGHT: Final[RgbColor] = (38, 86, 150)
+# Badges are symbols such as a note, which only DejaVu contains.
+FONT_BADGE: Final[ImageFont.FreeTypeFont] = load_font(8, FontFamily.DEJAVU_SANS_CONDENSED)
 
 
 def _clip(
@@ -41,8 +42,22 @@ def _clip(
     return text
 
 
+PC_OFFLINE: Final[Layout] = message("PC offline", "Waiting MQTT...", COLOR_OFFLINE)
+
+
+@dataclass(frozen=True, slots=True)
+class Frame:
+    """Rendered screen and, for a moving one, the time when the next frame is due."""
+
+    image: Image.Image
+    redraw_at: float | None
+
+
 class OledRenderer:
     """Renders Gizmo's 3-zone layout (status bar, body, hints) into a 96x64 RGB image."""
+
+    def __init__(self) -> None:
+        self._body = BodyPainter()
 
     def render(
         self,
@@ -50,7 +65,8 @@ class OledRenderer:
         all_apps: tuple[GizmoApp, ...],
         switcher: AppSwitcher,
         ctx: AppContext,
-    ) -> Image.Image:
+        now: float,
+    ) -> Frame:
         img = Image.new("RGB", (OLED_WIDTH, OLED_HEIGHT), BG_MAIN)
         draw = ImageDraw.Draw(img)
 
@@ -58,15 +74,16 @@ class OledRenderer:
         self._draw_top_bar(draw, active_app, badges, ctx)
 
         if switcher.is_open:
-            self._draw_switcher(draw, switcher)
-            self._draw_bottom_hints(draw, Hints(green="OK", red="Back"))
+            layout, hints = switcher.compose(), switcher.get_hints()
+        elif active_app.is_available(ctx):
+            layout, hints = active_app.compose(ctx), active_app.get_hints(ctx)
         else:
-            active_app.render_body(draw, BODY_BOX, ctx)
-            if ctx.feedback is not None:
-                self._draw_feedback_toast(draw, ctx.feedback.text, ctx.feedback.ok)
-            self._draw_bottom_hints(draw, active_app.get_hints(ctx))
-
-        return img
+            layout, hints = PC_OFFLINE, Hints()
+        redraw_at = self._body.paint(draw, BODY_BOX, layout, now)
+        if ctx.feedback is not None and not switcher.is_open:
+            self._draw_feedback_toast(draw, ctx.feedback.text, ctx.feedback.ok)
+        self._draw_bottom_hints(draw, hints)
+        return Frame(img, redraw_at)
 
     def _collect_badges(self, all_apps: tuple[GizmoApp, ...], ctx: AppContext) -> list[StatusBadge]:
         badges: list[StatusBadge] = []
@@ -98,29 +115,12 @@ class OledRenderer:
 
         cursor_x = OLED_WIDTH - 3
         for badge in reversed(badges):
-            text_w = int(draw.textlength(badge.text, font=FONT_TINY))
+            text_w = int(draw.textlength(badge.text, font=FONT_BADGE))
             cursor_x -= text_w
             if cursor_x < 40:
                 break
-            draw.text((cursor_x, 1), badge.text, font=FONT_TINY, fill=badge.color)
+            draw.text((cursor_x, 1), badge.text, font=FONT_BADGE, fill=badge.color)
             cursor_x -= 4
-
-    def _draw_switcher(self, draw: ImageDraw.ImageDraw, switcher: AppSwitcher) -> None:
-        y = TOP_BAR_HEIGHT + 1
-        row_h = 9
-        for idx, app in enumerate(switcher.apps):
-            if y + row_h > BOTTOM_BAR_Y:
-                break
-            selected = idx == switcher.selected_index
-            if selected:
-                draw.rectangle((1, y, OLED_WIDTH - 2, y + row_h - 1), fill=COLOR_HIGHLIGHT)
-                prefix = ">"
-                color = COLOR_TEXT
-            else:
-                prefix = " "
-                color = COLOR_MUTED
-            draw.text((3, y), f"{prefix} {app.mode.value}", font=FONT_TINY, fill=color)
-            y += row_h
 
     def _draw_feedback_toast(self, draw: ImageDraw.ImageDraw, text: str, ok: bool) -> None:
         border = COLOR_GREEN if ok else COLOR_RED
@@ -141,5 +141,5 @@ class OledRenderer:
         if hints.red:
             draw.ellipse((50, 55, 54, 59), fill=COLOR_RED)
             draw.text(
-                (57, 53), _clip(draw, hints.red, FONT_TINY, 37), font=FONT_TINY, fill=COLOR_TEXT
+                (57, 53), _clip(draw, hints.red, FONT_TINY, 38), font=FONT_TINY, fill=COLOR_TEXT
             )

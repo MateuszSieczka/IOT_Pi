@@ -1,10 +1,11 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from pc_daemon.models import Mapping, MappingData, MappingSlot
+from pc_daemon.models import Mapping, MappingData
 from pc_daemon.steps import dump_action_steps, parse_action_steps
 from pc_daemon.storage.orm import MappingORM
 from pc_daemon.storage.repositories._rows import delete_by_id
+from shared.controls import MappingSlot
 
 
 def _to_mapping(row: MappingORM) -> Mapping:

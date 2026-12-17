@@ -17,63 +17,30 @@ from pc_daemon.steps import (
     ProcessAudioTarget,
     SpecialKey,
 )
-from shared.protocol import ButtonControl, ButtonGesture
+from shared.controls import (
+    ENCODER_HINT_SLOTS,
+    GREEN_HINT_SLOTS,
+    RED_HINT_SLOTS,
+    RESERVED_SYSTEM_SLOTS,
+    MappingSlot,
+)
 
 GLOBAL_APP_PROCESS: Final[str] = "*"
-
-
-class MappingSlot(StrEnum):
-    """Physical input slots supported by Gizmo hardware."""
-
-    GREEN_SHORT = "green:short"
-    GREEN_LONG = "green:long"
-    GREEN_DOUBLE = "green:double"
-    RED_SHORT = "red:short"
-    RED_LONG = "red:long"
-    RED_DOUBLE = "red:double"
-    ENCODER_ROTATE = "encoder:rotate"
-    ENCODER_ROTATE_CW = "encoder:rotate_cw"
-    ENCODER_ROTATE_CCW = "encoder:rotate_ccw"
-
-    @classmethod
-    def from_button(cls, button: ButtonControl, gesture: ButtonGesture) -> "MappingSlot":
-        return _BUTTON_TO_SLOT[(button, gesture)]
-
-
-_BUTTON_TO_SLOT: Final[dict[tuple[ButtonControl, ButtonGesture], MappingSlot]] = {
-    (ButtonControl.GREEN, ButtonGesture.SHORT): MappingSlot.GREEN_SHORT,
-    (ButtonControl.GREEN, ButtonGesture.LONG): MappingSlot.GREEN_LONG,
-    (ButtonControl.GREEN, ButtonGesture.DOUBLE): MappingSlot.GREEN_DOUBLE,
-    (ButtonControl.RED, ButtonGesture.SHORT): MappingSlot.RED_SHORT,
-    (ButtonControl.RED, ButtonGesture.LONG): MappingSlot.RED_LONG,
-    (ButtonControl.RED, ButtonGesture.DOUBLE): MappingSlot.RED_DOUBLE,
-}
-
-# System-reserved slots (currently App Switcher shortcut). Kept separate from MappingSlot
-# so changing the menu shortcut is a runtime policy change, not a schema/enum migration.
-RESERVED_SYSTEM_SLOTS: Final[frozenset[MappingSlot]] = frozenset({MappingSlot.RED_LONG})
-
-GREEN_HINT_SLOTS: Final[tuple[MappingSlot, ...]] = (
-    MappingSlot.GREEN_SHORT,
-    MappingSlot.GREEN_LONG,
-    MappingSlot.GREEN_DOUBLE,
-)
-RED_HINT_SLOTS: Final[tuple[MappingSlot, ...]] = (
-    MappingSlot.RED_SHORT,
-    MappingSlot.RED_LONG,
-    MappingSlot.RED_DOUBLE,
-)
-ENCODER_HINT_SLOTS: Final[tuple[MappingSlot, ...]] = (
-    MappingSlot.ENCODER_ROTATE,
-    MappingSlot.ENCODER_ROTATE_CW,
-    MappingSlot.ENCODER_ROTATE_CCW,
-)
 
 
 class TriggerType(StrEnum):
     PROFILE_ENTER = "profile:enter"
     PROFILE_EXIT = "profile:exit"
     PROFILE_RESCAN = "profile:rescan"
+
+
+class SpotifyMockScenario(StrEnum):
+    """Starting situation simulated by the in-memory Spotify backend."""
+
+    READY = "ready"
+    IDLE_DEVICES = "idle-devices"
+    NO_DEVICES = "no-devices"
+    UNLINKED = "unlinked"
 
 
 class WsEventType(StrEnum):
@@ -183,12 +150,7 @@ class ConfigSnapshot:
         delta: int,
     ) -> Mapping | None:
         """Prefer directional (CW/CCW) mapping over generic rotate, with '*' fallback."""
-        directional = MappingSlot.ENCODER_ROTATE_CW if delta > 0 else MappingSlot.ENCODER_ROTATE_CCW
-        return self._find_mapping(
-            profile_id,
-            app_id,
-            (directional, MappingSlot.ENCODER_ROTATE),
-        )
+        return self._find_mapping(profile_id, app_id, MappingSlot.from_rotation(delta))
 
     def resolve_hints(self, profile_id: int, app_id: int) -> tuple[str, str, str]:
         """Return (green, red, encoder) OLED hint labels for the current context."""
@@ -245,11 +207,7 @@ class ConfigSnapshot:
 
 
 __all__ = [
-    "ENCODER_HINT_SLOTS",
     "GLOBAL_APP_PROCESS",
-    "GREEN_HINT_SLOTS",
-    "RED_HINT_SLOTS",
-    "RESERVED_SYSTEM_SLOTS",
     "ActionStep",
     "ActiveAudioTarget",
     "AppConfig",
@@ -264,13 +222,13 @@ __all__ = [
     "KeyboardAction",
     "Mapping",
     "MappingData",
-    "MappingSlot",
     "MasterAudioTarget",
     "PluginName",
     "ProcessAudioTarget",
     "Profile",
     "ProfileData",
     "SpecialKey",
+    "SpotifyMockScenario",
     "SpotifyPlayEvent",
     "TriggerType",
     "WsEventType",

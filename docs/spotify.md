@@ -53,11 +53,31 @@ Bez ręcznego przypisywania playlist i bez dopasowywania po słowach kluczowych 
   - `PcTopics.SPOTIFY_STATE` (`gizmo/out/spotify/state`, `retain=True`) — `status` (`unlinked` / `no_devices` / `choose_device` / `idle` / `playing` / `paused`), utwór, artysta, głośność, aktywne urządzenie, nastrój + temperatura.
   - `PcTopics.SPOTIFY_PLAYLISTS` (`gizmo/out/spotify/playlists`, `retain=True`) — krótka lista polecanych + własnych `(uri, name, source)`.
   - `PcTopics.SPOTIFY_DEVICES` (`gizmo/out/spotify/devices`, `retain=True`) — lista `(id, name, is_active)`.
-- **Widoki `SpotifyApp` (`pi_device/apps/spotify.py`):**
-  - *Now Playing*: artysta, tytuł, urządzenie/głośność/nastrój; Enkoder = głośność (debounce na PC), Zielony `short` = Play/Pause, `double` = Next, Czerwony `short` = Playlists, `double` = Previous.
-  - *Playlists*: polecane dla nastroju na górze + własne niżej; Enkoder = scroll, Zielony = graj, Czerwony `short` = powrót (`double` = wybór urządzenia).
-  - *Devices*: wybór urządzenia Spotify Connect (otwierany automatycznie przy braku aktywnego lub ręcznie).
-  - Górny pasek: status badge `♪` podczas odtwarzania.
+- **Widoki `SpotifyApp` (`pi_device/apps/spotify/`)** — każdy w osobnym pliku. Domyślne sterowanie wszystkich widoków jest w `controls.py`:
+
+  | Widok | Enkoder | Zielony `short` | Zielony `double` | Czerwony `short` | Czerwony `double` |
+  |---|---|---|---|---|---|
+  | *Now Playing* | głośność | Play/Pause | Next | Playlists | Previous |
+  | *Playlists* | przewijanie | graj | graj | wstecz | Devices |
+  | *Devices* | przewijanie | wybierz | wybierz | wstecz | wstecz |
+
+  - **Widok główny zależy od statusu:** *Now Playing*, a bez połączonego konta lub bez urządzeń ekran z jednym brakującym krokiem (`Login`, `Open PC`). Sterowania tych dwóch ekranów nie należy udostępniać do zmiany.
+  - *Now Playing*: artysta, tytuł, głośność, nastrój, urządzenie. Artysta i tytuł przewijają się, gdy się nie mieszczą.
+  - *Playlists*: wyuczone (`For you`), wyszukane dla nastroju (np. `Chill picks`) i własne (`My playlists`); nagłówek opisuje zaznaczoną pozycję. Zielony `long` odświeża propozycje.
+  - *Devices*: otwiera się sam przy `choose_device` i zamyka, gdy PC potwierdzi odtwarzanie. Czerwony wysyła wtedy `cancel_pending`; to samo robi wyjście z aplikacji.
+  - PC odpowiada stanem na każdą komendę, także nieudaną i taką, która nic nie zmieniła. Głośność jest wyjątkiem: RPi od razu pokazuje podgląd, a odpowiedź przychodzi po serii obrotów.
+  - Górny pasek: znak `♪` podczas odtwarzania.
+
+### 6. Praca bez konta Premium (mock)
+
+`gizmo-pc --spotify-mock [SCENARIUSZ]` podstawia konto w pamięci; z `gizmo-sim` pozwala przejść cały interfejs RPi:
+
+| Scenariusz | Sytuacja startowa |
+|---|---|
+| `ready` (domyślny) | połączone konto, aktywny PC |
+| `idle-devices` | urządzenia są, żadne nie jest aktywne |
+| `no-devices` | brak urządzeń; `Open PC` dodaje PC |
+| `unlinked` | konto niepołączone; `Login` je łączy |
 
 ---
 

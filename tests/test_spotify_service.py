@@ -9,13 +9,16 @@ from pydantic import BaseModel
 
 from pc_daemon.__main__ import to_spotify_context
 from pc_daemon.engine import RuntimeStatus
+from pc_daemon.models import SpotifyMockScenario
 from pc_daemon.mood import MoodAssessment, PressureTrend
 from pc_daemon.spotify import (
     MockSpotifyClient,
+    SpotifyClientError,
     SpotifyContext,
     SpotifyService,
     SpotifyUser,
 )
+from pc_daemon.spotify.service import COMMAND_FAILED_FEEDBACK
 from pc_daemon.storage import Database, list_spotify_play_history
 from shared.mqtt_client import MqttPublisher
 from shared.mqtt_topics import PayloadT, PcOwner, PcTopics, TopicSpec
@@ -24,6 +27,7 @@ from shared.protocol import (
     EnvironmentPayload,
     FeedbackPayload,
     SpotifyCancelPendingCmd,
+    SpotifyCommand,
     SpotifyDeviceItem,
     SpotifyNextCmd,
     SpotifyOpenPcAppCmd,
@@ -115,7 +119,6 @@ def test_mock_service_playback_debounced_volume_and_sqlite_learning(tmp_path: Pa
         database=db,
         publisher=pub,
         volume_debounce_s=0.2,
-        volume_step_pct=5,
         clock=lambda: now,
     )
 
@@ -333,6 +336,68 @@ def test_play_is_recorded_once_sensor_reading_arrives_after_threshold(db: Databa
     assert recorded() == 1
 
 
+def test_every_volume_change_is_answered_with_state(db: Database) -> None:
+    class FixedVolumeClient(MockSpotifyClient):
+        def set_volume(self, volume_percent: int, device_id: str | None = None) -> None:
+            raise SpotifyClientError("Device does not support volume", status_code=403)
+
+    def states_after_turns(client: MockSpotifyClient, *deltas: int) -> list[int | None]:
+        client.play("mock-pc")
+        publisher = FakePublisher()
+        service = SpotifyService(
+            client=client,
+            database=db,
+            publisher=publisher,
+            on_feedback=feedbacks.append,
+            volume_debounce_s=0.0,
+        )
+        service.poll_once(now=1.0)
+        publisher.messages.clear()
+        for delta in deltas:
+            service.execute_command(SpotifyVolumeDeltaCmd(delta=delta), now=2.0)
+        service.tick(now=2.0)
+        return [
+            payload.volume_percent
+            for _topic, payload in publisher.messages
+            if isinstance(payload, SpotifyStatePayload)
+        ]
+
+    feedbacks: list[FeedbackPayload] = []
+    assert states_after_turns(MockSpotifyClient(initial_volume=50), 1) == [55]
+    # Nothing changes here, but the Pi still has to drop its preview
+    assert states_after_turns(MockSpotifyClient(initial_volume=100), 1) == [100]
+    assert states_after_turns(MockSpotifyClient(initial_volume=50), 1, -1) == [50]
+    assert feedbacks == []
+
+    assert states_after_turns(FixedVolumeClient(initial_volume=50), 1) == [50]
+    assert feedbacks == [COMMAND_FAILED_FEEDBACK]
+
+
+def test_every_playback_command_is_answered_with_state(db: Database) -> None:
+    class UnreachableDeviceClient(MockSpotifyClient):
+        def play(self, device_id: str, context_uri: str | None = None) -> None:
+            raise SpotifyClientError("Device not found", status_code=404)
+
+    publisher = FakePublisher()
+    service = SpotifyService(
+        client=UnreachableDeviceClient.for_scenario(SpotifyMockScenario.IDLE_DEVICES),
+        database=db,
+        publisher=publisher,
+    )
+
+    def answer(command: SpotifyCommand) -> list[SpotifyStatus]:
+        publisher.messages.clear()
+        service.execute_command(command, now=1.0)
+        return [p.status for _topic, p in publisher.messages if isinstance(p, SpotifyStatePayload)]
+
+    choose_device = [SpotifyStatus.CHOOSE_DEVICE]
+    assert answer(SpotifyPlayPauseCmd()) == choose_device
+    assert answer(SpotifyPlayPauseCmd()) == choose_device
+    # A failed choice ends the waiting instead of leaving the Pi on the device list
+    assert answer(SpotifySelectDeviceCmd(device_id="mock-phone")) == [SpotifyStatus.IDLE]
+    assert answer(SpotifyCancelPendingCmd()) == [SpotifyStatus.IDLE]
+
+
 def test_worker_survives_unexpected_errors_and_reports_failed_command(db: Database) -> None:
     class BrokenNextClient(MockSpotifyClient):
         def next_track(self, device_id: str | None = None) -> None:
@@ -363,7 +428,7 @@ def test_worker_survives_unexpected_errors_and_reports_failed_command(db: Databa
     try:
         service.post_command(SpotifyNextCmd())
         assert failed.wait(timeout=5.0)
-        assert feedbacks == [FeedbackPayload(text="Spotify error", ok=False)]
+        assert feedbacks == [COMMAND_FAILED_FEEDBACK]
 
         service.post_command(SpotifyPlayPauseCmd())
         assert paused.wait(timeout=5.0)

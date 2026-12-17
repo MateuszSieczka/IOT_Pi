@@ -10,12 +10,12 @@ from pc_daemon.models import (
     GLOBAL_APP_PROCESS,
     AppConfig,
     ConfigSnapshot,
-    MappingSlot,
     Profile,
     TriggerType,
 )
 from pc_daemon.mood import MoodAssessment, MoodClassifier
 from pc_daemon.plugins.base import ExecutionContext
+from shared.controls import MappingSlot
 from shared.mqtt_client import MqttPublisher, MqttRoute
 from shared.mqtt_topics import PcOwner, PcTopics, PiTopics
 from shared.protocol import (

@@ -12,6 +12,8 @@ from PIL import Image, ImageTk
 
 from pi_device.gestures import ButtonStateMachine, EncoderAggregator
 from pi_device.hardware.base import (
+    OLED_HEIGHT,
+    OLED_WIDTH,
     DisplayBackend,
     EnvironmentReading,
     EnvironmentSensorBackend,
@@ -19,7 +21,6 @@ from pi_device.hardware.base import (
     InputCallback,
 )
 from pi_device.input_events import InputEvent, RfidEvent
-from pi_device.ui.renderer import OLED_HEIGHT, OLED_WIDTH
 from shared.protocol import ButtonControl
 
 SIM_SCALE: Final[int] = 4

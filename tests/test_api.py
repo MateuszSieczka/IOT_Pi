@@ -19,6 +19,7 @@ from pc_daemon.config import (
 )
 from pc_daemon.dispatcher import ActionDispatcher
 from pc_daemon.engine import CallbackEvent, DaemonEngine, ReloadDbEvent
+from pc_daemon.models import SpotifyMockScenario
 from pc_daemon.mood import MoodClassifier
 from pc_daemon.plugins import PluginRegistry
 from pc_daemon.services import ConfigServices
@@ -336,7 +337,7 @@ def test_broker_config_roundtrip_and_escaping(tmp_path: Path) -> None:
     parsed = parse_args(["--config", str(cfg_path)])
     assert parsed.broker_host == "192.168.1.99"
     assert parsed.spotify_client_id == "spot-client-123"
-    assert parsed.spotify_mock is True
+    assert parsed.spotify_mock == SpotifyMockScenario.READY
 
     with pytest.raises(ValueError):
         save_broker_config(cfg_path, "   ", 1883)

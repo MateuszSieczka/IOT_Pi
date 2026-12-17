@@ -6,6 +6,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
+from pc_daemon.models import SpotifyMockScenario
 from pc_daemon.paths import default_config_path, default_db_path, default_log_path
 from pc_daemon.version import APP_NAME, get_app_version
 
@@ -53,7 +54,7 @@ class DaemonConfig:
     browser: bool = False
     start_minimized: bool = False
     spotify_client_id: str | None = None
-    spotify_mock: bool = False
+    spotify_mock: SpotifyMockScenario | None = None
     log_level: str = "INFO"
 
     @property
@@ -177,8 +178,10 @@ def parse_args(argv: list[str] | None = None) -> DaemonConfig:
     )
     parser.add_argument(
         "--spotify-mock",
-        action="store_true",
-        help="Run Spotify integration against local in-memory mock backend",
+        choices=[scenario.value for scenario in SpotifyMockScenario],
+        nargs="?",
+        const=SpotifyMockScenario.READY.value,
+        help="Use an in-memory Spotify account instead of the real one, in the given scenario",
     )
     parser.add_argument("--log-level", default="INFO", help="Logging level")
     args = parser.parse_args(argv)
@@ -191,6 +194,9 @@ def parse_args(argv: list[str] | None = None) -> DaemonConfig:
     broker_port = (
         args.port if args.port is not None else (saved_broker[1] if saved_broker else 1883)
     )
+    spotify_mock = SpotifyMockScenario.READY if saved_spotify.mock else None
+    if args.spotify_mock is not None:
+        spotify_mock = SpotifyMockScenario(args.spotify_mock)
 
     return DaemonConfig(
         broker_host=broker_host,
@@ -203,6 +209,6 @@ def parse_args(argv: list[str] | None = None) -> DaemonConfig:
         browser=args.browser,
         start_minimized=args.start_minimized,
         spotify_client_id=saved_spotify.client_id,
-        spotify_mock=args.spotify_mock or saved_spotify.mock,
+        spotify_mock=spotify_mock,
         log_level=args.log_level.upper(),
     )

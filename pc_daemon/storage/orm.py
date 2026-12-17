@@ -13,7 +13,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-from pc_daemon.models import MappingSlot
+from shared.controls import MappingSlot
 
 _VALID_MAPPING_SLOTS_SQL: Final[str] = ", ".join(f"'{slot.value}'" for slot in MappingSlot)
 

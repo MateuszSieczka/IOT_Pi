@@ -3,7 +3,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from pc_daemon.models import GLOBAL_APP_PROCESS, MappingSlot, TriggerType
+from pc_daemon.models import GLOBAL_APP_PROCESS, TriggerType
 from pc_daemon.steps import (
     ActionStep,
     AudioChangeVolumeStep,
@@ -22,6 +22,7 @@ from pc_daemon.steps import (
     TapParams,
 )
 from pc_daemon.storage.orm import AppORM, AutomationORM, MappingORM, ProfileORM
+from shared.controls import MappingSlot
 
 
 def _dump(*steps: ActionStep) -> list[dict[str, Any]]:

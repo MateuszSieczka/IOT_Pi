@@ -175,6 +175,9 @@ SpotifyCommand: TypeAlias = Annotated[
     Field(discriminator="action"),
 ]
 
+# Volume change per encoder detent: applied by the PC, previewed by the Pi.
+SPOTIFY_VOLUME_STEP_PCT: Final[int] = 5
+
 SPOTIFY_COMMAND_ADAPTER: Final[TypeAdapter[SpotifyCommand]] = TypeAdapter(SpotifyCommand)
 
 

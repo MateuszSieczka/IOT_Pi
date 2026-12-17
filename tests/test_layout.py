@@ -1,0 +1,200 @@
+from itertools import pairwise
+from typing import Final
+
+import pytest
+from PIL import Image, ImageDraw
+
+from pi_device.ui.layout import (
+    BodyPainter,
+    Column,
+    Layout,
+    ListBox,
+    ListRow,
+    Overflow,
+    Rect,
+    Text,
+    TextStyle,
+)
+from pi_device.ui.layout.marquee import PAUSE_S, SPEED_PX_PER_S, MarqueeState, marquee_state
+
+BOX: Final[Rect] = (0, 13, 96, 51)
+LONG: Final[str] = "Wyjątkowo długi tytuł, który się nie mieści"
+NEXT_PIXEL_S: Final[float] = 1 / SPEED_PX_PER_S
+LONGER: Final[str] = LONG + " na tak małym ekranie"
+
+
+class Screen:
+    """Paints layouts the way the renderer does and exposes the resulting pixels."""
+
+    def __init__(self) -> None:
+        self._painter = BodyPainter()
+        self.redraw_at: float | None = None
+
+    def paint(self, layout: Layout, now: float) -> Image.Image:
+        image = Image.new("RGB", (96, 64))
+        self.redraw_at = self._painter.paint(ImageDraw.Draw(image), BOX, layout, now)
+        return image
+
+
+def _title(content: str, overflow: Overflow = Overflow.SCROLL) -> Column:
+    return Column((Text(content, TextStyle.TITLE, overflow=overflow),))
+
+
+def _line(image: Image.Image, top: int, height: int) -> bytes:
+    return image.crop((0, top, 96, top + height)).tobytes()
+
+
+def test_marquee_rests_then_second_copy_takes_the_place_of_the_first() -> None:
+    text, line = 100, 90
+    loop = text + line // 3
+    loop_s = loop / SPEED_PX_PER_S
+
+    def state(elapsed: float) -> MarqueeState:
+        return marquee_state(text, line, elapsed)
+
+    assert state(0.0) == MarqueeState((0, loop), still_for=PAUSE_S)
+    assert state(PAUSE_S + 20 / SPEED_PX_PER_S).positions == (-20, loop - 20)
+    assert state(PAUSE_S + loop_s - 1 / SPEED_PX_PER_S).positions == (1 - loop, 1)
+    assert state(PAUSE_S + loop_s + 0.001).positions == (0, loop)
+
+
+def test_marquee_gap_follows_line_width() -> None:
+    narrow = marquee_state(200, 60, 0.0).positions[1]
+    wide = marquee_state(200, 120, 0.0).positions[1]
+    assert (narrow - 200, wide - 200) == (20, 40)
+
+
+@pytest.mark.parametrize("fps", [20, 30, 50, 60, 144])
+def test_marquee_moves_evenly_at_any_frame_rate(fps: int) -> None:
+    # Draw like the device does: when a frame is due, but never sooner than the FPS cap allows
+    now = PAUSE_S
+    shown: list[tuple[float, int]] = []
+    for _ in range(60):
+        state = marquee_state(200, 90, now)
+        shown.append((now, -state.positions[0]))
+        now += max(state.still_for, 1 / fps)
+
+    steps = list(pairwise(shown))
+    assert {after[1] - before[1] for before, after in steps} == {1}
+    intervals = [after[0] - before[0] for before, after in steps]
+    assert intervals == pytest.approx([1 / SPEED_PX_PER_S] * len(intervals))
+
+
+def test_text_that_fits_never_asks_for_another_frame() -> None:
+    screen = Screen()
+    first = screen.paint(_title("Cirrus"), now=0.0)
+    assert screen.redraw_at is None
+    assert screen.paint(_title("Cirrus"), now=10.0).tobytes() == first.tobytes()
+
+
+def test_ellipsis_keeps_long_text_still() -> None:
+    screen = Screen()
+    first = screen.paint(_title(LONG, Overflow.ELLIPSIS), now=0.0)
+    assert screen.redraw_at is None
+    moved = screen.paint(_title(LONG, Overflow.ELLIPSIS), now=PAUSE_S + 1.0)
+    assert moved.tobytes() == first.tobytes()
+
+
+def test_long_text_rests_then_scrolls() -> None:
+    screen = Screen()
+    first = screen.paint(_title(LONG), now=100.0)
+    assert screen.redraw_at == pytest.approx(100.0 + PAUSE_S)
+
+    moved = screen.paint(_title(LONG), now=100.0 + PAUSE_S + 1.0)
+    assert moved.tobytes() != first.tobytes()
+    assert screen.redraw_at == pytest.approx(100.0 + PAUSE_S + 1.0 + NEXT_PIXEL_S)
+
+
+@pytest.mark.parametrize("elapsed", [0.0, PAUSE_S + 0.7, PAUSE_S + 9.5, PAUSE_S + 11.0])
+def test_scrolling_text_never_enters_margins(elapsed: float) -> None:
+    screen = Screen()
+    screen.paint(_title(LONG), now=0.0)
+    image = screen.paint(_title(LONG), now=elapsed)
+    for margin in ((0, 0, 3, 64), (93, 0, 96, 64)):
+        assert image.crop(margin).getbbox() is None
+
+
+def test_changed_text_restarts_scrolling() -> None:
+    screen = Screen()
+    screen.paint(_title(LONG), now=0.0)
+    screen.paint(_title(LONG), now=PAUSE_S + 1.0)
+
+    restarted = screen.paint(_title(LONGER), now=50.0)
+    assert screen.redraw_at == pytest.approx(50.0 + PAUSE_S)
+    assert restarted.tobytes() == Screen().paint(_title(LONGER), now=0.0).tobytes()
+
+
+def test_still_line_does_not_restart_scrolling() -> None:
+    def player(details: str) -> Column:
+        return Column((Text(LONG, overflow=Overflow.SCROLL), Text(details)))
+
+    moves_at = PAUSE_S + 1.0
+    screen = Screen()
+    screen.paint(player("60%"), now=0.0)
+    screen.paint(player("65%"), now=moves_at)
+    assert screen.redraw_at == pytest.approx(moves_at + NEXT_PIXEL_S)
+
+
+def test_lines_scroll_independently() -> None:
+    def player(artist: str, track: str) -> Column:
+        lines = (Text(artist, overflow=Overflow.SCROLL), Text(track, overflow=Overflow.SCROLL))
+        return Column(lines)
+
+    artist_top, track_top = 15, 26
+    artist_moves_at = PAUSE_S + 1.0
+    screen = Screen()
+    start = screen.paint(player(LONG, LONGER), now=0.0)
+    screen.paint(player(LONG, LONGER), now=artist_moves_at)
+
+    # A new track starts from the beginning and the artist keeps moving
+    new_track = screen.paint(player(LONG, LONGER + "!"), now=artist_moves_at)
+    assert _line(new_track, artist_top, 9) != _line(start, artist_top, 9)
+    assert _line(new_track, track_top, 9) == _line(start, track_top, 9)
+    assert screen.redraw_at == pytest.approx(artist_moves_at + NEXT_PIXEL_S)
+
+
+def test_shorter_line_starts_its_next_loop_without_waiting() -> None:
+    layout = Column((Text(LONG, overflow=Overflow.SCROLL), Text(LONGER, overflow=Overflow.SCROLL)))
+    screen = Screen()
+    frames = [screen.paint(layout, now=index * 0.05) for index in range(1200)]
+    shorter = [_line(frame, 15, 9) for frame in frames]
+    longer = [_line(frame, 26, 9) for frame in frames]
+    assert any(
+        short == shorter[0] and long != longer[0]
+        for short, long in zip(shorter, longer, strict=True)
+    )
+
+
+def test_only_selected_row_scrolls() -> None:
+    layout = ListBox("Devices", rows=(ListRow(LONG), ListRow(LONG)), selected_index=0)
+    screen = Screen()
+    still = screen.paint(layout, now=0.0)
+    moved = screen.paint(layout, now=PAUSE_S + 1.0)
+    # Descenders of the first row reach one pixel into the second one
+    assert _line(moved, 23, 9) != _line(still, 23, 9)
+    assert _line(moved, 33, 8) == _line(still, 33, 8)
+
+
+@pytest.mark.parametrize(
+    ("selected", "bottom", "visible"),
+    [
+        (0, 51, "ABC"),
+        (1, 51, "ABC"),
+        (2, 51, "BCD"),
+        (4, 51, "CDE"),
+        (2, 60, "ABCD"),  # a taller body shows more rows
+        (2, 96, "ABCDE"),
+    ],
+)
+def test_list_shows_rows_that_fit_around_selection(
+    selected: int, bottom: int, visible: str
+) -> None:
+    def paint_rows(names: str, selected_name: str) -> bytes:
+        rows = tuple(ListRow(name) for name in names)
+        layout = ListBox("List", rows, selected_index=names.index(selected_name))
+        image = Image.new("RGB", (96, 96))
+        BodyPainter().paint(ImageDraw.Draw(image), (0, 13, 96, bottom), layout, now=0.0)
+        return image.crop((0, 23, 96, 96)).tobytes()
+
+    name = "ABCDE"[selected]
+    assert paint_rows("ABCDE", name) == paint_rows(visible, name)

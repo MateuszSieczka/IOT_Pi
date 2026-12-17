@@ -1,17 +1,18 @@
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, TypeAlias
+from typing import Any, Final
 
-from PIL.ImageDraw import ImageDraw
-
-from pi_device.hardware.base import LedBackend, RgbColor
+from pi_device.color import RgbColor
+from pi_device.hardware.base import LedBackend
 from pi_device.input_events import InputEvent
+from pi_device.ui.layout import Layout
 from shared.mqtt_client import MqttPublisher, MqttRoute
 from shared.mqtt_topics import PiOwner
 from shared.protocol import AppMode, FeedbackPayload
 
-Rect: TypeAlias = tuple[int, int, int, int]
+# Hint for views where the red button has no action besides the system menu.
+MENU_HINT: Final[str] = "Hold:Menu"
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,11 +44,20 @@ class AppContext:
 
 
 class GizmoApp(ABC):
-    """Base contract for Mini-OS apps running on the Raspberry Pi terminal."""
+    """Base contract for Mini-OS apps running on the Raspberry Pi terminal.
+
+    Apps describe their screen with compose(); drawing, text scrolling and redraw timing belong
+    to the system. An app with needs_pc is replaced by an offline notice and gets no input
+    while the PC is unreachable.
+    """
 
     mode: AppMode
     title: str
     short_tag: str
+    needs_pc: bool = False
+
+    def is_available(self, ctx: AppContext) -> bool:
+        return ctx.pc_online or not self.needs_pc
 
     def routes(self, ctx: AppContext) -> tuple[MqttRoute[Any], ...]:
         return ()
@@ -62,7 +72,7 @@ class GizmoApp(ABC):
         pass
 
     @abstractmethod
-    def render_body(self, draw: ImageDraw, box: Rect, ctx: AppContext) -> None: ...
+    def compose(self, ctx: AppContext) -> Layout: ...
 
     def get_hints(self, ctx: AppContext) -> Hints:
         return Hints()

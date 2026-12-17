@@ -162,20 +162,26 @@ class DaemonApplication:
         )
         spotify_client: SpotifyClient | None = None
         launch_pc_app = None
-        if cfg.spotify_mock:
-            mock_client = MockSpotifyClient()
+        on_login_request = None
+        if cfg.spotify_mock is not None:
+            mock_client = MockSpotifyClient.for_scenario(cfg.spotify_mock)
             spotify_client = mock_client
 
             def _launch_mock_pc() -> bool:
                 mock_client.spawn_pc_device()
                 return True
 
+            def _link_mock_account() -> None:
+                mock_client.set_authenticated(True)
+
             launch_pc_app = _launch_mock_pc
+            on_login_request = _link_mock_account
         self._spotify = SpotifyService(
             client=spotify_client,
             database=self._database,
             publisher=self._mqtt,
             on_feedback=self._publish_feedback,
+            on_login_request=on_login_request,
             launch_pc_app=launch_pc_app,
         )
         self._spotify.update_context(to_spotify_context(self._engine.get_status()))

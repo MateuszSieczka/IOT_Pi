@@ -1,14 +1,17 @@
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Protocol, TypeAlias
+from typing import Final, Protocol, TypeAlias
 
 from PIL import Image
 
+from pi_device.color import RgbColor
 from pi_device.input_events import InputEvent
 
 InputCallback: TypeAlias = Callable[[InputEvent], None]
-RgbColor: TypeAlias = tuple[int, int, int]
+
+OLED_WIDTH: Final[int] = 96
+OLED_HEIGHT: Final[int] = 64
 
 
 class DisplayBackend(ABC):

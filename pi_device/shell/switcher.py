@@ -1,7 +1,8 @@
 from enum import StrEnum
 
-from pi_device.apps.base import GizmoApp
+from pi_device.apps.base import GizmoApp, Hints
 from pi_device.input_events import ButtonEvent, EncoderEvent, InputEvent
+from pi_device.ui.layout import Layout, ListBox, ListRow
 from shared.protocol import AppMode, ButtonControl
 
 
@@ -24,14 +25,6 @@ class AppSwitcher:
         return self._open
 
     @property
-    def apps(self) -> tuple[GizmoApp, ...]:
-        return self._apps
-
-    @property
-    def selected_index(self) -> int:
-        return self._selected_index
-
-    @property
     def selected_mode(self) -> AppMode:
         return self._apps[self._selected_index].mode
 
@@ -44,6 +37,13 @@ class AppSwitcher:
 
     def close(self) -> None:
         self._open = False
+
+    def compose(self) -> Layout:
+        rows = tuple(ListRow(app.mode.value) for app in self._apps)
+        return ListBox("Apps", rows, self._selected_index)
+
+    def get_hints(self) -> Hints:
+        return Hints(green="OK", red="Back")
 
     def handle_input(self, event: InputEvent) -> SwitcherAction:
         match event:

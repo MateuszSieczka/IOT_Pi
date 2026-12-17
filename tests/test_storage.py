@@ -7,10 +7,11 @@ from alembic.config import Config as AlembicConfig
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import IntegrityError
 
-from pc_daemon.models import GLOBAL_APP_PROCESS, MappingSlot, TriggerType
+from pc_daemon.models import GLOBAL_APP_PROCESS, TriggerType
 from pc_daemon.storage import Database, list_spotify_play_history, record_spotify_play
 from pc_daemon.storage.database import ALEMBIC_INI_PATH
 from pc_daemon.storage.orm import ProfileORM
+from shared.controls import MappingSlot
 
 
 def test_alembic_migrate_seed_and_snapshot(tmp_path: Path) -> None:
