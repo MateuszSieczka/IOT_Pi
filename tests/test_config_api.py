@@ -112,14 +112,31 @@ def test_app_rules(pc: Pc) -> None:
         409,
         "App process already exists",
     )
-    global_id = next(a["id"] for a in pc.get("/api/apps") if a["process_name"] == "*")
+    corrected = {"process_name": "blender-5.exe", "display_name": "Blender 5"}
+    updated = pc.api.put(f"/api/apps/{app_id}", json=corrected)
+    assert updated.json() == {"id": app_id, **corrected}
     _assert_error(
-        pc.api.delete(f"/api/apps/{global_id}"), 400, "Cannot delete global '*' app"
+        pc.api.put(f"/api/apps/{app_id}", json={**corrected, "process_name": "chrome.exe"}),
+        409,
+        "App process already exists",
     )
-    assert pc.take_config_changes() == 1
+    assert pc.take_config_changes() == 2
 
     assert pc.api.delete(f"/api/apps/{app_id}").status_code == 204
-    assert expected not in pc.get("/api/apps")
+    assert updated.json() not in pc.get("/api/apps")
+    assert pc.take_config_changes() == 1
+
+
+def test_global_app_can_only_be_renamed(pc: Pc) -> None:
+    url = f"/api/apps/{next(a['id'] for a in pc.get('/api/apps') if a['process_name'] == '*')}"
+    renamed = {"process_name": "*", "display_name": "Anything else"}
+    assert pc.api.put(url, json=renamed).json()["display_name"] == "Anything else"
+    _assert_error(
+        pc.api.put(url, json={**renamed, "process_name": "code2.exe"}),
+        400,
+        "Cannot change the process of global '*' app",
+    )
+    _assert_error(pc.api.delete(url), 400, "Cannot delete global '*' app")
     assert pc.take_config_changes() == 1
 
 
@@ -205,16 +222,16 @@ def test_automation_crud_and_conflicts(pc: Pc) -> None:
 def test_missing_entities_return_404_and_change_nothing(pc: Pc) -> None:
     mapping = {"profile_id": 1, "app_id": 1, "slot": "green:short", "steps": [MUTE_STEP]}
     automation = {"trigger": "profile:enter", "steps": [MUTE_STEP]}
-    cases: list[tuple[str, dict[str, Any] | None, str]] = [
+    app = {"process_name": "x.exe", "display_name": "X"}
+    cases: list[tuple[str, dict[str, Any], str]] = [
         ("profiles", _profile("X"), "Profile not found"),
-        ("apps", None, "App not found"),
+        ("apps", app, "App not found"),
         ("mappings", mapping, "Mapping not found"),
         ("automations", automation, "Automation not found"),
     ]
     for resource, body, detail in cases:
         url = f"/api/{resource}/{MISSING_ID}"
-        if body is not None:
-            _assert_error(pc.api.put(url, json=body), 404, detail)
+        _assert_error(pc.api.put(url, json=body), 404, detail)
         _assert_error(pc.api.delete(url), 404, detail)
     assert pc.take_config_changes() == 0
 

@@ -69,6 +69,8 @@ export const apiClient = {
   listApps: () => request<AppConfig[]>("/api/apps"),
   createApp: (body: AppInput) =>
     request<AppConfig>("/api/apps", { method: "POST", body: JSON.stringify(body) }),
+  updateApp: (id: number, body: AppInput) =>
+    request<AppConfig>(`/api/apps/${id}`, { method: "PUT", body: JSON.stringify(body) }),
   deleteApp: (id: number) => request<void>(`/api/apps/${id}`, { method: "DELETE" }),
 
   listMappings: () => request<Mapping[]>("/api/mappings"),

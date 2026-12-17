@@ -96,6 +96,10 @@ def _register_app_routes(router: APIRouter, deps: ApiDeps) -> None:
     def create_app(body: AppIn) -> AppOut:
         return AppOut.model_validate(deps.config.apps.create(body.to_data()))
 
+    @router.put("/apps/{app_id}", response_model=AppOut)
+    def update_app(app_id: int, body: AppIn) -> AppOut:
+        return AppOut.model_validate(deps.config.apps.update(app_id, body.to_data()))
+
     @router.delete("/apps/{app_id}", status_code=status.HTTP_204_NO_CONTENT)
     def delete_app(app_id: int) -> None:
         deps.config.apps.delete(app_id)

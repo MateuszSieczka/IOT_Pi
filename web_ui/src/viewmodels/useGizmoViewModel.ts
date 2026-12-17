@@ -108,6 +108,7 @@ export function useGizmoViewModel() {
       runCommand(() => apiClient.updateProfile(id, input)),
     deleteProfile: (id: number) => runCommand(() => apiClient.deleteProfile(id)),
     createApp: (input: AppInput) => runCommand(() => apiClient.createApp(input)),
+    updateApp: (id: number, input: AppInput) => runCommand(() => apiClient.updateApp(id, input)),
     deleteApp: (id: number) => runCommand(() => apiClient.deleteApp(id)),
     createMapping: (input: MappingInput) => runCommand(() => apiClient.createMapping(input)),
     updateMapping: (id: number, input: MappingInput) =>

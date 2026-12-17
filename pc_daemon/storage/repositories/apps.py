@@ -28,5 +28,15 @@ def add(session: Session, data: AppData) -> AppConfig:
     return _to_app(row)
 
 
+def update_by_id(session: Session, app_id: int, data: AppData) -> AppConfig | None:
+    row = session.get(AppORM, app_id)
+    if row is None:
+        return None
+    row.process_name = data.process_name
+    row.display_name = data.display_name
+    session.flush()
+    return _to_app(row)
+
+
 def delete(session: Session, app_id: int) -> bool:
     return delete_by_id(session, AppORM, app_id)

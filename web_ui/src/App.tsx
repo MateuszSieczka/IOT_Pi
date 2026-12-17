@@ -63,6 +63,8 @@ export function App() {
           {tab === "profiles" && (
             <ProfilesPanel
               profiles={vm.profiles}
+              mappings={vm.mappings}
+              automations={vm.automations}
               lastRfidUid={vm.lastRfidUid}
               onCreate={vm.createProfile}
               onUpdate={vm.updateProfile}
@@ -72,8 +74,10 @@ export function App() {
           {tab === "apps" && (
             <AppsPanel
               apps={vm.apps}
+              mappings={vm.mappings}
               activeProcess={vm.status?.active_process ?? null}
               onCreate={vm.createApp}
+              onUpdate={vm.updateApp}
               onDelete={vm.deleteApp}
             />
           )}

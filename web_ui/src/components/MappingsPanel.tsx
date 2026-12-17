@@ -48,6 +48,12 @@ export function MappingsPanel({ profiles, apps, mappings, onCreate, onUpdate, on
     setSteps([{ plugin: "keyboard", action: "combo", params: { keys: ["ctrl", "c"] } }]);
   };
 
+  /** A mapping being edited belongs to the profile and app on the screen, so it stays with them. */
+  const showOther = (change: () => void) => {
+    if (editingId !== null) resetForm();
+    change();
+  };
+
   const startEdit = (m: Mapping) => {
     setEditingId(m.id);
     setProfileId(m.profile_id);
@@ -81,7 +87,10 @@ export function MappingsPanel({ profiles, apps, mappings, onCreate, onUpdate, on
       <div className="row">
         <label>
           Profile:{" "}
-          <select value={profileId} onChange={(e) => setProfileId(Number(e.target.value))}>
+          <select
+            value={profileId}
+            onChange={(e) => showOther(() => setProfileId(Number(e.target.value)))}
+          >
             {profiles.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -91,7 +100,10 @@ export function MappingsPanel({ profiles, apps, mappings, onCreate, onUpdate, on
         </label>
         <label>
           App:{" "}
-          <select value={appId} onChange={(e) => setAppId(Number(e.target.value))}>
+          <select
+            value={appId}
+            onChange={(e) => showOther(() => setAppId(Number(e.target.value)))}
+          >
             {apps.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.display_name} ({a.process_name})

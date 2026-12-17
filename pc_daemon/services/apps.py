@@ -18,6 +18,13 @@ class AppService:
         with self._store.write(ConfigConflict.APP_EXISTS) as session:
             return apps.add(session, data)
 
+    def update(self, app_id: int, data: AppData) -> AppConfig:
+        with self._store.write(ConfigConflict.APP_EXISTS) as session:
+            current = require(apps.get(session, app_id), ConfigEntity.APP)
+            if current.process_name == GLOBAL_APP_PROCESS != data.process_name:
+                raise ConfigRuleError("Cannot change the process of global '*' app")
+            return require(apps.update_by_id(session, app_id, data), ConfigEntity.APP)
+
     def delete(self, app_id: int) -> None:
         with self._store.write() as session:
             app = require(apps.get(session, app_id), ConfigEntity.APP)

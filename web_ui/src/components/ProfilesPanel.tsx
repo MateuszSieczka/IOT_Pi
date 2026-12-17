@@ -1,16 +1,27 @@
 import { useState } from "react";
 
-import type { Profile, ProfileInput } from "../types/api";
+import type { Automation, Mapping, Profile, ProfileInput } from "../types/api";
+import { DeleteButton, describeCounts } from "./DeleteButton";
 
 interface Props {
   profiles: Profile[];
+  mappings: Mapping[];
+  automations: Automation[];
   lastRfidUid: string | null;
   onCreate: (input: ProfileInput) => Promise<boolean>;
   onUpdate: (id: number, input: ProfileInput) => Promise<boolean>;
   onDelete: (id: number) => Promise<boolean>;
 }
 
-export function ProfilesPanel({ profiles, lastRfidUid, onCreate, onUpdate, onDelete }: Props) {
+export function ProfilesPanel({
+  profiles,
+  mappings,
+  automations,
+  lastRfidUid,
+  onCreate,
+  onUpdate,
+  onDelete,
+}: Props) {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [name, setName] = useState("");
   const [rfidUid, setRfidUid] = useState("");
@@ -108,9 +119,13 @@ export function ProfilesPanel({ profiles, lastRfidUid, onCreate, onUpdate, onDel
                 <button type="button" onClick={() => startEdit(p)}>
                   Edit
                 </button>{" "}
-                <button type="button" onClick={() => void onDelete(p.id)}>
-                  Delete
-                </button>
+                <DeleteButton
+                  alsoDeletes={describeCounts({
+                    mapping: mappings.filter((m) => m.profile_id === p.id).length,
+                    automation: automations.filter((a) => a.profile_id === p.id).length,
+                  })}
+                  onDelete={() => onDelete(p.id)}
+                />
               </td>
             </tr>
           ))}
