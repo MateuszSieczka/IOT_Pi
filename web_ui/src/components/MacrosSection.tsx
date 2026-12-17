@@ -107,7 +107,7 @@ export function MacrosSection({
           />
         ) : (
           <GizmoOffline title="Button mappings">
-            Mappings belong to profiles on Gizmo. Turn Gizmo on once so this PC knows its profiles.
+            Mappings belong to profiles on Gizmo. Turn it on to edit them here.
           </GizmoOffline>
         ))}
 
@@ -123,8 +123,7 @@ export function MacrosSection({
           />
         ) : (
           <GizmoOffline title="Card automations">
-            Automations attach to profiles on Gizmo. Turn Gizmo on once so this PC knows its
-            profiles.
+            Automations attach to profiles on Gizmo. Turn it on to edit them here.
           </GizmoOffline>
         ))}
 

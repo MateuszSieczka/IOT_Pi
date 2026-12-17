@@ -50,6 +50,7 @@ export function Sidebar({
 
   const piOnline = status?.pi_online ?? false;
   const mqttConnected = status?.mqtt_connected ?? false;
+  const activeProfile = piOnline ? status?.active_profile ?? null : null;
   const spotifyConnected = spotifyAccount?.state === "connected";
 
   return (
@@ -73,9 +74,7 @@ export function Sidebar({
         >
           <CardIcon />
           <span className="nav-item-label">Profiles</span>
-          {status?.active_profile && (
-            <span className="nav-item-meta">{status.active_profile}</span>
-          )}
+          {activeProfile && <span className="nav-item-meta">{activeProfile}</span>}
         </button>
 
         <button
@@ -94,7 +93,7 @@ export function Sidebar({
         >
           <MusicIcon />
           <span className="nav-item-label">Spotify</span>
-          {piOnline && spotifyAccount && (
+          {spotifyAccount && (
             <span
               className={`dot ${spotifyConnected ? "dot--green" : spotifyAccount.state === "login_expired" ? "dot--amber" : ""}`}
             />
@@ -107,7 +106,7 @@ export function Sidebar({
           <div className="telemetry-row">
             <span className="telemetry-label">Active</span>
             <span className="telemetry-value" title={status?.active_process ?? "*"}>
-              <strong>{status?.active_profile ?? "—"}</strong> / {status?.active_app ?? "—"}
+              <strong>{activeProfile ?? "—"}</strong> / {status?.active_app ?? "—"}
             </span>
           </div>
 

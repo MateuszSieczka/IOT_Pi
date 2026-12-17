@@ -11,6 +11,8 @@ export function App() {
   const vm = useGizmoViewModel();
   const [section, setSection] = useState<Section>("profiles");
   const gizmoOnline = vm.status?.pi_online ?? false;
+  const liveProfiles = gizmoOnline ? vm.profiles : null;
+  const liveSpotify = gizmoOnline ? vm.spotifyAccount : null;
 
   return (
     <div className="shell">
@@ -19,7 +21,7 @@ export function App() {
         onSelectSection={setSection}
         status={vm.status}
         lastRfidUid={vm.lastRfidUid}
-        spotifyAccount={vm.spotifyAccount}
+        spotifyAccount={liveSpotify}
         onSaveBroker={vm.saveBroker}
       />
 
@@ -40,8 +42,7 @@ export function App() {
             <>
               {section === "profiles" && (
                 <ProfilesPanel
-                  gizmoOnline={gizmoOnline}
-                  profiles={vm.profiles}
+                  profiles={liveProfiles}
                   mappings={vm.mappings}
                   automations={vm.automations}
                   lastRfidUid={vm.lastRfidUid}
@@ -52,7 +53,7 @@ export function App() {
 
               {section === "macros" && (
                 <MacrosSection
-                  profiles={vm.profiles}
+                  profiles={liveProfiles}
                   apps={vm.apps}
                   mappings={vm.mappings}
                   automations={vm.automations}
@@ -71,8 +72,7 @@ export function App() {
 
               {section === "spotify" && (
                 <SpotifyPanel
-                  gizmoOnline={gizmoOnline}
-                  account={vm.spotifyAccount}
+                  account={liveSpotify}
                   onConnect={vm.connectSpotify}
                   onDisconnect={vm.disconnectSpotify}
                   onRemove={vm.removeSpotifyAccount}

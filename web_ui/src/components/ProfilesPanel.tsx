@@ -9,7 +9,6 @@ import "./ProfilesPanel.css";
 const DEFAULT_PROFILE_ID = "97794510-20a5-4d6d-af43-f883a6479073";
 
 interface Props {
-  gizmoOnline: boolean;
   profiles: Profiles | null;
   mappings: Mapping[];
   automations: Automation[];
@@ -19,7 +18,6 @@ interface Props {
 }
 
 export function ProfilesPanel({
-  gizmoOnline,
   profiles,
   mappings,
   automations,
@@ -38,7 +36,7 @@ export function ProfilesPanel({
         </div>
       </header>
 
-      {!gizmoOnline || !profiles ? (
+      {!profiles ? (
         <GizmoOffline title="Profiles & Cards">
           Profiles and RFID cards are kept on Gizmo. Turn it on to view or edit them here.
         </GizmoOffline>
