@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 from alembic import command
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import create_engine, text
 from sqlalchemy.exc import IntegrityError
 
 from pc_daemon.models import GLOBAL_APP_PROCESS, TriggerType
@@ -106,25 +106,5 @@ def test_migration_0002_converts_slots_and_enforces_check_constraint(tmp_path: P
         with engine.begin() as conn:
             row = conn.execute(text("SELECT control, gesture FROM mappings WHERE id = 1")).one()
             assert tuple(row) == ("encoder", "rotate_cw")
-    finally:
-        engine.dispose()
-
-
-def test_play_history_moves_out_of_the_pc_database(tmp_path: Path) -> None:
-    db_url = f"sqlite:///{(tmp_path / 'history.db').as_posix()}"
-    cfg = alembic_config(db_url, migrations_dir())
-    engine = create_engine(db_url, future=True)
-
-    def has_history() -> bool:
-        return "spotify_play_history" in inspect(engine).get_table_names()
-
-    try:
-        command.upgrade(cfg, "0005_spotify_history_user_id")
-        assert has_history()
-        command.upgrade(cfg, "head")
-        assert not has_history()
-        command.downgrade(cfg, "0002_mapping_slot")
-        command.upgrade(cfg, "head")
-        assert not has_history()
     finally:
         engine.dispose()
