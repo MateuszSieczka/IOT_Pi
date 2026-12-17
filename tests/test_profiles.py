@@ -11,7 +11,6 @@ from shared.mqtt_topics import PiOwner, PiTopics
 from shared.profile_protocol import (
     DEFAULT_PROFILE_ID,
     WORK_PROFILE_ID,
-    ActivateProfileCmd,
     DeleteProfileCmd,
     Profile,
     ProfilesPayload,
@@ -61,12 +60,11 @@ def test_card_moves_to_the_profile_it_is_given_to(profiles: Profiles) -> None:
 
 
 def test_default_profile_is_always_there_to_go_back_to(profiles: Profiles) -> None:
-    profiles.manager.execute(ActivateProfileCmd(profile_id=WORK_PROFILE_ID))
+    assert profiles.manager.scan("SIM-WORK") == WORK
     assert profiles.manager.active == WORK
     profiles.manager.execute(DeleteProfileCmd(profile_id=WORK_PROFILE_ID))
     profiles.manager.execute(DeleteProfileCmd(profile_id=DEFAULT_PROFILE_ID))
-    # Someone else may have just deleted it
-    profiles.manager.execute(ActivateProfileCmd(profile_id=WORK_PROFILE_ID))
+    assert profiles.manager.scan("SIM-WORK") is None
     assert profiles.announced() == ProfilesPayload(
         profiles=(DEFAULT,), active_id=DEFAULT_PROFILE_ID
     )

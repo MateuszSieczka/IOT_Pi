@@ -21,9 +21,6 @@ class ProfileService:
     def save(self, profile: Profile) -> None:
         self._remote.save(profile)
 
-    def activate(self, profile_id: UUID) -> None:
-        self._remote.activate(profile_id)
-
     def delete(self, profile_id: UUID) -> None:
         """Delete a profile with its macros, or only the macros if Gizmo has no such profile.
 

@@ -46,7 +46,6 @@ export function App() {
                   automations={vm.automations}
                   lastRfidUid={vm.lastRfidUid}
                   onSave={vm.saveProfile}
-                  onActivate={vm.activateProfile}
                   onDelete={vm.deleteProfile}
                 />
               )}

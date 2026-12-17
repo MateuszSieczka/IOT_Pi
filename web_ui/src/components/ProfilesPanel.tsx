@@ -15,7 +15,6 @@ interface Props {
   automations: Automation[];
   lastRfidUid: string | null;
   onSave: (id: string, input: ProfileInput) => Promise<boolean>;
-  onActivate: (id: string) => Promise<boolean>;
   onDelete: (id: string) => Promise<boolean>;
 }
 
@@ -26,7 +25,6 @@ export function ProfilesPanel({
   automations,
   lastRfidUid,
   onSave,
-  onActivate,
   onDelete,
 }: Props) {
   return (
@@ -42,7 +40,7 @@ export function ProfilesPanel({
 
       {!gizmoOnline || !profiles ? (
         <GizmoOffline title="Profiles & Cards">
-          Profiles and RFID cards are kept on Gizmo. Turn it on to view, switch, or edit them here.
+          Profiles and RFID cards are kept on Gizmo. Turn it on to view or edit them here.
         </GizmoOffline>
       ) : (
         <ProfilesContent
@@ -51,7 +49,6 @@ export function ProfilesPanel({
           automations={automations}
           lastRfidUid={lastRfidUid}
           onSave={onSave}
-          onActivate={onActivate}
           onDelete={onDelete}
         />
       )}
@@ -65,7 +62,6 @@ interface ContentProps {
   automations: Automation[];
   lastRfidUid: string | null;
   onSave: (id: string, input: ProfileInput) => Promise<boolean>;
-  onActivate: (id: string) => Promise<boolean>;
   onDelete: (id: string) => Promise<boolean>;
 }
 
@@ -75,7 +71,6 @@ function ProfilesContent({
   automations,
   lastRfidUid,
   onSave,
-  onActivate,
   onDelete,
 }: ContentProps) {
   // A new profile has its id before it is saved, so saving again does not create another one.
@@ -107,7 +102,7 @@ function ProfilesContent({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (await onSave(id, { name: name.trim(), rfid_uid: card || null })) {
+    if (await onSave(id, { name: name.trim(), rfid_uid: card })) {
       reset();
     }
   };
@@ -149,21 +144,13 @@ function ProfilesContent({
                     {p.rfid_uid ? (
                       <span className="code-pill">{p.rfid_uid}</span>
                     ) : (
-                      <span className="subtle">No RFID card</span>
+                      <span className="badge badge--warn">No RFID card</span>
                     )}
                     <span>{macroSummary ?? "No macros"}</span>
                   </div>
                 </div>
 
                 <div className="cell-actions">
-                  <button
-                    type="button"
-                    className="btn btn--sm"
-                    disabled={isActive}
-                    onClick={() => void onActivate(p.id)}
-                  >
-                    Use
-                  </button>
                   <button
                     type="button"
                     className="btn btn--ghost btn--sm"
@@ -209,10 +196,11 @@ function ProfilesContent({
             </label>
 
             <label className="field field--grow">
-              <span className="field-label">RFID card UID (optional)</span>
+              <span className="field-label">RFID card UID</span>
               <input
+                required
                 className="mono"
-                placeholder="Scan a card or leave empty"
+                placeholder="Scan a card or enter UID"
                 value={rfidUid}
                 onChange={(e) => setRfidUid(e.target.value)}
               />

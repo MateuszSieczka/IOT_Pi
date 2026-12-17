@@ -86,10 +86,6 @@ def _register_profile_routes(router: APIRouter, deps: ApiDeps) -> None:
     def delete_profile(profile_id: UUID) -> None:
         deps.config.profiles.delete(profile_id)
 
-    @router.post("/profiles/{profile_id}/activate", status_code=status.HTTP_204_NO_CONTENT)
-    def activate_profile(profile_id: UUID) -> None:
-        deps.config.profiles.activate(profile_id)
-
 
 def _register_app_routes(router: APIRouter, deps: ApiDeps) -> None:
     @router.get("/apps", response_model=list[AppOut])

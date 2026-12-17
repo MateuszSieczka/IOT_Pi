@@ -109,7 +109,6 @@ export function useGizmoViewModel() {
       runCommand(() => apiClient.updateBroker({ host, port })),
     saveProfile: (id: string, input: ProfileInput) =>
       attempt(() => apiClient.saveProfile(id, input)),
-    activateProfile: (id: string) => attempt(() => apiClient.activateProfile(id)),
     deleteProfile: (id: string) => runCommand(() => apiClient.deleteProfile(id)),
     createApp: (input: AppInput) => runCommand(() => apiClient.createApp(input)),
     updateApp: (id: number, input: AppInput) => runCommand(() => apiClient.updateApp(id, input)),

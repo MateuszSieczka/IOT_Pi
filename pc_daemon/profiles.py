@@ -7,7 +7,6 @@ from pc_daemon.errors import ConflictError
 from shared.mqtt_client import MqttPublisher, MqttRoute
 from shared.mqtt_topics import PcOwner, PcTopics, PiTopics
 from shared.profile_protocol import (
-    ActivateProfileCmd,
     DeleteProfileCmd,
     Profile,
     ProfileCommand,
@@ -61,11 +60,6 @@ class RemoteProfiles:
         self._change(
             DeleteProfileCmd(profile_id=profile_id),
             lambda now: all(profile.id != profile_id for profile in now.profiles),
-        )
-
-    def activate(self, profile_id: UUID) -> None:
-        self._change(
-            ActivateProfileCmd(profile_id=profile_id), lambda now: now.active_id == profile_id
         )
 
     def _change(self, command: ProfileCommand, is_done: Callable[[ProfilesPayload], bool]) -> None:

@@ -58,12 +58,7 @@ class StatusDTO(BaseModel):
 
 class ProfileIn(_ApiInput):
     name: str = Field(min_length=1, max_length=PROFILE_NAME_MAX_LENGTH)
-    rfid_uid: str | None = Field(default=None, max_length=RFID_UID_MAX_LENGTH)
-
-    @field_validator("rfid_uid")
-    @classmethod
-    def _empty_uid_to_none(cls, value: str | None) -> str | None:
-        return value or None
+    rfid_uid: str = Field(min_length=1, max_length=RFID_UID_MAX_LENGTH)
 
     def to_profile(self, profile_id: UUID) -> Profile:
         return Profile(id=profile_id, name=self.name, rfid_uid=self.rfid_uid)

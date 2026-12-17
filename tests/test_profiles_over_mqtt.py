@@ -43,7 +43,7 @@ class Devices:
         self.gizmo.turn_on_pc()
         return self.gizmo
 
-    def save_profile(self, profile_id: str, name: str, card: str | None = None) -> None:
+    def save_profile(self, profile_id: str, name: str, card: str) -> None:
         body = {"name": name, "rfid_uid": card}
         response = self.pc.api.put(f"/api/profiles/{profile_id}", json=body)
         assert response.json() == {"id": profile_id, **body}
@@ -103,7 +103,8 @@ def test_profile_from_creation_to_deletion(devices: Devices) -> None:
     devices.save_profile(str(DEFAULT_PROFILE_ID), "Default", card="AA-BB")
     devices.gizmo.use(RfidEvent("AA-BB"))
     assert devices.gizmo.profile() == "Default"
-    assert devices.pc.api.post(f"/api/profiles/{gaming}/activate").status_code == 204
+    devices.save_profile(gaming, "Gaming", card="CC-DD")
+    devices.gizmo.use(RfidEvent("CC-DD"))
     assert devices.gizmo.profile() == "Gaming"
 
     others = devices.macros_of(str(WORK_PROFILE_ID))
@@ -116,17 +117,18 @@ def test_profile_from_creation_to_deletion(devices: Devices) -> None:
 
 def test_macros_outlive_gizmo_and_work_again_with_a_restored_profile(devices: Devices) -> None:
     gaming, reading = str(uuid4()), str(uuid4())
-    for profile_id in (gaming, reading):
-        devices.save_profile(profile_id, "Lost")
+    for profile_id, card in ((gaming, "CARD-1"), (reading, "CARD-2")):
+        devices.save_profile(profile_id, "Lost", card=card)
         devices.add_macro(profile_id)
 
     devices.start_gizmo("replacement")
     assert devices.profiles() == ["Default", "Work"]
     assert devices.macros_of(gaming) == devices.macros_of(reading) == (1, 1)
 
-    devices.save_profile(gaming, "Gaming")
+    devices.save_profile(gaming, "Gaming", card="CARD-1")
     devices.pc.reload()
-    assert devices.pc.api.post(f"/api/profiles/{gaming}/activate").status_code == 204
+    devices.gizmo.use(RfidEvent("CARD-1"))
+    devices.pc.dispatcher.wait_idle()
     devices.gizmo.use(GREEN)
     devices.pc.dispatcher.wait_idle()
     assert devices.pc.keyboard.steps == [TAP_X, TAP_X]
@@ -143,16 +145,23 @@ def test_default_profile_cannot_be_deleted(devices: Devices) -> None:
     assert devices.macros_of(str(DEFAULT_PROFILE_ID)) == before
 
 
+def test_profile_requires_an_rfid_card(devices: Devices) -> None:
+    for body in ({"name": "NoCard"}, {"name": "EmptyCard", "rfid_uid": "   "}):
+        assert devices.pc.api.put(f"/api/profiles/{uuid4()}", json=body).status_code == 422
+
+
 def test_nothing_changes_when_gizmo_does_not_answer(tmp_path: Path) -> None:
     pc = Pc(tmp_path, publisher=RecordingPublisher())
     url = f"/api/profiles/{WORK_PROFILE_ID}"
     with pc.api:
         macros = pc.get("/api/mappings")
         assert pc.get("/api/profiles") is None
-        assert _refusal(pc.api.put(url, json={"name": "X"})) == (409, "Gizmo is offline")
+        assert _refusal(pc.api.put(url, json={"name": "X", "rfid_uid": "AA-BB"})) == (
+            409,
+            "Gizmo is offline",
+        )
 
         pc.receive(PiTopics.STATUS, StatusPayload(status=DeviceStatus.ONLINE))
-        for response in (pc.api.delete(url), pc.api.post(f"{url}/activate")):
-            assert _refusal(response) == (409, "Gizmo did not answer, try again")
+        assert _refusal(pc.api.delete(url)) == (409, "Gizmo did not answer, try again")
         assert pc.get("/api/mappings") == macros
     pc.close()

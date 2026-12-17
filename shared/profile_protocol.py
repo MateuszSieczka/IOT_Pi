@@ -41,7 +41,6 @@ class ProfilesPayload(PayloadModel):
 class ProfileAction(StrEnum):
     SAVE = "save"
     DELETE = "delete"
-    ACTIVATE = "activate"
 
 
 class SaveProfileCmd(StrictPayloadModel):
@@ -56,15 +55,8 @@ class DeleteProfileCmd(StrictPayloadModel):
     profile_id: UUID
 
 
-class ActivateProfileCmd(StrictPayloadModel):
-    """Switch to a profile as its card would."""
-
-    action: Literal[ProfileAction.ACTIVATE] = ProfileAction.ACTIVATE
-    profile_id: UUID
-
-
 ProfileCommand: TypeAlias = Annotated[
-    SaveProfileCmd | DeleteProfileCmd | ActivateProfileCmd,
+    SaveProfileCmd | DeleteProfileCmd,
     Field(discriminator="action"),
 ]
 

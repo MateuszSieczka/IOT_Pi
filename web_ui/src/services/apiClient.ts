@@ -63,8 +63,6 @@ export const apiClient = {
   getProfiles: () => request<Profiles | null>("/api/profiles"),
   saveProfile: (id: string, body: ProfileInput) =>
     request<Profile>(`/api/profiles/${id}`, { method: "PUT", body: JSON.stringify(body) }),
-  activateProfile: (id: string) =>
-    request<void>(`/api/profiles/${id}/activate`, { method: "POST" }),
   deleteProfile: (id: string) => request<void>(`/api/profiles/${id}`, { method: "DELETE" }),
 
   listApps: () => request<AppConfig[]>("/api/apps"),

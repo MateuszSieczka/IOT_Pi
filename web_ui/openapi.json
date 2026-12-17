@@ -949,20 +949,15 @@
             "type": "string"
           },
           "rfid_uid": {
-            "anyOf": [
-              {
-                "maxLength": 64,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Rfid Uid"
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Rfid Uid",
+            "type": "string"
           }
         },
         "required": [
-          "name"
+          "name",
+          "rfid_uid"
         ],
         "title": "ProfileIn",
         "type": "object"
@@ -1904,39 +1899,6 @@
           }
         },
         "summary": "Save Profile"
-      }
-    },
-    "/api/profiles/{profile_id}/activate": {
-      "post": {
-        "operationId": "activate_profile_api_profiles__profile_id__activate_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "profile_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Profile Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Activate Profile"
       }
     },
     "/api/settings/broker": {

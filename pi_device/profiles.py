@@ -6,7 +6,6 @@ from shared.mqtt_client import MqttPublisher
 from shared.mqtt_topics import PiOwner, PiTopics
 from shared.profile_protocol import (
     DEFAULT_PROFILE_ID,
-    ActivateProfileCmd,
     DeleteProfileCmd,
     Profile,
     ProfileCommand,
@@ -55,8 +54,6 @@ class ProfileManager:
                 self._save(profile)
             case DeleteProfileCmd(profile_id=profile_id):
                 self._delete(profile_id)
-            case ActivateProfileCmd(profile_id=profile_id):
-                self._activate(profile_id)
         self.announce()
 
     def _save(self, profile: Profile) -> None:
