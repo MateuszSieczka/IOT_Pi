@@ -1,10 +1,12 @@
+from dataclasses import replace
 from typing import Any, Final
 
-from pi_device.apps.base import APP_MENU_HINT, AppContext, GizmoApp, Hint, Hints
+from pi_device.apps.base import APP_MENU_HINT, INPUT_SYMBOLS, AppContext, GizmoApp, Hint, Hints
 from pi_device.color import RgbColor
 from pi_device.input_events import ButtonEvent, EncoderEvent, InputEvent
 from pi_device.ui.icons import Icon, InlineIcon
-from pi_device.ui.layout import Column, Element, Overflow, Text, TextStyle
+from pi_device.ui.layout import Column, Element, Label, Overflow, Text, TextStyle
+from shared.controls import MappingSlot
 from shared.mqtt_client import MqttRoute
 from shared.mqtt_topics import PcTopics, PiTopics
 from shared.protocol import AppMode, AppStatePayload, ButtonInputPayload, EncoderInputPayload
@@ -12,6 +14,7 @@ from shared.protocol import AppMode, AppStatePayload, ButtonInputPayload, Encode
 COLOR_PROFILE: Final[RgbColor] = (100, 210, 255)
 COLOR_APP: Final[RgbColor] = (255, 255, 255)
 COLOR_ENCODER: Final[RgbColor] = (160, 175, 195)
+_ENCODER_SYMBOL: Final = replace(INPUT_SYMBOLS[MappingSlot.ENCODER_ROTATE], color=COLOR_ENCODER)
 
 
 class AppControlApp(GizmoApp):
@@ -45,17 +48,25 @@ class AppControlApp(GizmoApp):
                 ctx.publisher.publish(PiTopics.APP_ENCODER, EncoderInputPayload(delta=delta))
 
     def compose(self, ctx: AppContext) -> Element:
-        lines = [
+        lines: list[Element] = [
             Text(ctx.profile.name, TextStyle.SMALL, COLOR_PROFILE, Overflow.SCROLL),
             Text(self._state.app_name, TextStyle.LARGE, COLOR_APP, Overflow.SCROLL),
         ]
         if self._state.encoder_hint:
-            encoder = f"<> {self._state.encoder_hint}"
-            lines.append(Text(encoder, TextStyle.SMALL, COLOR_ENCODER))
+            lines.append(
+                Label(
+                    _ENCODER_SYMBOL,
+                    Text(self._state.encoder_hint, TextStyle.SMALL, COLOR_ENCODER, Overflow.SCROLL),
+                )
+            )
         return Column(tuple(lines))
 
     def get_hints(self, ctx: AppContext) -> Hints:
         return Hints(
-            green=Hint(self._state.green_hint) if self._state.green_hint else None,
-            red=Hint(self._state.red_hint) if self._state.red_hint else APP_MENU_HINT,
+            green=Hint(self._state.green_hint, MappingSlot.GREEN_SHORT)
+            if self._state.green_hint
+            else None,
+            red=Hint(self._state.red_hint, MappingSlot.RED_SHORT)
+            if self._state.red_hint
+            else APP_MENU_HINT,
         )

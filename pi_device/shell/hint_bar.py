@@ -3,7 +3,7 @@ from typing import Final
 
 from PIL.ImageDraw import ImageDraw
 
-from pi_device.apps.base import Hints
+from pi_device.apps.base import INPUT_SYMBOLS, Hints
 from pi_device.ui.layout import (
     Element,
     ElementPainter,
@@ -11,11 +11,10 @@ from pi_device.ui.layout import (
     LabelPainter,
     Overflow,
     Rect,
-    Symbol,
     Text,
     TextStyle,
 )
-from pi_device.ui.theme import BG_BAR, BORDER, COLOR_GREEN, COLOR_RED
+from pi_device.ui.theme import BG_BAR, BORDER
 
 # First and last pixel columns of both hints; the red one is often longer.
 _GREEN_COLUMNS: Final[tuple[int, int]] = (3, 46)
@@ -40,13 +39,13 @@ class HintBarPainter(ElementPainter[HintBar]):
         x0, y0, x1, y1 = box
         draw.line((x0, y0, x1 - 1, y0), fill=BORDER)
         draw.rectangle((x0, y0 + 1, x1 - 1, y1 - 1), fill=BG_BAR)
-        for color, hint, (left, right) in (
-            (COLOR_GREEN, bar.hints.green, _GREEN_COLUMNS),
-            (COLOR_RED, bar.hints.red, _RED_COLUMNS),
+        for hint, (left, right) in (
+            (bar.hints.green, _GREEN_COLUMNS),
+            (bar.hints.red, _RED_COLUMNS),
         ):
             if hint is not None and hint.text:
                 label = Label(
-                    Symbol(hint.icon, color),
+                    INPUT_SYMBOLS[hint.slot],
                     Text(hint.text, TextStyle.TINY, overflow=Overflow.CLIP),
                 )
                 self._label.paint(draw, (left, y0 + 1, right, y1), label, now)

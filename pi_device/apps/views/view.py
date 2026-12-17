@@ -1,26 +1,16 @@
 from abc import ABC, abstractmethod
 from collections.abc import Iterable, Mapping
-from typing import Final, Generic, TypeAlias
+from typing import Generic, TypeAlias
 
 from pi_device.apps.base import APP_MENU_HINT, Hint, Hints
 from pi_device.apps.views.action import ActionIdT, Actions, CommandT, Reaction
 from pi_device.apps.views.navigation import ViewIdT
 from pi_device.input_events import ButtonEvent, EncoderEvent, InputEvent
-from pi_device.ui.icons import InlineIcon
 from pi_device.ui.layout import Element
 from shared.completeness import require_all
 from shared.controls import GREEN_HINT_SLOTS, RED_HINT_SLOTS, MappingSlot
 
 Controls: TypeAlias = Mapping[MappingSlot, ActionIdT]
-
-_SLOT_ICONS: Final[Mapping[MappingSlot, InlineIcon]] = {
-    MappingSlot.GREEN_SHORT: InlineIcon.PRESS,
-    MappingSlot.GREEN_DOUBLE: InlineIcon.DOUBLE_PRESS,
-    MappingSlot.GREEN_LONG: InlineIcon.HOLD,
-    MappingSlot.RED_SHORT: InlineIcon.PRESS,
-    MappingSlot.RED_DOUBLE: InlineIcon.DOUBLE_PRESS,
-    MappingSlot.RED_LONG: InlineIcon.HOLD,
-}
 
 
 class View(ABC, Generic[ActionIdT, ViewIdT, CommandT]):
@@ -78,7 +68,7 @@ class View(ABC, Generic[ActionIdT, ViewIdT, CommandT]):
         if slot is None:
             return None
         action = self.actions()[self._controls[slot]]
-        return Hint(action.label, _SLOT_ICONS[slot]) if action.enabled else None
+        return Hint(action.label, slot) if action.enabled else None
 
     def _bound_to(self, slots: Iterable[MappingSlot]) -> ActionIdT | None:
         return next((self._controls[slot] for slot in slots if slot in self._controls), None)

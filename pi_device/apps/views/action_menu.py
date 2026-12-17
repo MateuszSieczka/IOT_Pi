@@ -1,16 +1,14 @@
-from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Final, Generic
 
+from pi_device.apps.base import INPUT_SYMBOLS
 from pi_device.apps.views.action import Action, ActionIdT, Actions, CommandT, Reaction
 from pi_device.apps.views.menu import MenuAction
 from pi_device.apps.views.navigation import ChooseApp, ViewIdT
 from pi_device.apps.views.view import Controls, View
-from pi_device.ui.icons import InlineIcon
-from pi_device.ui.layout import Element, ListBox, ListRow, Symbol
+from pi_device.ui.layout import Element, ListBox, ListRow
 from pi_device.ui.selectable_list import SelectableList
-from pi_device.ui.theme import COLOR_GREEN, COLOR_RED, COLOR_TEXT
 from shared.controls import APP_MENU_SLOT, MappingSlot
 
 # Opens the menu in every app made of views, so views cannot use this input themselves.
@@ -24,19 +22,6 @@ _CONTROLS: Final[Controls[MenuAction]] = {
     ACTION_MENU_SLOT: MenuAction.CLOSE,
     MappingSlot.RED_SHORT: MenuAction.CLOSE,
     MappingSlot.RED_DOUBLE: MenuAction.CLOSE,
-}
-
-# The color tells which button, the shape how: a dot is a press, a capsule is a hold.
-_INPUT_SYMBOLS: Final[Mapping[MappingSlot, Symbol]] = {
-    MappingSlot.GREEN_SHORT: Symbol(InlineIcon.PRESS, COLOR_GREEN),
-    MappingSlot.GREEN_DOUBLE: Symbol(InlineIcon.DOUBLE_PRESS, COLOR_GREEN),
-    MappingSlot.GREEN_LONG: Symbol(InlineIcon.HOLD, COLOR_GREEN),
-    MappingSlot.RED_SHORT: Symbol(InlineIcon.PRESS, COLOR_RED),
-    MappingSlot.RED_DOUBLE: Symbol(InlineIcon.DOUBLE_PRESS, COLOR_RED),
-    MappingSlot.RED_LONG: Symbol(InlineIcon.HOLD, COLOR_RED),
-    MappingSlot.ENCODER_ROTATE: Symbol(InlineIcon.TURN, COLOR_TEXT),
-    MappingSlot.ENCODER_ROTATE_CW: Symbol(InlineIcon.TURN_RIGHT, COLOR_TEXT),
-    MappingSlot.ENCODER_ROTATE_CCW: Symbol(InlineIcon.TURN_LEFT, COLOR_TEXT),
 }
 
 
@@ -102,7 +87,7 @@ class ActionMenu(View[MenuAction, ViewIdT, CommandT]):
         return ListBox(
             title="Actions",
             rows=tuple(
-                ListRow(item.label, symbol=_INPUT_SYMBOLS[item.slot] if item.slot else None)
+                ListRow(item.label, symbol=INPUT_SYMBOLS[item.slot] if item.slot else None)
                 for item in self._items.items
             ),
             selected_index=self._items.selected_index,

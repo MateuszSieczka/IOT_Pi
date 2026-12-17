@@ -1,27 +1,43 @@
 from abc import ABC, abstractmethod
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Final
 
 from pi_device.color import RgbColor
 from pi_device.input_events import InputEvent
 from pi_device.ui.icons import Icon, InlineIcon
-from pi_device.ui.layout import Element
-from pi_device.ui.theme import COLOR_TEXT
+from pi_device.ui.layout import Element, Symbol
+from pi_device.ui.theme import COLOR_GREEN, COLOR_RED, COLOR_TEXT
+from shared.completeness import require_all
+from shared.controls import APP_MENU_SLOT, MappingSlot
 from shared.mqtt_client import MqttPublisher, MqttRoute
 from shared.mqtt_topics import PiOwner
 from shared.profile_protocol import Profile
 from shared.protocol import AppMode, FeedbackPayload
 
+# The color tells which button, the shape how: a dot is a press, a capsule is a hold.
+INPUT_SYMBOLS: Final[Mapping[MappingSlot, Symbol]] = {
+    MappingSlot.GREEN_SHORT: Symbol(InlineIcon.PRESS, COLOR_GREEN),
+    MappingSlot.GREEN_DOUBLE: Symbol(InlineIcon.DOUBLE_PRESS, COLOR_GREEN),
+    MappingSlot.GREEN_LONG: Symbol(InlineIcon.HOLD, COLOR_GREEN),
+    MappingSlot.RED_SHORT: Symbol(InlineIcon.PRESS, COLOR_RED),
+    MappingSlot.RED_DOUBLE: Symbol(InlineIcon.DOUBLE_PRESS, COLOR_RED),
+    MappingSlot.RED_LONG: Symbol(InlineIcon.HOLD, COLOR_RED),
+    MappingSlot.ENCODER_ROTATE: Symbol(InlineIcon.TURN, COLOR_TEXT),
+    MappingSlot.ENCODER_ROTATE_CW: Symbol(InlineIcon.TURN_RIGHT, COLOR_TEXT),
+    MappingSlot.ENCODER_ROTATE_CCW: Symbol(InlineIcon.TURN_LEFT, COLOR_TEXT),
+}
+require_all(INPUT_SYMBOLS, MappingSlot, "input symbols")
+
 
 @dataclass(frozen=True, slots=True)
 class Hint:
     text: str
-    icon: InlineIcon = InlineIcon.PRESS
+    slot: MappingSlot
 
 
 # Hint for views where the red button only opens the app menu.
-APP_MENU_HINT: Final[Hint] = Hint("Apps", InlineIcon.HOLD)
+APP_MENU_HINT: Final[Hint] = Hint("Apps", APP_MENU_SLOT)
 
 
 @dataclass(frozen=True, slots=True)

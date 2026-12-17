@@ -17,6 +17,10 @@ class Symbol:
     def width(self) -> int:
         return load_icon(self.icon).width
 
+    @property
+    def height(self) -> int:
+        return load_icon(self.icon).height
+
 
 def paint_symbol(draw: ImageDraw, symbol: Symbol, x: int, top: int, bottom: int) -> None:
     """Draw the symbol at x, halfway between the top and bottom of the line."""

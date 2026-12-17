@@ -15,6 +15,10 @@ class Label(Element):
     text: Text
     gap: int = 2
 
+    @property
+    def height(self) -> int:
+        return max(self.text.height, self.symbol.height)
+
     def create_painter(self) -> "LabelPainter":
         return LabelPainter()
 

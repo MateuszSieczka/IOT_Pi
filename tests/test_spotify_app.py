@@ -38,6 +38,7 @@ from pi_device.spotify.models import (
     SpotifyVolumeDeltaCmd,
 )
 from pi_device.ui.layout import Column, Element, ListBox, StatusLine, Text
+from shared.controls import MappingSlot
 from shared.protocol import Mood
 
 # Devices are reachable only from the action menu of the Now Playing view
@@ -127,12 +128,14 @@ def spotify() -> SpotifyHarness:
 def test_now_playing_shows_track_volume_mood_and_device(spotify: SpotifyHarness) -> None:
     assert spotify.texts == ["Dawid Podsiadło", "Nie ma fal", "60%", "Chill"]
     assert spotify.app.get_status_text(spotify.ctx) == "Desktop PC"
-    assert spotify.hints == Hints(green=Hint("Pause"), red=Hint("Lists"))
+    assert spotify.hints == Hints(
+        green=Hint("Pause", MappingSlot.GREEN_SHORT), red=Hint("Lists", MappingSlot.RED_SHORT)
+    )
     badge = spotify.app.get_status_badge(spotify.ctx)
     assert badge is not None and badge.text == "♪"
 
     spotify.receive(replace(PLAYING, status=SpotifyStatus.PAUSED))
-    assert spotify.hints.green == Hint("Play")
+    assert spotify.hints.green == Hint("Play", MappingSlot.GREEN_SHORT)
     assert spotify.app.get_status_badge(spotify.ctx) is None
 
 
@@ -182,13 +185,16 @@ def test_volume_is_previewed_until_spotify_answers(spotify: SpotifyHarness) -> N
         (
             SpotifyStatus.UNLINKED,
             "Spotify",
-            Hints(green=Hint("Login"), red=APP_MENU_HINT),
+            Hints(green=Hint("Login", MappingSlot.GREEN_SHORT), red=APP_MENU_HINT),
             SpotifyRequestLoginCmd(),
         ),
         (
             SpotifyStatus.NO_DEVICES,
             "No device",
-            Hints(green=Hint("Open PC"), red=Hint("Lists")),
+            Hints(
+                green=Hint("Open PC", MappingSlot.GREEN_SHORT),
+                red=Hint("Lists", MappingSlot.RED_SHORT),
+            ),
             SpotifyLaunchOnPcCmd(),
         ),
     ],
@@ -241,7 +247,7 @@ def test_nothing_can_be_played_while_playlists_are_loading(spotify: SpotifyHarne
     spotify.send(RED)
     spotify.receive(SpotifyPlaylists(loading=True))
     assert spotify.texts == ["Playlists", "Loading..."]
-    assert spotify.hints == Hints(red=Hint("Back"))
+    assert spotify.hints == Hints(red=Hint("Back", MappingSlot.RED_SHORT))
     assert spotify.send(EncoderEvent(delta=1), GREEN) == []
     assert spotify.view() == ViewId.PLAYLISTS
 
@@ -307,7 +313,9 @@ def test_device_choice_opens_by_itself_and_closes_after_playback_starts(
     spotify.receive(CHOOSE_DEVICE)
     assert spotify.view() == ViewId.DEVICES
     assert spotify.texts[0] == "Choose device"
-    assert spotify.hints == Hints(green=Hint("Select"), red=Hint("Cancel"))
+    assert spotify.hints == Hints(
+        green=Hint("Select", MappingSlot.GREEN_SHORT), red=Hint("Cancel", MappingSlot.RED_SHORT)
+    )
 
     assert spotify.send(GREEN) == [SpotifySelectDeviceCmd(device_id="pc")]
     assert spotify.view() == ViewId.DEVICES
