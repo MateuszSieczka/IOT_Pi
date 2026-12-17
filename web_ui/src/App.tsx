@@ -1,117 +1,88 @@
 import { useState } from "react";
 
-import { AppsPanel } from "./components/AppsPanel";
-import { AutomationsPanel } from "./components/AutomationsPanel";
-import { GizmoOffline } from "./components/GizmoOffline";
-import { MappingsPanel } from "./components/MappingsPanel";
+import "./App.css";
+import { MacrosSection } from "./components/MacrosSection";
 import { ProfilesPanel } from "./components/ProfilesPanel";
+import { type Section, Sidebar } from "./components/Sidebar";
 import { SpotifyPanel } from "./components/SpotifyPanel";
-import { StatusBar } from "./components/StatusBar";
 import { useGizmoViewModel } from "./viewmodels/useGizmoViewModel";
-
-type Tab = "mappings" | "profiles" | "apps" | "automations" | "spotify";
-
-const NEEDS_PROFILES: ReadonlySet<Tab> = new Set(["mappings", "profiles", "automations"]);
 
 export function App() {
   const vm = useGizmoViewModel();
-  const [tab, setTab] = useState<Tab>("mappings");
+  const [section, setSection] = useState<Section>("profiles");
   const gizmoOnline = vm.status?.pi_online ?? false;
-  const profilesUnavailable = tab === "profiles" ? !gizmoOnline || !vm.profiles : !vm.profiles;
 
   return (
-    <div className="container">
-      <h1>Gizmo Control Panel</h1>
-
-      {vm.error && (
-        <div className="error">
-          {vm.error}{" "}
-          <button type="button" onClick={vm.clearError}>
-            Dismiss
-          </button>
-        </div>
-      )}
-
-      <StatusBar
+    <div className="shell">
+      <Sidebar
+        section={section}
+        onSelectSection={setSection}
         status={vm.status}
         lastRfidUid={vm.lastRfidUid}
+        spotifyAccount={vm.spotifyAccount}
         onSaveBroker={vm.saveBroker}
       />
 
-      <div className="tabs">
-        {(["mappings", "profiles", "apps", "automations", "spotify"] as const).map((t) => (
-          <button
-            key={t}
-            type="button"
-            className={tab === t ? "active" : ""}
-            onClick={() => setTab(t)}
-          >
-            {t}
-          </button>
-        ))}
-      </div>
+      <main className="workspace">
+        <div className="workspace-inner">
+          {vm.error && (
+            <div className="banner banner--error" role="alert">
+              <span>{vm.error}</span>
+              <button type="button" className="btn btn--ghost btn--sm" onClick={vm.clearError}>
+                Dismiss
+              </button>
+            </div>
+          )}
 
-      {vm.loading ? (
-        <p>Loading...</p>
-      ) : (
-        <>
-          {profilesUnavailable && NEEDS_PROFILES.has(tab) && (
-            <GizmoOffline title="Profiles">
-              Profiles are kept on Gizmo, and macros belong to them. Turn it on to edit them here.
-            </GizmoOffline>
+          {vm.loading ? (
+            <div className="empty-state">Loading…</div>
+          ) : (
+            <>
+              {section === "profiles" && (
+                <ProfilesPanel
+                  gizmoOnline={gizmoOnline}
+                  profiles={vm.profiles}
+                  mappings={vm.mappings}
+                  automations={vm.automations}
+                  lastRfidUid={vm.lastRfidUid}
+                  onSave={vm.saveProfile}
+                  onActivate={vm.activateProfile}
+                  onDelete={vm.deleteProfile}
+                />
+              )}
+
+              {section === "macros" && (
+                <MacrosSection
+                  profiles={vm.profiles}
+                  apps={vm.apps}
+                  mappings={vm.mappings}
+                  automations={vm.automations}
+                  activeProcess={vm.status?.active_process ?? null}
+                  onCreateApp={vm.createApp}
+                  onUpdateApp={vm.updateApp}
+                  onDeleteApp={vm.deleteApp}
+                  onCreateMapping={vm.createMapping}
+                  onUpdateMapping={vm.updateMapping}
+                  onDeleteMapping={vm.deleteMapping}
+                  onCreateAutomation={vm.createAutomation}
+                  onUpdateAutomation={vm.updateAutomation}
+                  onDeleteAutomation={vm.deleteAutomation}
+                />
+              )}
+
+              {section === "spotify" && (
+                <SpotifyPanel
+                  gizmoOnline={gizmoOnline}
+                  account={vm.spotifyAccount}
+                  onConnect={vm.connectSpotify}
+                  onDisconnect={vm.disconnectSpotify}
+                  onRemove={vm.removeSpotifyAccount}
+                />
+              )}
+            </>
           )}
-          {tab === "mappings" && vm.profiles && (
-            <MappingsPanel
-              profiles={vm.profiles.profiles}
-              apps={vm.apps}
-              mappings={vm.mappings}
-              onCreate={vm.createMapping}
-              onUpdate={vm.updateMapping}
-              onDelete={vm.deleteMapping}
-            />
-          )}
-          {tab === "profiles" && gizmoOnline && vm.profiles && (
-            <ProfilesPanel
-              profiles={vm.profiles}
-              mappings={vm.mappings}
-              automations={vm.automations}
-              lastRfidUid={vm.lastRfidUid}
-              onSave={vm.saveProfile}
-              onActivate={vm.activateProfile}
-              onDelete={vm.deleteProfile}
-            />
-          )}
-          {tab === "apps" && (
-            <AppsPanel
-              apps={vm.apps}
-              mappings={vm.mappings}
-              activeProcess={vm.status?.active_process ?? null}
-              onCreate={vm.createApp}
-              onUpdate={vm.updateApp}
-              onDelete={vm.deleteApp}
-            />
-          )}
-          {tab === "automations" && vm.profiles && (
-            <AutomationsPanel
-              profiles={vm.profiles.profiles}
-              apps={vm.apps}
-              automations={vm.automations}
-              onCreate={vm.createAutomation}
-              onUpdate={vm.updateAutomation}
-              onDelete={vm.deleteAutomation}
-            />
-          )}
-          {tab === "spotify" && (
-            <SpotifyPanel
-              gizmoOnline={vm.status?.pi_online ?? false}
-              account={vm.spotifyAccount}
-              onConnect={vm.connectSpotify}
-              onDisconnect={vm.disconnectSpotify}
-              onRemove={vm.removeSpotifyAccount}
-            />
-          )}
-        </>
-      )}
+        </div>
+      </main>
     </div>
   );
 }

@@ -18,12 +18,16 @@ export function DeleteButton({ alsoDeletes, disabled = false, onDelete }: Props)
 
   if (confirming && alsoDeletes) {
     return (
-      <span>
-        Also deletes {alsoDeletes}.{" "}
-        <button type="button" onClick={() => void handleConfirm()}>
-          Delete all
-        </button>{" "}
-        <button type="button" onClick={() => setConfirming(false)}>
+      <span className="confirm-inline">
+        <span>Deletes {alsoDeletes}.</span>
+        <button
+          type="button"
+          className="btn btn--danger btn--sm"
+          onClick={() => void handleConfirm()}
+        >
+          Confirm
+        </button>
+        <button type="button" className="btn btn--ghost btn--sm" onClick={() => setConfirming(false)}>
           Cancel
         </button>
       </span>
@@ -32,6 +36,7 @@ export function DeleteButton({ alsoDeletes, disabled = false, onDelete }: Props)
   return (
     <button
       type="button"
+      className="btn btn--ghost btn--sm"
       disabled={disabled}
       onClick={() => (alsoDeletes ? setConfirming(true) : void onDelete())}
     >

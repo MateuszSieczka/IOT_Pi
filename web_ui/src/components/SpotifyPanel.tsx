@@ -5,7 +5,7 @@ import { GizmoOffline } from "./GizmoOffline";
 
 const STATE_LABELS: Record<SpotifyAccountState, string> = {
   disconnected: "Not connected",
-  login_expired: "Login expired, connect again",
+  login_expired: "Login expired",
   connected: "Connected",
 };
 
@@ -24,24 +24,34 @@ export function SpotifyPanel({
   onDisconnect,
   onRemove,
 }: Props) {
-  if (!gizmoOnline || !account) {
-    return (
-      <GizmoOffline title="Spotify account">
-        The account is kept on Gizmo. Turn it on to manage the account here.
-      </GizmoOffline>
-    );
-  }
   return (
-    <AccountSection
-      account={account}
-      onConnect={onConnect}
-      onDisconnect={onDisconnect}
-      onRemove={onRemove}
-    />
+    <div className="stack">
+      <header className="page-header">
+        <div>
+          <h1 className="page-title">Spotify</h1>
+          <p className="page-subtitle">
+            Playback, recommendations, and listening history run directly on Gizmo.
+          </p>
+        </div>
+      </header>
+
+      {!gizmoOnline || !account ? (
+        <GizmoOffline title="Spotify account">
+          The Spotify account is stored on Gizmo. Turn it on to connect or manage it here.
+        </GizmoOffline>
+      ) : (
+        <AccountCard
+          account={account}
+          onConnect={onConnect}
+          onDisconnect={onDisconnect}
+          onRemove={onRemove}
+        />
+      )}
+    </div>
   );
 }
 
-function AccountSection({
+function AccountCard({
   account,
   onConnect,
   onDisconnect,
@@ -49,6 +59,16 @@ function AccountSection({
 }: Omit<Props, "gizmoOnline" | "account"> & { account: SpotifyAccount }) {
   const [confirmingRemoval, setConfirmingRemoval] = useState(false);
   const connected = account.state === "connected";
+  const badgeClass = connected
+    ? "badge--ok"
+    : account.state === "login_expired"
+      ? "badge--warn"
+      : "badge--off";
+  const dotClass = connected
+    ? "dot--green"
+    : account.state === "login_expired"
+      ? "dot--amber"
+      : "dot--red";
 
   const handleRemove = async () => {
     if (await onRemove()) {
@@ -57,56 +77,74 @@ function AccountSection({
   };
 
   return (
-    <section>
-      <h2>Spotify account</h2>
-      <p>
-        <span className={connected ? "badge-ok" : "badge-off"}>{STATE_LABELS[account.state]}</span>
-        {account.display_name && (
-          <>
-            {" "}
-            as <strong>{account.display_name}</strong>
-          </>
-        )}
-        {account.simulated && " (simulated account, started with --spotify-mock)"}
-      </p>
-      {account.login_valid_until && (
-        <p>
-          Spotify will ask you to log in again after{" "}
-          {new Date(account.login_valid_until).toLocaleDateString()}.
-        </p>
-      )}
+    <section className="card">
+      <div className="card-head">
+        <div>
+          <h2 className="card-title">
+            {account.display_name ? account.display_name : "Spotify account"}
+          </h2>
+          {account.simulated && (
+            <p className="card-desc">Simulated account (started with --spotify-mock)</p>
+          )}
+          {account.login_valid_until && (
+            <p className="card-desc">
+              Login valid until {new Date(account.login_valid_until).toLocaleDateString()}.
+            </p>
+          )}
+        </div>
+        <span className={`badge ${badgeClass}`}>
+          <span className={`dot ${dotClass}`} />
+          {STATE_LABELS[account.state]}
+        </span>
+      </div>
 
       {connected ? (
         <div className="row">
-          <button type="button" onClick={() => void onDisconnect()}>
+          <button type="button" className="btn" onClick={() => void onDisconnect()}>
             Disconnect
           </button>
-          <button type="button" onClick={() => setConfirmingRemoval(true)}>
-            Remove account...
+          <button
+            type="button"
+            className="btn btn--ghost"
+            onClick={() => setConfirmingRemoval(true)}
+          >
+            Remove account…
           </button>
         </div>
       ) : (
-        <div className="row">
-          <button type="button" onClick={() => void onConnect()}>
-            Connect
-          </button>
-          <span>
-            The login page opens in your web browser. Controlling the music needs Spotify Premium.
-          </span>
+        <div className="stack">
+          <p className="muted" style={{ margin: 0 }}>
+            {account.state === "login_expired"
+              ? "Your session expired. Sign in again to restore playback on Gizmo."
+              : "Opens the Spotify sign-in page in your browser. Playback control requires Spotify Premium."}
+          </p>
+          <div>
+            <button type="button" className="btn btn--primary" onClick={() => void onConnect()}>
+              Connect Spotify
+            </button>
+          </div>
         </div>
       )}
 
       {connected && confirmingRemoval && (
-        <div className="error">
+        <div className="confirm-box">
           <p>
-            This logs you out and deletes everything Gizmo has learned about your listening. It
-            cannot be undone. To only log out, use Disconnect.
+            This signs you out and permanently deletes everything Gizmo has learned about your
+            listening history. To only sign out, use Disconnect instead.
           </p>
           <div className="row">
-            <button type="button" onClick={() => void handleRemove()}>
+            <button
+              type="button"
+              className="btn btn--danger btn--sm"
+              onClick={() => void handleRemove()}
+            >
               Remove account
             </button>
-            <button type="button" onClick={() => setConfirmingRemoval(false)}>
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              onClick={() => setConfirmingRemoval(false)}
+            >
               Cancel
             </button>
           </div>

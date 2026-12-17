@@ -10,6 +10,7 @@ import type {
 } from "../types/api";
 import { MAPPING_SLOT_GROUPS, MAPPING_SLOT_LABELS } from "../types/labels";
 import { StepEditor } from "./StepEditor";
+import { StepSummary } from "./StepSummary";
 
 interface Props {
   profiles: Profile[];
@@ -18,6 +19,12 @@ interface Props {
   onCreate: (input: MappingInput) => Promise<boolean>;
   onUpdate: (id: number, input: MappingInput) => Promise<boolean>;
   onDelete: (id: number) => Promise<boolean>;
+}
+
+function slotDotClass(slot: MappingSlot): string {
+  if (slot.startsWith("green:")) return "dot--green";
+  if (slot.startsWith("red:")) return "dot--red";
+  return "";
 }
 
 export function MappingsPanel({ profiles, apps, mappings, onCreate, onUpdate, onDelete }: Props) {
@@ -82,11 +89,10 @@ export function MappingsPanel({ profiles, apps, mappings, onCreate, onUpdate, on
   const filtered = mappings.filter((m) => m.profile_id === profileId && m.app_id === appId);
 
   return (
-    <section>
-      <h2>Mappings & Macros</h2>
-      <div className="row">
-        <label>
-          Profile:{" "}
+    <div className="stack">
+      <div className="filter-bar">
+        <label className="field">
+          <span className="field-label">Profile</span>
           <select
             value={profileId}
             onChange={(e) => showOther(() => setProfileId(e.target.value))}
@@ -98,8 +104,9 @@ export function MappingsPanel({ profiles, apps, mappings, onCreate, onUpdate, on
             ))}
           </select>
         </label>
-        <label>
-          App:{" "}
+
+        <label className="field">
+          <span className="field-label">Application</span>
           <select
             value={appId}
             onChange={(e) => showOther(() => setAppId(Number(e.target.value)))}
@@ -113,68 +120,107 @@ export function MappingsPanel({ profiles, apps, mappings, onCreate, onUpdate, on
         </label>
       </div>
 
-      <form className="box" onSubmit={(e) => void handleSubmit(e)}>
-        <div className="row">
-          <select value={slot} onChange={(e) => setSlot(e.target.value as MappingSlot)}>
-            {MAPPING_SLOT_GROUPS.map((group) => (
-              <optgroup key={group.label} label={group.label}>
-                {group.slots.map((slotVal) => (
-                  <option key={slotVal} value={slotVal}>
-                    {MAPPING_SLOT_LABELS[slotVal]}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-          <input
-            placeholder="OLED hint label"
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-          />
-          <button type="submit">{editingId === null ? "Add mapping" : "Save mapping"}</button>
-          {editingId !== null && (
-            <button type="button" onClick={resetForm}>
-              Cancel
-            </button>
-          )}
-        </div>
-        <StepEditor steps={steps} apps={apps} onChange={setSteps} />
-      </form>
+      <section className="card card--flush">
+        {filtered.length === 0 ? (
+          <div className="empty-state">
+            No mappings for this profile and app — inherits from Desktop (<code>*</code>).
+          </div>
+        ) : (
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Input</th>
+                <th>OLED hint</th>
+                <th>Steps</th>
+                <th className="th-actions">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((m) => (
+                <tr key={m.id} className={editingId === m.id ? "is-editing" : ""}>
+                  <td>
+                    <span className="slot-cell">
+                      <span className={`dot ${slotDotClass(m.slot)}`} />
+                      {MAPPING_SLOT_LABELS[m.slot]}
+                    </span>
+                  </td>
+                  <td>
+                    {m.label ? <span className="code-pill">{m.label}</span> : <span className="subtle">—</span>}
+                  </td>
+                  <td>
+                    <StepSummary steps={m.steps} apps={apps} />
+                  </td>
+                  <td>
+                    <div className="cell-actions">
+                      <button
+                        type="button"
+                        className="btn btn--ghost btn--sm"
+                        onClick={() => startEdit(m)}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--ghost btn--sm"
+                        onClick={() => void onDelete(m.id)}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
 
-      <table>
-        <thead>
-          <tr>
-            <th>Slot</th>
-            <th>Label</th>
-            <th>Steps</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {filtered.map((m) => (
-            <tr key={m.id}>
-              <td>{MAPPING_SLOT_LABELS[m.slot]}</td>
-              <td>{m.label}</td>
-              <td>
-                <code>{JSON.stringify(m.steps)}</code>
-              </td>
-              <td>
-                <button type="button" onClick={() => startEdit(m)}>
-                  Edit
-                </button>{" "}
-                <button type="button" onClick={() => void onDelete(m.id)}>
-                  Delete
-                </button>
-              </td>
-            </tr>
-          ))}
-          {filtered.length === 0 && (
-            <tr>
-              <td colSpan={4}>No mappings for this profile/app (inherits '*' fallback).</td>
-            </tr>
-          )}
-        </tbody>
-      </table>
-    </section>
+      <section className="card">
+        <div className="card-head">
+          <h2 className="card-title">{editingId === null ? "Add mapping" : "Edit mapping"}</h2>
+        </div>
+
+        <form className="stack" onSubmit={(e) => void handleSubmit(e)}>
+          <div className="form-grid">
+            <label className="field">
+              <span className="field-label">Input slot</span>
+              <select value={slot} onChange={(e) => setSlot(e.target.value as MappingSlot)}>
+                {MAPPING_SLOT_GROUPS.map((group) => (
+                  <optgroup key={group.label} label={group.label}>
+                    {group.slots.map((slotVal) => (
+                      <option key={slotVal} value={slotVal}>
+                        {MAPPING_SLOT_LABELS[slotVal]}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </label>
+
+            <label className="field field--grow">
+              <span className="field-label">OLED hint label</span>
+              <input
+                placeholder="Short label on Gizmo screen (e.g. Play, Mute)"
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+              />
+            </label>
+          </div>
+
+          <StepEditor steps={steps} apps={apps} onChange={setSteps} />
+
+          <div className="row">
+            <button type="submit" className="btn btn--primary">
+              {editingId === null ? "Add mapping" : "Save mapping"}
+            </button>
+            {editingId !== null && (
+              <button type="button" className="btn btn--ghost" onClick={resetForm}>
+                Cancel
+              </button>
+            )}
+          </div>
+        </form>
+      </section>
+    </div>
   );
 }

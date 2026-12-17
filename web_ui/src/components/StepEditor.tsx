@@ -6,7 +6,9 @@ import {
   type StepOf,
   templatesOf,
 } from "../types/stepTemplates";
+import { PlusIcon } from "./Icons";
 import { KeyRecorder } from "./KeyRecorder";
+import "./StepEditor.css";
 
 interface Props {
   steps: ActionStep[];
@@ -40,10 +42,10 @@ export function StepEditor({ steps, apps, onChange }: Props) {
   };
 
   return (
-    <div>
+    <div className="step-editor">
       {steps.map((step, idx) => (
-        <div className="row" key={idx}>
-          <span>#{idx + 1}</span>
+        <div className="step-row" key={idx}>
+          <span className="step-index">{idx + 1}.</span>
           <select
             value={step.plugin}
             onChange={(e) => replaceStep(idx, templatesOf(e.target.value as PluginName)[0])}
@@ -68,14 +70,23 @@ export function StepEditor({ steps, apps, onChange }: Props) {
 
           <StepParamsInput step={step} apps={apps} onChange={(next) => replaceStep(idx, next)} />
 
-          <button type="button" onClick={() => removeStep(idx)} disabled={steps.length <= 1}>
-            x
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm step-remove"
+            title="Remove step"
+            onClick={() => removeStep(idx)}
+            disabled={steps.length <= 1}
+          >
+            ×
           </button>
         </div>
       ))}
-      <button type="button" onClick={addStep}>
-        + Add step
-      </button>
+      <div>
+        <button type="button" className="btn btn--sm" onClick={addStep}>
+          <PlusIcon />
+          Add step
+        </button>
+      </div>
     </div>
   );
 }
@@ -102,8 +113,8 @@ function StepParamsInput({
 
 function DelayParamsInput({ step, onChange }: ParamsProps<StepOf<"delay">>) {
   return (
-    <label>
-      ms:{" "}
+    <label className="row">
+      <span className="muted">ms</span>
       <input
         type="number"
         size={6}
@@ -138,7 +149,7 @@ function KeyboardParamsInput({ step, onChange }: ParamsProps<StepOf<"keyboard">>
     case "text":
       return (
         <input
-          placeholder="text to type"
+          placeholder="Text to type"
           value={step.params.text}
           onChange={(e) => onChange({ ...step, params: { text: e.target.value } })}
         />
@@ -243,7 +254,7 @@ function AudioParamsInput({
         />
       )}
       {step.action === "set_mute" && (
-        <label>
+        <label className="checkbox-label">
           <input
             type="checkbox"
             checked={step.params.muted}
@@ -254,7 +265,7 @@ function AudioParamsInput({
               })
             }
           />
-          muted
+          Muted
         </label>
       )}
     </>

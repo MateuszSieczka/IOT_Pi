@@ -1,0 +1,195 @@
+import { useEffect, useState } from "react";
+
+import type { DaemonStatus, PressureTrend, SpotifyAccount } from "../types/api";
+import { CardIcon, GizmoMark, MusicIcon, SettingsIcon, SlidersIcon } from "./Icons";
+import "./Sidebar.css";
+
+export type Section = "profiles" | "macros" | "spotify";
+
+const TREND_ARROW: Record<PressureTrend, string> = {
+  falling: "↓",
+  stable: "→",
+  rising: "↑",
+};
+
+interface Props {
+  section: Section;
+  onSelectSection: (section: Section) => void;
+  status: DaemonStatus | null;
+  lastRfidUid: string | null;
+  spotifyAccount: SpotifyAccount | null;
+  onSaveBroker: (host: string, port: number) => Promise<boolean>;
+}
+
+export function Sidebar({
+  section,
+  onSelectSection,
+  status,
+  lastRfidUid,
+  spotifyAccount,
+  onSaveBroker,
+}: Props) {
+  const [editingBroker, setEditingBroker] = useState(false);
+  const [host, setHost] = useState(status?.broker_host ?? "");
+  const [port, setPort] = useState(status ? String(status.broker_port) : "");
+
+  useEffect(() => {
+    if (status) {
+      setHost(status.broker_host);
+      setPort(String(status.broker_port));
+    }
+  }, [status?.broker_host, status?.broker_port]);
+
+  const handleBrokerSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (await onSaveBroker(host.trim(), Number(port))) {
+      setEditingBroker(false);
+    }
+  };
+
+  const piOnline = status?.pi_online ?? false;
+  const mqttConnected = status?.mqtt_connected ?? false;
+  const spotifyConnected = spotifyAccount?.state === "connected";
+
+  return (
+    <aside className="sidebar">
+      <div className="brand">
+        <div className="brand-id">
+          <GizmoMark />
+          <span>Gizmo</span>
+        </div>
+        <span className={`badge ${piOnline ? "badge--ok" : "badge--off"}`}>
+          <span className={`dot ${piOnline ? "dot--green" : "dot--red"}`} />
+          {piOnline ? status?.pi_mode : "Offline"}
+        </span>
+      </div>
+
+      <nav className="nav" aria-label="Main sections">
+        <button
+          type="button"
+          className={`nav-item ${section === "profiles" ? "is-active" : ""}`}
+          onClick={() => onSelectSection("profiles")}
+        >
+          <CardIcon />
+          <span className="nav-item-label">Profiles</span>
+          {status?.active_profile && (
+            <span className="nav-item-meta">{status.active_profile}</span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          className={`nav-item ${section === "macros" ? "is-active" : ""}`}
+          onClick={() => onSelectSection("macros")}
+        >
+          <SlidersIcon />
+          <span className="nav-item-label">Macros</span>
+        </button>
+
+        <button
+          type="button"
+          className={`nav-item ${section === "spotify" ? "is-active" : ""}`}
+          onClick={() => onSelectSection("spotify")}
+        >
+          <MusicIcon />
+          <span className="nav-item-label">Spotify</span>
+          {piOnline && spotifyAccount && (
+            <span
+              className={`dot ${spotifyConnected ? "dot--green" : spotifyAccount.state === "login_expired" ? "dot--amber" : ""}`}
+            />
+          )}
+        </button>
+      </nav>
+
+      <div className="sidebar-footer">
+        <div className="telemetry">
+          <div className="telemetry-row">
+            <span className="telemetry-label">Active</span>
+            <span className="telemetry-value" title={status?.active_process ?? "*"}>
+              <strong>{status?.active_profile ?? "—"}</strong> / {status?.active_app ?? "—"}
+            </span>
+          </div>
+
+          {lastRfidUid && (
+            <div className="telemetry-row">
+              <span className="telemetry-label">Last RFID</span>
+              <span className="telemetry-value mono">{lastRfidUid}</span>
+            </div>
+          )}
+
+          {status?.environment && (
+            <div className="telemetry-row">
+              <span className="telemetry-label">Desk</span>
+              <span className="telemetry-value">
+                {status.environment.temperature_c.toFixed(1)}°C ·{" "}
+                {Math.round(status.environment.humidity_pct)}% ·{" "}
+                {Math.round(status.environment.pressure_hpa)}
+                {status.vibe ? ` ${TREND_ARROW[status.vibe.pressure_trend]}` : ""}
+              </span>
+            </div>
+          )}
+
+          {status?.vibe && (
+            <div className="telemetry-row">
+              <span className="telemetry-label">Vibe</span>
+              <span className="telemetry-value" title={status.vibe.reason}>
+                <strong>{status.vibe.mood}</strong>
+              </span>
+            </div>
+          )}
+        </div>
+
+        <div className="broker-card">
+          <div className="broker-summary">
+            <span className="broker-endpoint" title={mqttConnected ? "MQTT connected" : "MQTT disconnected"}>
+              <span className={`dot ${mqttConnected ? "dot--green" : "dot--red"}`} />
+              <span>
+                {status ? `${status.broker_host}:${status.broker_port}` : "Connecting…"}
+              </span>
+            </span>
+            <button
+              type="button"
+              className="btn btn--ghost btn--icon"
+              title="Broker settings"
+              aria-expanded={editingBroker}
+              onClick={() => setEditingBroker((open) => !open)}
+            >
+              <SettingsIcon />
+            </button>
+          </div>
+
+          {editingBroker && (
+            <form className="broker-form" onSubmit={(e) => void handleBrokerSubmit(e)}>
+              <div className="broker-fields">
+                <input
+                  required
+                  aria-label="RPi Broker IP"
+                  placeholder="192.168.1.50"
+                  value={host}
+                  onChange={(e) => setHost(e.target.value)}
+                />
+                <input
+                  required
+                  aria-label="Port"
+                  type="number"
+                  min={1}
+                  max={65535}
+                  value={port}
+                  onChange={(e) => setPort(e.target.value)}
+                />
+              </div>
+              <div className="broker-actions">
+                <a className="text-link" href="/docs" target="_blank" rel="noreferrer">
+                  OpenAPI Docs
+                </a>
+                <button type="submit" className="btn btn--primary btn--sm">
+                  Connect
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      </div>
+    </aside>
+  );
+}

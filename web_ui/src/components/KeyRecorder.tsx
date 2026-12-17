@@ -121,12 +121,14 @@ export function KeyRecorder(props: Props) {
   }, [recording, props]);
 
   const displayValue =
-    props.mode === "tap" ? props.value || "(none)" : props.value.join(" + ") || "(none)";
+    props.mode === "tap" ? props.value || "none" : props.value.join(" + ") || "none";
 
   return (
     <>
-      <code>{recording ? "Press key..." : displayValue}</code>
-      <button type="button" onClick={() => setRecording((r) => !r)}>
+      <span className={`key-readout ${recording ? "is-recording" : ""}`}>
+        {recording ? "Press key…" : displayValue}
+      </span>
+      <button type="button" className="btn btn--sm" onClick={() => setRecording((r) => !r)}>
         {recording ? "Cancel" : "Record"}
       </button>
 
@@ -137,7 +139,7 @@ export function KeyRecorder(props: Props) {
             if (e.target.value) props.onChange(e.target.value);
           }}
         >
-          <option value="">Special key...</option>
+          <option value="">Special key…</option>
           {TAP_PRESETS.map((k) => (
             <option key={k} value={k}>
               {k}
@@ -152,7 +154,7 @@ export function KeyRecorder(props: Props) {
             if (preset) props.onChange([...preset.keys]);
           }}
         >
-          <option value="">Browser-blocked combo...</option>
+          <option value="">Preset combo…</option>
           {COMBO_PRESETS.map((p) => (
             <option key={p.label} value={p.label}>
               {p.label}

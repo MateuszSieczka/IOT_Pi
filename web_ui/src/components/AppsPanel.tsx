@@ -33,6 +33,7 @@ export function AppsPanel({ apps, mappings, activeProcess, onCreate, onUpdate, o
   };
 
   const editsGlobal = apps.some((a) => a.id === editingId && a.process_name === GLOBAL_PROCESS);
+  const canUseActive = Boolean(activeProcess && activeProcess !== GLOBAL_PROCESS && !editsGlobal);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,70 +49,104 @@ export function AppsPanel({ apps, mappings, activeProcess, onCreate, onUpdate, o
   };
 
   return (
-    <section>
-      <h2>Applications</h2>
-      <form className="row" onSubmit={(e) => void handleSubmit(e)}>
-        <input
-          required
-          disabled={editsGlobal}
-          placeholder="process_name (e.g. code.exe)"
-          value={processName}
-          onChange={(e) => setProcessName(e.target.value)}
-        />
-        <input
-          required
-          placeholder="Display name (e.g. VS Code)"
-          value={displayName}
-          onChange={(e) => setDisplayName(e.target.value)}
-        />
-        <button
-          type="button"
-          disabled={!activeProcess || activeProcess === GLOBAL_PROCESS || editsGlobal}
-          onClick={() => activeProcess && setProcessName(activeProcess)}
-        >
-          Use active process
-        </button>
-        <button type="submit">{editingId === null ? "Add" : "Save"}</button>
-        {editingId !== null && (
-          <button type="button" onClick={reset}>
-            Cancel
-          </button>
-        )}
-      </form>
-
-      <table>
-        <thead>
-          <tr>
-            <th>ID</th>
-            <th>Process</th>
-            <th>Display Name</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {apps.map((a) => (
-            <tr key={a.id}>
-              <td>{a.id}</td>
-              <td>
-                <code>{a.process_name}</code>
-              </td>
-              <td>{a.display_name}</td>
-              <td>
-                <button type="button" onClick={() => startEdit(a)}>
-                  Edit
-                </button>{" "}
-                <DeleteButton
-                  alsoDeletes={describeCounts({
-                    mapping: mappings.filter((m) => m.app_id === a.id).length,
-                  })}
-                  disabled={a.process_name === GLOBAL_PROCESS}
-                  onDelete={() => onDelete(a.id)}
-                />
-              </td>
+    <div className="stack">
+      <section className="card card--flush">
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th>Application</th>
+              <th>Process</th>
+              <th>Mappings</th>
+              <th className="th-actions">Actions</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </section>
+          </thead>
+          <tbody>
+            {apps.map((a) => {
+              const count = mappings.filter((m) => m.app_id === a.id).length;
+              const isGlobal = a.process_name === GLOBAL_PROCESS;
+              return (
+                <tr key={a.id} className={editingId === a.id ? "is-editing" : ""}>
+                  <td>
+                    <span className="row">
+                      <strong>{a.display_name}</strong>
+                      {isGlobal && <span className="badge">Fallback</span>}
+                    </span>
+                  </td>
+                  <td>
+                    <span className="code-pill">{a.process_name}</span>
+                  </td>
+                  <td className="muted">{count > 0 ? count : "—"}</td>
+                  <td>
+                    <div className="cell-actions">
+                      <button
+                        type="button"
+                        className="btn btn--ghost btn--sm"
+                        onClick={() => startEdit(a)}
+                      >
+                        Edit
+                      </button>
+                      <DeleteButton
+                        alsoDeletes={describeCounts({ mapping: count })}
+                        disabled={isGlobal}
+                        onDelete={() => onDelete(a.id)}
+                      />
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </section>
+
+      <section className="card">
+        <div className="card-head">
+          <h2 className="card-title">{editingId === null ? "Add application" : "Edit application"}</h2>
+        </div>
+
+        <form className="form-grid" onSubmit={(e) => void handleSubmit(e)}>
+          <label className="field field--grow">
+            <span className="field-label">Process name</span>
+            <input
+              required
+              className="mono"
+              disabled={editsGlobal}
+              placeholder="e.g. code.exe"
+              value={processName}
+              onChange={(e) => setProcessName(e.target.value)}
+            />
+          </label>
+
+          <label className="field field--grow">
+            <span className="field-label">Display name</span>
+            <input
+              required
+              placeholder="e.g. VS Code"
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+            />
+          </label>
+
+          <button
+            type="button"
+            className="btn"
+            disabled={!canUseActive}
+            onClick={() => activeProcess && setProcessName(activeProcess)}
+          >
+            {canUseActive ? `Use ${activeProcess}` : "Use active window"}
+          </button>
+
+          <button type="submit" className="btn btn--primary">
+            {editingId === null ? "Add" : "Save"}
+          </button>
+
+          {editingId !== null && (
+            <button type="button" className="btn btn--ghost" onClick={reset}>
+              Cancel
+            </button>
+          )}
+        </form>
+      </section>
+    </div>
   );
 }
