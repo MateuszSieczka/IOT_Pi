@@ -27,10 +27,14 @@ class DeviceStatus(StrEnum):
 
 
 class PayloadModel(BaseModel):
+    """Frozen base for events and state snapshots."""
+
     model_config = ConfigDict(frozen=True)
 
 
 class StrictPayloadModel(PayloadModel):
+    """Frozen base for commands; rejects unknown fields."""
+
     model_config = ConfigDict(frozen=True, extra="forbid")
 
 
@@ -42,19 +46,27 @@ class RfidPayload(PayloadModel):
 
 
 class ButtonInputPayload(PayloadModel):
+    """Button press sent by Gizmo to PC in APP mode."""
+
     button: ButtonControl
     gesture: ButtonGesture
 
 
 class EncoderInputPayload(PayloadModel):
+    """Rotary encoder delta sent by Gizmo to PC in APP mode."""
+
     delta: int
 
 
 class ModePayload(PayloadModel):
+    """Active Gizmo app mode announced by Pi to PC."""
+
     mode: AppMode
 
 
 class AppStatePayload(PayloadModel):
+    """Active PC app and OLED control hints sent by PC to Gizmo."""
+
     app_name: str
     process_name: str
     green_hint: str = ""
@@ -63,12 +75,16 @@ class AppStatePayload(PayloadModel):
 
 
 class FeedbackPayload(PayloadModel):
+    """Short status toast sent by PC to Gizmo's OLED."""
+
     text: str
     ok: bool = True
     duration_ms: int = 1200
 
 
 class StatusPayload(PayloadModel):
+    """Online/offline presence announced by Pi or PC (also via MQTT LWT)."""
+
     status: DeviceStatus
 
 

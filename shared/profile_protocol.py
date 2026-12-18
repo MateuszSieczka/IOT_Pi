@@ -52,6 +52,8 @@ class SaveProfileCmd(StrictPayloadModel):
 
 
 class DeleteProfileCmd(StrictPayloadModel):
+    """Delete the profile with this id from Gizmo."""
+
     action: Literal[ProfileAction.DELETE] = ProfileAction.DELETE
     profile_id: UUID
 
