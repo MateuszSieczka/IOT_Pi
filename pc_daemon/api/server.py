@@ -52,6 +52,13 @@ def create_app(deps: ApiDeps, static_dir: Path | None = DEFAULT_STATIC_DIR) -> F
         @app.get("/", include_in_schema=False)
         def serve_index() -> FileResponse:
             return FileResponse(index_file)
+
+        favicon_file = static_dir / "favicon.svg"
+        if favicon_file.is_file():
+
+            @app.get("/favicon.svg", include_in_schema=False)
+            def serve_favicon() -> FileResponse:
+                return FileResponse(favicon_file, media_type="image/svg+xml")
     else:
 
         @app.get("/", include_in_schema=False)
