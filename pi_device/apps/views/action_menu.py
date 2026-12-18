@@ -3,7 +3,14 @@ from enum import StrEnum
 from typing import Any, Final, Generic
 
 from pi_device.apps.base import INPUT_SYMBOLS
-from pi_device.apps.views.action import Action, ActionIdT, Actions, CommandT, Reaction
+from pi_device.apps.views.action import (
+    Action,
+    ActionIdT,
+    Actions,
+    CommandT,
+    Reaction,
+    RotaryAction,
+)
 from pi_device.apps.views.menu import MenuAction
 from pi_device.apps.views.navigation import ChooseApp, ViewIdT
 from pi_device.apps.views.view import Controls, View
@@ -61,11 +68,11 @@ class ActionMenu(View[MenuAction, ViewIdT, CommandT]):
     def actions(self) -> Actions[MenuAction, ViewIdT, CommandT]:
         return {
             MenuAction.CONFIRM: Action("OK", self._perform_selected),
-            MenuAction.SCROLL: Action("Scroll", self._scroll),
+            MenuAction.SCROLL: RotaryAction("Scroll", self._scroll),
             MenuAction.CLOSE: Action("Back", self._close),
         }
 
-    def _perform_selected(self, _movement: int) -> Reaction[ViewIdT, CommandT]:
+    def _perform_selected(self) -> Reaction[ViewIdT, CommandT]:
         view, selected = self._view, self._items.selected
         self.close()
         if selected.action_id is SystemAction.CHOOSE_APP:
@@ -76,7 +83,7 @@ class ActionMenu(View[MenuAction, ViewIdT, CommandT]):
         self._items.move(movement)
         return Reaction()
 
-    def _close(self, _movement: int) -> Reaction[ViewIdT, CommandT]:
+    def _close(self) -> Reaction[ViewIdT, CommandT]:
         self.close()
         return Reaction()
 

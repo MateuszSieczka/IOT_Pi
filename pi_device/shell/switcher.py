@@ -1,7 +1,15 @@
 from typing import Final, Never
 
 from pi_device.apps.base import GizmoApp
-from pi_device.apps.views import Action, Actions, Controls, MenuAction, Reaction, View
+from pi_device.apps.views import (
+    Action,
+    Actions,
+    Controls,
+    MenuAction,
+    Reaction,
+    RotaryAction,
+    View,
+)
 from pi_device.ui.layout import Align, Carousel, Column, Element, Overflow, Text, Tile
 from shared.controls import MappingSlot
 from shared.protocol import AppMode
@@ -42,11 +50,11 @@ class AppSwitcher(View[MenuAction, Never, AppMode]):
     def actions(self) -> Actions[MenuAction, Never, AppMode]:
         return {
             MenuAction.CONFIRM: Action("OK", self._choose_selected),
-            MenuAction.SCROLL: Action("Scroll", self._scroll),
+            MenuAction.SCROLL: RotaryAction("Scroll", self._scroll),
             MenuAction.CLOSE: Action("Back", self._close),
         }
 
-    def _choose_selected(self, _movement: int) -> Reaction[Never, AppMode]:
+    def _choose_selected(self) -> Reaction[Never, AppMode]:
         self._open = False
         return Reaction(command=self.selected_mode)
 
@@ -56,7 +64,7 @@ class AppSwitcher(View[MenuAction, Never, AppMode]):
         self._selected_index = (self._selected_index + step) % len(self._apps)
         return Reaction()
 
-    def _close(self, _movement: int) -> Reaction[Never, AppMode]:
+    def _close(self) -> Reaction[Never, AppMode]:
         self._open = False
         return Reaction()
 

@@ -15,6 +15,7 @@ from pi_device.apps.views import (
     Navigator,
     Open,
     Reaction,
+    RotaryAction,
     View,
     ViewApp,
     react,
@@ -52,16 +53,22 @@ class RecordingView(View[ActionId, Page, str]):
         self.opened += 1
 
     def actions(self) -> Actions[ActionId, Page, str]:
-        effects: dict[ActionId, Effect[Page, str]] = {
+        discrete: dict[ActionId, Effect[Page, str]] = {
             ActionId.OPEN_LIST: react(navigate=Open(Page.LIST)),
             ActionId.OPEN_DETAILS: react(navigate=Open(Page.DETAILS)),
             ActionId.BACK: react(navigate=Back()),
             ActionId.GO_HOME: react("left", GoHome()),
-            ActionId.TURN: lambda movement: Reaction(command=f"turn {movement}"),
         }
         return {
-            action_id: Action(action_id.value, effect, enabled=action_id not in self.impossible)
-            for action_id, effect in effects.items()
+            **{
+                action_id: Action(action_id.value, effect, enabled=action_id not in self.impossible)
+                for action_id, effect in discrete.items()
+            },
+            ActionId.TURN: RotaryAction(
+                ActionId.TURN.value,
+                lambda movement: Reaction(command=f"turn {movement}"),
+                enabled=ActionId.TURN not in self.impossible,
+            ),
         }
 
     def compose(self) -> Element:

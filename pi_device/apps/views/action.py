@@ -17,13 +17,13 @@ class Reaction(Generic[ViewIdT, CommandT]):
     navigate: Navigation[ViewIdT] | None = None
 
 
-# Receives the encoder movement, which is 0 for a button and for the action menu.
-Effect: TypeAlias = Callable[[int], Reaction[ViewIdT, CommandT]]
+Effect: TypeAlias = Callable[[], Reaction[ViewIdT, CommandT]]
+RotaryEffect: TypeAlias = Callable[[int], Reaction[ViewIdT, CommandT]]
 
 
 @dataclass(frozen=True, slots=True)
 class Action(Generic[ViewIdT, CommandT]):
-    """Something the user can do in a view: its name on the screen and what it does.
+    """Discrete action triggered by a button, directional turn, or the action menu.
 
     A disabled action is not possible at the moment: it has no hint, is missing from the action
     menu and does nothing.
@@ -34,7 +34,17 @@ class Action(Generic[ViewIdT, CommandT]):
     enabled: bool = True
 
 
-Actions: TypeAlias = Mapping[ActionIdT, Action[ViewIdT, CommandT]]
+@dataclass(frozen=True, slots=True)
+class RotaryAction(Generic[ViewIdT, CommandT]):
+    """Continuous action driven by encoder steps; shown as a hint in the action menu."""
+
+    label: str
+    effect: RotaryEffect[ViewIdT, CommandT]
+    enabled: bool = True
+
+
+ViewAction: TypeAlias = Action[ViewIdT, CommandT] | RotaryAction[ViewIdT, CommandT]
+Actions: TypeAlias = Mapping[ActionIdT, ViewAction[ViewIdT, CommandT]]
 
 
 def react(
@@ -42,4 +52,4 @@ def react(
 ) -> Effect[ViewIdT, CommandT]:
     """Return the effect of an action that always causes the same reaction."""
     reaction = Reaction(command, navigate)
-    return lambda _movement: reaction
+    return lambda: reaction

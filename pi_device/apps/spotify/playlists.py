@@ -1,6 +1,6 @@
 from pi_device.apps.spotify.controls import PLAYLISTS_CONTROLS, PlaylistsAction
 from pi_device.apps.spotify.view import SpotifyActions, SpotifyReaction, SpotifyView
-from pi_device.apps.views import Action, Back, GoHome, react
+from pi_device.apps.views import Action, Back, GoHome, RotaryAction, react
 from pi_device.spotify.models import (
     SpotifyPlaylist,
     SpotifyPlaylists,
@@ -35,13 +35,13 @@ class PlaylistsView(SpotifyView[PlaylistsAction]):
                 "Play", self._play_selected, enabled=not self._playlists.is_empty
             ),
             PlaylistsAction.BACK: Action("Back", react(navigate=Back())),
-            PlaylistsAction.SCROLL: Action("Scroll", self._scroll),
+            PlaylistsAction.SCROLL: RotaryAction("Scroll", self._scroll),
             PlaylistsAction.REFRESH: Action(
                 "Refresh", react(SpotifyRefreshPlaylistsCmd()), enabled=not self._content.loading
             ),
         }
 
-    def _play_selected(self, _movement: int) -> SpotifyReaction:
+    def _play_selected(self) -> SpotifyReaction:
         return SpotifyReaction(
             command=SpotifyPlayPlaylistCmd(self._playlists.selected.uri), navigate=GoHome()
         )

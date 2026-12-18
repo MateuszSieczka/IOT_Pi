@@ -1,6 +1,6 @@
 from pi_device.apps.spotify.controls import DEVICES_CONTROLS, DevicesAction
 from pi_device.apps.spotify.view import SpotifyActions, SpotifyReaction, SpotifyView
-from pi_device.apps.views import Action, Back, GoHome, react
+from pi_device.apps.views import Action, Back, GoHome, RotaryAction, react
 from pi_device.spotify.models import (
     SpotifyCancelPendingCmd,
     SpotifyDevice,
@@ -41,10 +41,10 @@ class DevicesView(SpotifyView[DevicesAction]):
                 "Cancel" if waits else "Back",
                 react(SpotifyCancelPendingCmd() if waits else None, Back()),
             ),
-            DevicesAction.SCROLL: Action("Scroll", self._scroll),
+            DevicesAction.SCROLL: RotaryAction("Scroll", self._scroll),
         }
 
-    def _use_selected(self, _movement: int) -> SpotifyReaction:
+    def _use_selected(self) -> SpotifyReaction:
         # While playback waits, the app closes this view once the player reports the new state.
         return SpotifyReaction(
             command=SpotifySelectDeviceCmd(self._devices.selected.id),

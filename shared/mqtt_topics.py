@@ -82,7 +82,7 @@ _pc = _TopicFactory[PcOwner]()
 
 
 class PiTopics:
-    """MQTT topics published by Raspberry Pi (any peer may subscribe to a subset)."""
+    """MQTT topics published by Raspberry Pi."""
 
     RFID: Final = _pi("gizmo/in/rfid", RfidPayload)
     PROFILES: Final = _pi("gizmo/in/profiles", ProfilesPayload, qos=1, retain=True)
@@ -103,7 +103,7 @@ class PiTopics:
 
 
 class PcTopics:
-    """MQTT topics published by PC daemon (any peer may subscribe to a subset)."""
+    """MQTT topics published by PC daemon."""
 
     APP_STATE: Final = _pc("gizmo/out/app/state", AppStatePayload, retain=True)
     PROFILE_CMD: Final = _pc.from_adapter(

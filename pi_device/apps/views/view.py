@@ -3,7 +3,14 @@ from collections.abc import Iterable, Mapping
 from typing import Generic, TypeAlias
 
 from pi_device.apps.base import APP_MENU_HINT, Hint, Hints
-from pi_device.apps.views.action import ActionIdT, Actions, CommandT, Reaction
+from pi_device.apps.views.action import (
+    Action,
+    ActionIdT,
+    Actions,
+    CommandT,
+    Reaction,
+    RotaryAction,
+)
 from pi_device.apps.views.navigation import ViewIdT
 from pi_device.input_events import ButtonEvent, EncoderEvent, InputEvent
 from pi_device.ui.layout import Element
@@ -40,19 +47,29 @@ class View(ABC, Generic[ActionIdT, ViewIdT, CommandT]):
         require_all(self.actions(), self._action_ids, f"actions in {type(self).__name__}")
 
     def on_input(self, event: InputEvent) -> Reaction[ViewIdT, CommandT]:
-        movement = 0
-        slots: tuple[MappingSlot, ...] = ()
         match event:
             case ButtonEvent(button=button, gesture=gesture):
-                slots = (MappingSlot.from_button(button, gesture),)
-            case EncoderEvent(delta=movement):
-                slots = MappingSlot.from_rotation(movement)
-        action_id = self._bound_to(slots)
-        return self.perform(action_id, movement) if action_id is not None else Reaction()
+                action_id = self._bound_to((MappingSlot.from_button(button, gesture),))
+                return self.perform(action_id) if action_id is not None else Reaction()
+            case EncoderEvent(delta=delta):
+                action_id = self._bound_to(MappingSlot.from_rotation(delta))
+                return self.turn(action_id, delta) if action_id is not None else Reaction()
+            case _:
+                return Reaction()
 
-    def perform(self, action_id: ActionIdT, movement: int = 0) -> Reaction[ViewIdT, CommandT]:
+    def perform(self, action_id: ActionIdT) -> Reaction[ViewIdT, CommandT]:
         action = self.actions()[action_id]
-        return action.effect(movement) if action.enabled else Reaction()
+        if not action.enabled or not isinstance(action, Action):
+            return Reaction()
+        return action.effect()
+
+    def turn(self, action_id: ActionIdT, delta: int) -> Reaction[ViewIdT, CommandT]:
+        action = self.actions()[action_id]
+        if not action.enabled:
+            return Reaction()
+        if isinstance(action, RotaryAction):
+            return action.effect(delta)
+        return action.effect()
 
     def get_hints(self) -> Hints:
         actions = self.actions()

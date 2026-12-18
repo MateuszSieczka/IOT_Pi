@@ -6,7 +6,7 @@ from pi_device.apps.spotify.view import (
     SpotifyView,
     ViewId,
 )
-from pi_device.apps.views import Action, Open, react
+from pi_device.apps.views import Action, Open, RotaryAction, react
 from pi_device.spotify.models import (
     VOLUME_STEP_PCT,
     SpotifyNextCmd,
@@ -58,7 +58,7 @@ class NowPlayingView(SpotifyView[NowPlayingAction]):
             ),
             NowPlayingAction.NEXT: Action("Next", react(SpotifyNextCmd())),
             NowPlayingAction.PREVIOUS: Action("Previous", react(SpotifyPreviousCmd())),
-            NowPlayingAction.CHANGE_VOLUME: Action(
+            NowPlayingAction.CHANGE_VOLUME: RotaryAction(
                 "Volume", self._change_volume, enabled=has_volume
             ),
             NowPlayingAction.OPEN_PLAYLISTS: Action("Lists", OPEN_PLAYLISTS),
@@ -66,8 +66,6 @@ class NowPlayingView(SpotifyView[NowPlayingAction]):
         }
 
     def _change_volume(self, movement: int) -> SpotifyReaction:
-        if movement == 0:
-            return SpotifyReaction()
         self._unconfirmed_volume_delta += movement
         return SpotifyReaction(command=SpotifyVolumeDeltaCmd(delta=movement))
 
