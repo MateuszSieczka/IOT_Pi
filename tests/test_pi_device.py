@@ -199,6 +199,7 @@ class FakeBme280:
         self.humidity = 48.712
         self.fails = False
         self.calibrations = 0
+        self.closes = 0
 
     def load_calibration_params(self, bus: object, address: int) -> object:
         self.calibrations += 1
@@ -210,22 +211,22 @@ class FakeBme280:
         return self
 
     def close(self) -> None:
-        pass
+        self.closes += 1
 
 
 def test_sensor_is_calibrated_again_only_after_an_error() -> None:
     chip = FakeBme280(temperature=21.456)
-    sensor = Bme280Sensor(bus=1, address=0x76, i2c=chip, driver=chip)
+    sensor = Bme280Sensor(address=0x76, open_bus=lambda: chip, driver=chip)
     expected = EnvironmentPayload(temperature_c=21.46, pressure_hpa=1013.25, humidity_pct=48.71)
     assert [sensor.read(), sensor.read()] == [expected, expected]
-    assert chip.calibrations == 1
+    assert (chip.calibrations, chip.closes) == (1, 0)
 
     chip.fails = True
     with pytest.raises(OSError, match="I2C bus error"):
         sensor.read()
     chip.fails = False
     assert sensor.read() == expected
-    assert chip.calibrations == 2
+    assert (chip.calibrations, chip.closes) == (2, 1)
 
 
 def test_poller_skips_failed_readings() -> None:

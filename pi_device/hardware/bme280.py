@@ -1,5 +1,7 @@
 import threading
-from typing import Protocol
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Protocol, Self
 
 from pi_device.hardware.base import EnvironmentSensorBackend
 from shared.protocol import EnvironmentPayload
@@ -28,32 +30,41 @@ class _Bme280Driver(Protocol):
     ) -> _Bme280Sample: ...
 
 
+@dataclass(frozen=True, slots=True)
+class _Connection:
+    bus: _ClosableBus
+    calibration: object
+
+
 class Bme280Sensor(EnvironmentSensorBackend):
     """I2C BME280 ambient sensor backend powered by RPi.bme280 + smbus2."""
 
     def __init__(
         self,
-        bus: int,
         address: int,
-        *,
-        i2c: _ClosableBus | None = None,
-        driver: _Bme280Driver | None = None,
+        open_bus: Callable[[], _ClosableBus],
+        driver: _Bme280Driver,
     ) -> None:
-        self._bus_number = bus
         self._address = address
-        self._i2c: _ClosableBus | None = i2c
-        self._owns_bus = i2c is None
-        self._driver: _Bme280Driver | None = driver
-        self._calibration: object | None = None
+        self._open_bus = open_bus
+        self._driver = driver
+        self._connection: _Connection | None = None
         self._lock = threading.Lock()
+
+    @classmethod
+    def on_i2c(cls, bus: int, address: int) -> Self:
+        import bme280
+        from smbus2 import SMBus
+
+        return cls(address=address, open_bus=lambda: SMBus(bus), driver=bme280)
 
     def read(self) -> EnvironmentPayload:
         with self._lock:
             try:
-                bus, driver, cal = self._ensure_initialized()
-                sample = driver.sample(bus, self._address, cal)
+                conn = self._connect()
+                sample = self._driver.sample(conn.bus, self._address, conn.calibration)
             except OSError:
-                self._reset_locked()
+                self._disconnect()
                 raise
             return EnvironmentPayload(
                 temperature_c=round(float(sample.temperature), 2),
@@ -63,25 +74,22 @@ class Bme280Sensor(EnvironmentSensorBackend):
 
     def close(self) -> None:
         with self._lock:
-            self._reset_locked()
+            self._disconnect()
 
-    def _ensure_initialized(self) -> tuple[_ClosableBus, _Bme280Driver, object]:
-        if self._driver is None:
-            import bme280
-
-            self._driver = bme280
-        if self._i2c is None:
-            from smbus2 import SMBus
-
-            self._i2c = SMBus(self._bus_number)
-        if self._calibration is None:
-            self._calibration = self._driver.load_calibration_params(self._i2c, self._address)
-        return self._i2c, self._driver, self._calibration
-
-    def _reset_locked(self) -> None:
-        self._calibration = None
-        if self._owns_bus and self._i2c is not None:
+    def _connect(self) -> _Connection:
+        if self._connection is None:
+            bus = self._open_bus()
             try:
-                self._i2c.close()
+                calibration = self._driver.load_calibration_params(bus, self._address)
+            except BaseException:
+                bus.close()
+                raise
+            self._connection = _Connection(bus, calibration)
+        return self._connection
+
+    def _disconnect(self) -> None:
+        if self._connection is not None:
+            try:
+                self._connection.bus.close()
             finally:
-                self._i2c = None
+                self._connection = None

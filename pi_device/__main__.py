@@ -51,7 +51,7 @@ class PiApplication:
 
             display = SSD1331Display(cfg.pins)
             inputs = RpiInputBackend(cfg.pins)
-            env_sensor = Bme280Sensor(bus=cfg.bme280_bus, address=cfg.bme280_address)
+            env_sensor = Bme280Sensor.on_i2c(bus=cfg.bme280_bus, address=cfg.bme280_address)
 
         self._display = display
         self._env_sensor = env_sensor
