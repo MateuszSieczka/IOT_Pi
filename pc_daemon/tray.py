@@ -1,17 +1,31 @@
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Final
 
 import pystray
 from PIL import Image
 
 from pc_daemon.engine import RuntimeStatus
+from pc_daemon.models import ConnectionState
 from pc_daemon.paths import tray_icon_path
+from shared.completeness import require_all
 
 # Windows refuses a longer one.
 TOOLTIP_MAX_LENGTH: Final[int] = 127
 
 # Shown until Gizmo tells which profile is active.
 NO_PROFILE: Final[str] = "No profile"
+
+_STATE_LABELS: Final[Mapping[ConnectionState, str]] = {
+    ConnectionState.CONNECTING: "Connecting",
+    ConnectionState.BROKER_OFFLINE: "Broker offline",
+    ConnectionState.GIZMO_OFFLINE: "Gizmo offline",
+    ConnectionState.ONLINE: "Connected",
+}
+require_all(_STATE_LABELS, ConnectionState, "tray connection state labels")
+
+
+def _state_label(state: ConnectionState) -> str:
+    return _STATE_LABELS[state]
 
 
 def _load_tray_icon(*, connected: bool) -> Image.Image:
@@ -29,7 +43,7 @@ class TrayController:
     ) -> None:
         self._on_open_ui = on_open_ui
         self._on_quit = on_quit
-        self._connected = False
+        self._connection_state = ConnectionState.CONNECTING
         self._pi_online = False
         self._profile = NO_PROFILE
         self._app = "Desktop"
@@ -66,17 +80,17 @@ class TrayController:
         if status.pi_online != self._pi_online:
             self._icon.icon = self._online_icon if status.pi_online else self._offline_icon
         self._pi_online = status.pi_online
-        self._connected = status.mqtt_connected
+        self._connection_state = status.connection_state
         self._profile = status.active_profile or NO_PROFILE
         self._app = status.active_app
-        state = "Connected" if status.mqtt_connected else "Disconnected"
+        state = _state_label(status.connection_state)
         title = f"Gizmo ({state}) - {self._profile} / {self._app}"
         self._icon.title = title[:TOOLTIP_MAX_LENGTH]
         if self._icon.visible:
             self._icon.update_menu()
 
     def _status_text(self, _item: pystray.MenuItem) -> str:
-        return f"MQTT: {'Connected' if self._connected else 'Disconnected'}"
+        return f"Status: {_state_label(self._connection_state)}"
 
     def _context_text(self, _item: pystray.MenuItem) -> str:
         return f"{self._profile} | {self._app}"

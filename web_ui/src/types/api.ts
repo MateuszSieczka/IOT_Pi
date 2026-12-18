@@ -14,6 +14,7 @@ export type ActionStep = Schemas["MappingOut"]["steps"][number];
 export type PluginName = ActionStep["plugin"];
 
 export type BrokerSettings = Schemas["BrokerSettingsDTO"];
+export type ConnectionState = Schemas["ConnectionState"];
 export type AppMode = Schemas["AppMode"];
 export type Mood = Schemas["Mood"];
 export type PressureTrend = Schemas["PressureTrend"];
@@ -31,8 +32,17 @@ export type MappingSlot = MappingInput["slot"];
 export type Automation = Schemas["AutomationOut"];
 export type AutomationInput = Schemas["AutomationIn"];
 
+export type SocketState = "connecting" | "open" | "reconnecting";
+
+export interface LiveSnapshot {
+  status: DaemonStatus;
+  profiles: Profiles | null;
+  spotify_account: SpotifyAccount | null;
+}
+
 /** WebSocket messages are not part of OpenAPI, but carry the same types. */
 export type WsMessage =
+  | { event: "snapshot"; data: LiveSnapshot }
   | { event: "status"; data: DaemonStatus }
   | { event: "rfid"; data: { uid: string } }
   | { event: "profiles"; data: Profiles }

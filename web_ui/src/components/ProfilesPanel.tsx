@@ -7,6 +7,7 @@ import "./ProfilesPanel.css";
 
 interface Props {
   profiles: Profiles | null;
+  connecting?: boolean;
   mappings: Mapping[];
   automations: Automation[];
   lastRfidUid: string | null;
@@ -16,6 +17,7 @@ interface Props {
 
 export function ProfilesPanel({
   profiles,
+  connecting = false,
   mappings,
   automations,
   lastRfidUid,
@@ -34,7 +36,7 @@ export function ProfilesPanel({
       </header>
 
       {!profiles ? (
-        <GizmoOffline title="Profiles & Cards">
+        <GizmoOffline title="Profiles & Cards" connecting={connecting}>
           Profiles and RFID cards are kept on Gizmo. Turn it on to view or edit them here.
         </GizmoOffline>
       ) : (

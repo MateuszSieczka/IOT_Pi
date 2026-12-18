@@ -499,6 +499,17 @@
         "title": "ComboParams",
         "type": "object"
       },
+      "ConnectionState": {
+        "description": "High-level PC-to-Gizmo link state reported to the UI and tray.",
+        "enum": [
+          "connecting",
+          "broker_offline",
+          "gizmo_offline",
+          "online"
+        ],
+        "title": "ConnectionState",
+        "type": "string"
+      },
       "DelaySleepStep": {
         "additionalProperties": false,
         "properties": {
@@ -1197,6 +1208,9 @@
             "title": "Broker Port",
             "type": "integer"
           },
+          "connection_state": {
+            "$ref": "#/components/schemas/ConnectionState"
+          },
           "environment": {
             "anyOf": [
               {
@@ -1241,6 +1255,7 @@
           }
         },
         "required": [
+          "connection_state",
           "mqtt_connected",
           "pi_online",
           "pi_mode",

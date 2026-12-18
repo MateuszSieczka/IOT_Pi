@@ -3,8 +3,16 @@ import threading
 import pytest
 from fake_pc import Pc
 
-from pc_daemon.engine import ActiveWindowEvent, CallbackEvent, MqttConnectionEvent, ReloadDbEvent
-from pc_daemon.models import AppData, AutomationData, TriggerType
+from pc_daemon.engine import (
+    ActiveWindowEvent,
+    BrokerChangedEvent,
+    CallbackEvent,
+    DaemonEngine,
+    MqttConnectionEvent,
+    ReloadDbEvent,
+    RuntimeStatus,
+)
+from pc_daemon.models import AppData, AutomationData, ConnectionState, TriggerType
 from pc_daemon.steps import (
     AudioSetMuteStep,
     KeyboardComboStep,
@@ -20,10 +28,12 @@ from shared.protocol import (
     ButtonControl,
     ButtonGesture,
     ButtonInputPayload,
+    DeviceStatus,
     EncoderInputPayload,
     FeedbackPayload,
     ModePayload,
     RfidPayload,
+    StatusPayload,
 )
 
 GREEN = ButtonInputPayload(button=ButtonControl.GREEN, gesture=ButtonGesture.SHORT)
@@ -120,3 +130,77 @@ def test_error_in_one_event_does_not_stop_the_engine(pc: Pc) -> None:
     pc.engine.post(CallbackEvent(reached.set))
     assert reached.wait(timeout=5.0)
     pc.engine.stop()
+
+
+def test_connection_state_absorbs_transient_drops_and_retained_bursts(pc: Pc) -> None:
+    now = [0.0]
+    reported: list[RuntimeStatus] = []
+    engine = DaemonEngine(
+        snapshot=pc.database.reload_snapshot(),
+        reload_snapshot=pc.database.reload_snapshot,
+        dispatcher=pc.dispatcher,
+        publisher=pc.publisher,
+        on_status_change=reported.append,
+        clock=lambda: now[0],
+        initial_connect_timeout_s=3.0,
+        retained_settle_s=0.25,
+        disconnect_grace_s=1.5,
+    )
+    pi_status_route = next(r for r in engine.routes() if r.topic == PiTopics.STATUS)
+    mode_route = next(r for r in engine.routes() if r.topic == PiTopics.MODE)
+
+    # Initial connect waits briefly for retained Pi status instead of flashing Gizmo offline.
+    assert engine.get_status().connection_state == ConnectionState.CONNECTING
+    engine.handle_event(MqttConnectionEvent(connected=True))
+    assert engine.get_status().connection_state == ConnectionState.CONNECTING
+    assert reported == []
+
+    pi_status_route.dispatch(StatusPayload(status=DeviceStatus.ONLINE).model_dump_json())
+    assert engine.get_status().connection_state == ConnectionState.ONLINE
+    assert len(reported) == 1
+
+    # Duplicate mode or status payloads produce no redundant broadcasts.
+    mode_route.dispatch(ModePayload(mode=AppMode.APP).model_dump_json())
+    pi_status_route.dispatch(StatusPayload(status=DeviceStatus.ONLINE).model_dump_json())
+    assert len(reported) == 1
+
+    # Brief MQTT drop within grace period does not flicker offline.
+    now[0] = 10.0
+    engine.handle_event(MqttConnectionEvent(connected=False))
+    now[0] = 10.8
+    engine.tick()
+    assert engine.get_status().connection_state == ConnectionState.ONLINE
+    assert engine.get_status().pi_online is True
+    assert len(reported) == 1
+
+    # Reconnect and retained online within settle window keeps state steady.
+    engine.handle_event(MqttConnectionEvent(connected=True))
+    now[0] = 10.85
+    pi_status_route.dispatch(StatusPayload(status=DeviceStatus.ONLINE).model_dump_json())
+    assert len(reported) == 1
+
+    # Sustained MQTT drop past grace period transitions cleanly to broker_offline.
+    now[0] = 20.0
+    engine.handle_event(MqttConnectionEvent(connected=False))
+    now[0] = 21.5
+    engine.tick()
+    assert engine.get_status().connection_state == ConnectionState.BROKER_OFFLINE
+    assert engine.get_status().pi_online is False
+    assert len(reported) == 2
+
+    # Explicit broker switch enters connecting and settles to gizmo_offline if Pi stays absent.
+    now[0] = 30.0
+    engine.handle_event(BrokerChangedEvent())
+    assert engine.get_status().connection_state == ConnectionState.CONNECTING
+    engine.handle_event(MqttConnectionEvent(connected=True))
+    now[0] = 30.3
+    engine.tick()
+    assert engine.get_status().connection_state == ConnectionState.GIZMO_OFFLINE
+    assert engine.get_status().mqtt_connected is True
+    assert engine.get_status().pi_online is False
+
+    # Clean Pi offline signal after online transitions immediately without grace delay.
+    pi_status_route.dispatch(StatusPayload(status=DeviceStatus.ONLINE).model_dump_json())
+    assert engine.get_status().connection_state == ConnectionState.ONLINE
+    pi_status_route.dispatch(StatusPayload(status=DeviceStatus.OFFLINE).model_dump_json())
+    assert engine.get_status().connection_state == ConnectionState.GIZMO_OFFLINE

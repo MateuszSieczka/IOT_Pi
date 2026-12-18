@@ -27,6 +27,15 @@ class TriggerType(StrEnum):
     PROFILE_RESCAN = "profile:rescan"
 
 
+class ConnectionState(StrEnum):
+    """High-level PC-to-Gizmo link state reported to the UI and tray."""
+
+    CONNECTING = "connecting"
+    BROKER_OFFLINE = "broker_offline"
+    GIZMO_OFFLINE = "gizmo_offline"
+    ONLINE = "online"
+
+
 @dataclass(frozen=True, slots=True)
 class AppData:
     """Editable fields of an app, shared by new apps that do not have an id yet."""

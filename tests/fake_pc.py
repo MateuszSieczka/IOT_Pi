@@ -8,8 +8,16 @@ from fastapi.testclient import TestClient
 
 from pc_daemon.api import WsHub, create_app
 from pc_daemon.api.deps import ApiDeps
+from pc_daemon.api.routes import build_status_dto
+from pc_daemon.api.schemas import StatusWsMessage
 from pc_daemon.dispatcher import ActionDispatcher
-from pc_daemon.engine import CallbackEvent, DaemonEngine, ReloadDbEvent
+from pc_daemon.engine import (
+    BrokerChangedEvent,
+    CallbackEvent,
+    DaemonEngine,
+    ReloadDbEvent,
+    RuntimeStatus,
+)
 from pc_daemon.plugins.base import ActionPlugin, ExecutionContext, PluginRegistry
 from pc_daemon.profiles import RemoteProfiles
 from pc_daemon.services import ConfigServices
@@ -49,11 +57,13 @@ class Pc:
         plugins.register(self.keyboard)
         plugins.register(self.audio)
         self.dispatcher = ActionDispatcher(plugins, on_feedback=lambda _feedback: None)
+        self.ws_hub = WsHub()
         self.engine = DaemonEngine(
             snapshot=self.database.initialize(),
             reload_snapshot=self.database.reload_snapshot,
             dispatcher=self.dispatcher,
             publisher=self.publisher,
+            on_status_change=self._on_status_change,
         )
         self.profiles = RemoteProfiles(
             publisher=self.publisher,
@@ -69,7 +79,7 @@ class Pc:
         self.config = ConfigServices.create(
             self.database, self.profiles, on_changed=self._count_change
         )
-        deps = ApiDeps(
+        self._deps = ApiDeps(
             config=self.config,
             engine=self.engine,
             spotify=RemoteSpotifyAccount(
@@ -80,12 +90,12 @@ class Pc:
                 launch_spotify=lambda: None,
                 on_change=lambda _account: None,
             ),
-            ws_hub=WsHub(),
+            ws_hub=self.ws_hub,
             get_broker=lambda: self.broker,
             set_broker=self._set_broker,
             on_show_window=self._count_window,
         )
-        self.api = TestClient(create_app(deps, static_dir=None), base_url=API_URL)
+        self.api = TestClient(create_app(self._deps, static_dir=None), base_url=API_URL)
 
     def routes(self) -> tuple[MqttRoute[Any], ...]:
         return (*self.engine.routes(), *self.profiles.routes())
@@ -99,8 +109,12 @@ class Pc:
     def _count_window(self) -> None:
         self.windows_shown += 1
 
+    def _on_status_change(self, _status: RuntimeStatus) -> None:
+        self.ws_hub.publish_threadsafe(StatusWsMessage(data=build_status_dto(self._deps)))
+
     def _set_broker(self, host: str, port: int) -> None:
         self.broker = (host, port)
+        self.engine.handle_event(BrokerChangedEvent())
 
     def receive(self, topic: TopicSpec[PiOwner, PayloadT], payload: PayloadT) -> None:
         """Handle a message from Gizmo as it comes from MQTT, and finish the macros it started."""

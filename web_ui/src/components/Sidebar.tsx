@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { useTheme } from "../hooks/useTheme";
-import type { DaemonStatus, PressureTrend, SpotifyAccount } from "../types/api";
+import type { DaemonStatus, PressureTrend, SocketState, SpotifyAccount } from "../types/api";
 import { APP_MODE_LABELS, MOOD_LABELS } from "../types/labels";
 import {
   CardIcon,
@@ -26,6 +26,7 @@ interface Props {
   section: Section;
   onSelectSection: (section: Section) => void;
   status: DaemonStatus | null;
+  socketState: SocketState;
   lastRfidUid: string | null;
   spotifyAccount: SpotifyAccount | null;
   onSaveBroker: (host: string, port: number) => Promise<boolean>;
@@ -35,6 +36,7 @@ export function Sidebar({
   section,
   onSelectSection,
   status,
+  socketState,
   lastRfidUid,
   spotifyAccount,
   onSaveBroker,
@@ -58,10 +60,42 @@ export function Sidebar({
     }
   };
 
-  const piOnline = status?.pi_online ?? false;
-  const mqttConnected = status?.mqtt_connected ?? false;
+  const isReconnecting = socketState === "reconnecting";
+  const isConnecting =
+    socketState === "connecting" || status === null || status.connection_state === "connecting";
+  const piOnline = !isReconnecting && (status?.pi_online ?? false);
+  const mqttConnected = !isReconnecting && (status?.mqtt_connected ?? false);
   const activeProfile = piOnline ? status?.active_profile ?? null : null;
   const spotifyConnected = spotifyAccount?.state === "connected";
+
+  const statusBadgeClass = piOnline
+    ? "badge--ok"
+    : isReconnecting || isConnecting
+      ? "badge--warn"
+      : "badge--off";
+  const statusDotClass = piOnline
+    ? "dot--green"
+    : isReconnecting || isConnecting
+      ? "dot--amber"
+      : "dot--red";
+  const statusLabel = piOnline && status
+    ? APP_MODE_LABELS[status.pi_mode]
+    : isReconnecting
+      ? "Reconnecting…"
+      : isConnecting
+        ? "Connecting…"
+        : "Offline";
+
+  const brokerDotClass = mqttConnected
+    ? "dot--green"
+    : isReconnecting || isConnecting
+      ? "dot--amber"
+      : "dot--red";
+  const brokerTitle = mqttConnected
+    ? "MQTT connected"
+    : isReconnecting || isConnecting
+      ? "Connecting to MQTT broker"
+      : "MQTT disconnected";
 
   return (
     <aside className="sidebar">
@@ -70,9 +104,9 @@ export function Sidebar({
           <GizmoMark online={piOnline} />
           <span>Gizmo</span>
         </div>
-        <span className={`badge ${piOnline ? "badge--ok" : "badge--off"}`}>
-          <span className={`dot ${piOnline ? "dot--green" : "dot--red"}`} />
-          {piOnline && status ? APP_MODE_LABELS[status.pi_mode] : "Offline"}
+        <span className={`badge ${statusBadgeClass}`}>
+          <span className={`dot ${statusDotClass}`} />
+          {statusLabel}
         </span>
       </div>
 
@@ -151,8 +185,8 @@ export function Sidebar({
 
         <div className="broker-card">
           <div className="broker-summary">
-            <span className="broker-endpoint" title={mqttConnected ? "MQTT connected" : "MQTT disconnected"}>
-              <span className={`dot ${mqttConnected ? "dot--green" : "dot--red"}`} />
+            <span className="broker-endpoint" title={brokerTitle}>
+              <span className={`dot ${brokerDotClass}`} />
               <span>
                 {status ? `${status.broker_host}:${status.broker_port}` : "Connecting…"}
               </span>

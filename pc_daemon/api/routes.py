@@ -12,8 +12,9 @@ from pc_daemon.api.schemas import (
     MappingIn,
     MappingOut,
     ProfileIn,
+    SnapshotDTO,
+    SnapshotWsMessage,
     StatusDTO,
-    StatusWsMessage,
 )
 from pc_daemon.api.spotify_routes import register_spotify_routes
 from shared.profile_protocol import Profile, ProfilesPayload
@@ -24,6 +25,7 @@ def build_status_dto(deps: ApiDeps) -> StatusDTO:
     rt = deps.engine.get_status()
     host, port = deps.get_broker()
     return StatusDTO(
+        connection_state=rt.connection_state,
         mqtt_connected=rt.mqtt_connected,
         pi_online=rt.pi_online,
         pi_mode=rt.pi_mode,
@@ -38,6 +40,15 @@ def build_status_dto(deps: ApiDeps) -> StatusDTO:
     )
 
 
+def build_snapshot_dto(deps: ApiDeps) -> SnapshotDTO:
+    """Build an atomic initial live snapshot for newly connected WebSocket clients."""
+    return SnapshotDTO(
+        status=build_status_dto(deps),
+        profiles=deps.config.profiles.get(),
+        spotify_account=deps.spotify.get(),
+    )
+
+
 def _register_status_routes(router: APIRouter, deps: ApiDeps) -> None:
     @router.get("/status", response_model=StatusDTO)
     def get_status() -> StatusDTO:
@@ -46,7 +57,6 @@ def _register_status_routes(router: APIRouter, deps: ApiDeps) -> None:
     @router.put("/settings/broker", response_model=BrokerSettingsDTO)
     def update_broker(body: BrokerSettingsDTO) -> BrokerSettingsDTO:
         deps.set_broker(body.host, body.port)
-        deps.ws_hub.publish_threadsafe(StatusWsMessage(data=build_status_dto(deps)))
         return BrokerSettingsDTO(host=body.host, port=body.port)
 
     @router.post("/window/show", include_in_schema=False)
@@ -60,7 +70,7 @@ def _register_status_routes(router: APIRouter, deps: ApiDeps) -> None:
     async def websocket_endpoint(ws: WebSocket) -> None:
         await deps.ws_hub.connect(ws)
         try:
-            initial = StatusWsMessage(data=build_status_dto(deps))
+            initial = SnapshotWsMessage(data=build_snapshot_dto(deps))
             await ws.send_json(initial.model_dump(mode="json"))
             while True:
                 await ws.receive_text()

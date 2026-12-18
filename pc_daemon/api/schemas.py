@@ -11,6 +11,7 @@ from pc_daemon.models import (
     PROCESS_NAME_MAX_LENGTH,
     AppData,
     AutomationData,
+    ConnectionState,
     MappingData,
     TriggerType,
 )
@@ -43,6 +44,7 @@ class BrokerSettingsDTO(_ApiInput):
 
 
 class StatusDTO(BaseModel):
+    connection_state: ConnectionState
     mqtt_connected: bool
     pi_online: bool
     pi_mode: AppMode
@@ -146,6 +148,7 @@ class AutomationOut(AutomationIn):
 
 
 class WsEventType(StrEnum):
+    SNAPSHOT = "snapshot"
     STATUS = "status"
     RFID = "rfid"
     PROFILES = "profiles"
@@ -154,6 +157,17 @@ class WsEventType(StrEnum):
 
 class RfidEventDTO(BaseModel):
     uid: str
+
+
+class SnapshotDTO(BaseModel):
+    status: StatusDTO
+    profiles: ProfilesPayload | None = None
+    spotify_account: SpotifyAccountPayload | None = None
+
+
+class SnapshotWsMessage(BaseModel):
+    event: Literal[WsEventType.SNAPSHOT] = WsEventType.SNAPSHOT
+    data: SnapshotDTO
 
 
 class StatusWsMessage(BaseModel):
@@ -177,5 +191,9 @@ class SpotifyAccountWsMessage(BaseModel):
 
 
 WsMessage: TypeAlias = (
-    StatusWsMessage | RfidWsMessage | ProfilesWsMessage | SpotifyAccountWsMessage
+    SnapshotWsMessage
+    | StatusWsMessage
+    | RfidWsMessage
+    | ProfilesWsMessage
+    | SpotifyAccountWsMessage
 )

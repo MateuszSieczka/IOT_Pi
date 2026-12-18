@@ -133,12 +133,13 @@ class MqttClient(MqttPublisher[OwnerT]):
     def reconnect_broker(self, host: str, port: int) -> None:
         """Switch broker endpoint at runtime without restarting the daemon."""
         self.stop()
+        still_connected = self._connected
         self._config = replace(self._config, host=host, port=port)
         self._connected = False
         # The old client would repeat to the new broker what the old one has not confirmed, also
         # that this device is offline.
         self._client = self._create_client()
-        if self._on_connection_change is not None:
+        if still_connected and self._on_connection_change is not None:
             self._on_connection_change(False)
         self.start(self._topics)
 

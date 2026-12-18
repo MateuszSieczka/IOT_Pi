@@ -31,16 +31,22 @@ def test_web_ui_learns_the_status_at_once_and_on_request(pc: Pc) -> None:
     assert status["environment"] == environment.model_dump(mode="json")
     assert status["vibe"] == vibe.model_dump(mode="json")
     with pc.api.websocket_connect(EVENTS_URL) as ws:
-        assert ws.receive_json() == {"event": "status", "data": status}
+        assert ws.receive_json() == {
+            "event": "snapshot",
+            "data": {"status": status, "profiles": None, "spotify_account": None},
+        }
 
 
 def test_broker_can_be_changed(pc: Pc) -> None:
     with pc.api.websocket_connect(EVENTS_URL) as ws:
-        ws.receive_json()
+        assert ws.receive_json()["event"] == "snapshot"
         address = {"host": "192.168.1.42", "port": 1884}
         assert pc.api.put("/api/settings/broker", json=address).json() == address
         assert pc.broker == ("192.168.1.42", 1884)
-        assert ws.receive_json()["data"]["broker_host"] == "192.168.1.42"
+        update = ws.receive_json()
+        assert update["event"] == "status"
+        assert update["data"]["broker_host"] == "192.168.1.42"
+        assert update["data"]["connection_state"] == "connecting"
 
     for host in ("   ", 'bad"host'):
         refused = pc.api.put("/api/settings/broker", json={"host": host, "port": 1883})

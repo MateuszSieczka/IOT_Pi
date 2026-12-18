@@ -425,6 +425,12 @@ export interface components {
             /** Keys */
             keys: (components["schemas"]["SpecialKey"] | string)[];
         };
+        /**
+         * ConnectionState
+         * @description High-level PC-to-Gizmo link state reported to the UI and tray.
+         * @enum {string}
+         */
+        ConnectionState: "connecting" | "broker_offline" | "gizmo_offline" | "online";
         /** DelaySleepStep */
         DelaySleepStep: {
             /**
@@ -691,6 +697,7 @@ export interface components {
             broker_host: string;
             /** Broker Port */
             broker_port: number;
+            connection_state: components["schemas"]["ConnectionState"];
             environment?: components["schemas"]["EnvironmentPayload"] | null;
             /** Last Rfid Uid */
             last_rfid_uid: string | null;

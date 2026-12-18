@@ -11,12 +11,14 @@ import type {
   MappingInput,
   ProfileInput,
   Profiles,
+  SocketState,
   SpotifyAccount,
 } from "../types/api";
 
 /** MVVM ViewModel holding daemon state and exposing typed commands to views. */
 export function useGizmoViewModel() {
   const [status, setStatus] = useState<DaemonStatus | null>(null);
+  const [socketState, setSocketState] = useState<SocketState>("connecting");
   const [profiles, setProfiles] = useState<Profiles | null>(null);
   const [apps, setApps] = useState<AppConfig[]>([]);
   const [mappings, setMappings] = useState<Mapping[]>([]);
@@ -24,18 +26,15 @@ export function useGizmoViewModel() {
   const [spotifyAccount, setSpotifyAccount] = useState<SpotifyAccount | null>(null);
   const [lastRfidUid, setLastRfidUid] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [configLoading, setConfigLoading] = useState<boolean>(true);
 
-  const refreshAll = useCallback(async () => {
+  const refreshConfig = useCallback(async () => {
     try {
-      const [st, appList, mapList, autoList] = await Promise.all([
-        apiClient.getStatus(),
+      const [appList, mapList, autoList] = await Promise.all([
         apiClient.listApps(),
         apiClient.listMappings(),
         apiClient.listAutomations(),
       ]);
-      setStatus(st);
-      setLastRfidUid(st.last_rfid_uid);
       setApps(appList);
       setMappings(mapList);
       setAutomations(autoList);
@@ -43,7 +42,7 @@ export function useGizmoViewModel() {
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
-      setLoading(false);
+      setConfigLoading(false);
     }
   }, []);
 
@@ -62,40 +61,44 @@ export function useGizmoViewModel() {
     (action: () => Promise<unknown>) =>
       attempt(async () => {
         await action();
-        await refreshAll();
+        await refreshConfig();
       }),
-    [attempt, refreshAll],
+    [attempt, refreshConfig],
   );
 
   useEffect(() => {
-    void refreshAll();
-    // Later changes come from Gizmo through the socket and must not be overwritten by these.
-    void attempt(async () => {
-      const known = await apiClient.getProfiles();
-      setProfiles((announced) => announced ?? known);
-    });
-    void attempt(async () => {
-      const account = await apiClient.getSpotifyAccount();
-      setSpotifyAccount((announced) => announced ?? account);
-    });
-    return connectEventsSocket((msg) => {
-      if (msg.event === "status") {
-        setStatus(msg.data);
-        if (msg.data.last_rfid_uid) {
-          setLastRfidUid(msg.data.last_rfid_uid);
+    void refreshConfig();
+    return connectEventsSocket(
+      (msg) => {
+        if (msg.event === "snapshot") {
+          setStatus(msg.data.status);
+          setProfiles(msg.data.profiles);
+          setSpotifyAccount(msg.data.spotify_account);
+          if (msg.data.status.last_rfid_uid) {
+            setLastRfidUid(msg.data.status.last_rfid_uid);
+          }
+        } else if (msg.event === "status") {
+          setStatus(msg.data);
+          if (msg.data.last_rfid_uid) {
+            setLastRfidUid(msg.data.last_rfid_uid);
+          }
+        } else if (msg.event === "rfid") {
+          setLastRfidUid(msg.data.uid);
+        } else if (msg.event === "profiles") {
+          setProfiles(msg.data);
+        } else if (msg.event === "spotify_account") {
+          setSpotifyAccount(msg.data);
         }
-      } else if (msg.event === "rfid") {
-        setLastRfidUid(msg.data.uid);
-      } else if (msg.event === "profiles") {
-        setProfiles(msg.data);
-      } else if (msg.event === "spotify_account") {
-        setSpotifyAccount(msg.data);
-      }
-    });
-  }, [attempt, refreshAll]);
+      },
+      setSocketState,
+    );
+  }, [refreshConfig]);
+
+  const loading = configLoading || (status === null && error === null && socketState === "connecting");
 
   return {
     status,
+    socketState,
     profiles,
     apps,
     mappings,
@@ -106,7 +109,7 @@ export function useGizmoViewModel() {
     loading,
     clearError: () => setError(null),
     saveBroker: (host: string, port: number) =>
-      runCommand(() => apiClient.updateBroker({ host, port })),
+      attempt(() => apiClient.updateBroker({ host, port })),
     saveProfile: (id: string, input: ProfileInput) =>
       attempt(() => apiClient.saveProfile(id, input)),
     deleteProfile: (id: string) => runCommand(() => apiClient.deleteProfile(id)),

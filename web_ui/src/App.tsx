@@ -11,6 +11,10 @@ export function App() {
   const vm = useGizmoViewModel();
   const [section, setSection] = useState<Section>("profiles");
   const gizmoOnline = vm.status?.pi_online ?? false;
+  const gizmoConnecting =
+    vm.socketState === "connecting" ||
+    vm.status === null ||
+    vm.status.connection_state === "connecting";
   const liveProfiles = gizmoOnline ? vm.profiles : null;
   const liveSpotify = gizmoOnline ? vm.spotifyAccount : null;
 
@@ -20,6 +24,7 @@ export function App() {
         section={section}
         onSelectSection={setSection}
         status={vm.status}
+        socketState={vm.socketState}
         lastRfidUid={vm.lastRfidUid}
         spotifyAccount={liveSpotify}
         onSaveBroker={vm.saveBroker}
@@ -27,6 +32,12 @@ export function App() {
 
       <main className="workspace">
         <div className="workspace-inner">
+          {vm.socketState === "reconnecting" && (
+            <div className="banner banner--warn" role="status">
+              <span>Connection to Gizmo daemon lost — reconnecting…</span>
+            </div>
+          )}
+
           {vm.error && (
             <div className="banner banner--error" role="alert">
               <span>{vm.error}</span>
@@ -43,6 +54,7 @@ export function App() {
               {section === "profiles" && (
                 <ProfilesPanel
                   profiles={liveProfiles}
+                  connecting={gizmoConnecting}
                   mappings={vm.mappings}
                   automations={vm.automations}
                   lastRfidUid={vm.lastRfidUid}
@@ -54,6 +66,7 @@ export function App() {
               {section === "macros" && (
                 <MacrosSection
                   profiles={liveProfiles}
+                  connecting={gizmoConnecting}
                   apps={vm.apps}
                   mappings={vm.mappings}
                   automations={vm.automations}
@@ -73,6 +86,7 @@ export function App() {
               {section === "spotify" && (
                 <SpotifyPanel
                   account={liveSpotify}
+                  connecting={gizmoConnecting}
                   onConnect={vm.connectSpotify}
                   onDisconnect={vm.disconnectSpotify}
                   onRemove={vm.removeSpotifyAccount}

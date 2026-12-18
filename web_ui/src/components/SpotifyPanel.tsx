@@ -11,12 +11,19 @@ const STATE_LABELS: Record<SpotifyAccountState, string> = {
 
 interface Props {
   account: SpotifyAccount | null;
+  connecting?: boolean;
   onConnect: () => Promise<boolean>;
   onDisconnect: () => Promise<boolean>;
   onRemove: () => Promise<boolean>;
 }
 
-export function SpotifyPanel({ account, onConnect, onDisconnect, onRemove }: Props) {
+export function SpotifyPanel({
+  account,
+  connecting = false,
+  onConnect,
+  onDisconnect,
+  onRemove,
+}: Props) {
   return (
     <div className="stack">
       <header className="page-header">
@@ -29,7 +36,7 @@ export function SpotifyPanel({ account, onConnect, onDisconnect, onRemove }: Pro
       </header>
 
       {!account ? (
-        <GizmoOffline title="Spotify account">
+        <GizmoOffline title="Spotify account" connecting={connecting}>
           The Spotify account is stored on Gizmo. Turn it on to connect or manage it here.
         </GizmoOffline>
       ) : (

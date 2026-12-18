@@ -1,5 +1,6 @@
 import json
 import logging
+import os
 import signal
 import socket
 import sys
@@ -23,6 +24,7 @@ from pc_daemon.config import DaemonConfig, parse_args, save_broker_config
 from pc_daemon.dispatcher import ActionDispatcher
 from pc_daemon.engine import (
     ActiveWindowEvent,
+    BrokerChangedEvent,
     CallbackEvent,
     DaemonEngine,
     MqttConnectionEvent,
@@ -92,6 +94,7 @@ class DaemonApplication:
 
     def __init__(self, cfg: DaemonConfig, listener: socket.socket) -> None:
         self._cfg = cfg
+        self._broker: tuple[str, int] = (cfg.broker_host, cfg.broker_port)
         self._shutdown = threading.Event()
         cfg.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._database = Database(cfg.database_url)
@@ -110,7 +113,7 @@ class DaemonApplication:
             config=MqttBrokerConfig(
                 host=cfg.broker_host,
                 port=cfg.broker_port,
-                client_id="gizmo-pc-daemon",
+                client_id=f"gizmo-pc-{socket.gethostname()}-{os.getpid()}",
                 status_topic=PcTopics.STATUS,
             ),
             on_message=self._on_mqtt_message,
@@ -169,7 +172,7 @@ class DaemonApplication:
             engine=self._engine,
             spotify=self._spotify,
             ws_hub=self._ws_hub,
-            get_broker=lambda: (self._mqtt.host, self._mqtt.port),
+            get_broker=lambda: self._broker,
             set_broker=self._set_broker,
             on_show_window=self._open_dashboard if not cfg.headless else None,
         )
@@ -252,6 +255,8 @@ class DaemonApplication:
 
     def _set_broker(self, host: str, port: int) -> None:
         save_broker_config(self._cfg.config_path, host, port)
+        self._broker = (host, port)
+        self._engine.post(BrokerChangedEvent())
         self._mqtt.reconnect_broker(host, port)
 
 

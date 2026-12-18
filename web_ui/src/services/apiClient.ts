@@ -10,6 +10,7 @@ import type {
   Profile,
   ProfileInput,
   Profiles,
+  SocketState,
   SpotifyAccount,
   WsMessage,
 } from "../types/api";
@@ -92,36 +93,95 @@ export const apiClient = {
   removeSpotifyAccount: () => request<void>("/api/spotify/account", { method: "DELETE" }),
 };
 
-const RECONNECT_DELAY_MS = 2000;
+const RECONNECT_MIN_DELAY_MS = 500;
+const RECONNECT_MAX_DELAY_MS = 10_000;
 
-export function connectEventsSocket(onMessage: (msg: WsMessage) => void): () => void {
+function nextReconnectDelayMs(attempt: number): number {
+  const base = Math.min(RECONNECT_MAX_DELAY_MS, RECONNECT_MIN_DELAY_MS * 2 ** attempt);
+  const jitter = base * (0.85 + Math.random() * 0.3);
+  return Math.round(jitter);
+}
+
+export function connectEventsSocket(
+  onMessage: (msg: WsMessage) => void,
+  onStateChange?: (state: SocketState) => void,
+): () => void {
   let closed = false;
+  let hasOpened = false;
+  let attempt = 0;
   let socket: WebSocket | null = null;
   let retryTimer: number | null = null;
 
+  const setState = (state: SocketState) => {
+    if (!closed) {
+      onStateChange?.(state);
+    }
+  };
+
+  const clearRetry = () => {
+    if (retryTimer !== null) {
+      window.clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+  };
+
   const open = () => {
     if (closed) return;
+    clearRetry();
+    setState(hasOpened ? "reconnecting" : "connecting");
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    socket = new WebSocket(`${protocol}//${window.location.host}/api/ws`);
-    socket.onmessage = (ev) => {
+    const ws = new WebSocket(`${protocol}//${window.location.host}/api/ws`);
+    socket = ws;
+
+    ws.onopen = () => {
+      if (closed || socket !== ws) return;
+      hasOpened = true;
+      attempt = 0;
+      setState("open");
+    };
+
+    ws.onmessage = (ev) => {
+      if (closed || socket !== ws) return;
       try {
         onMessage(JSON.parse(ev.data) as WsMessage);
       } catch {
         // Ignore malformed server frame.
       }
     };
-    socket.onclose = () => {
-      if (!closed) {
-        retryTimer = window.setTimeout(open, RECONNECT_DELAY_MS);
-      }
+
+    ws.onclose = () => {
+      if (closed || socket !== ws) return;
+      socket = null;
+      setState("reconnecting");
+      const delay = nextReconnectDelayMs(attempt);
+      attempt += 1;
+      retryTimer = window.setTimeout(open, delay);
     };
   };
+
+  const reconnectNow = () => {
+    if (closed || retryTimer === null) return;
+    attempt = 0;
+    open();
+  };
+
+  const handleVisibilityChange = () => {
+    if (document.visibilityState === "visible") {
+      reconnectNow();
+    }
+  };
+
+  document.addEventListener("visibilitychange", handleVisibilityChange);
+  window.addEventListener("online", reconnectNow);
 
   open();
 
   return () => {
     closed = true;
-    if (retryTimer !== null) window.clearTimeout(retryTimer);
+    clearRetry();
+    document.removeEventListener("visibilitychange", handleVisibilityChange);
+    window.removeEventListener("online", reconnectNow);
     socket?.close();
+    socket = null;
   };
 }

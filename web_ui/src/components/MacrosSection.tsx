@@ -18,6 +18,7 @@ type SubTab = "mappings" | "automations" | "apps";
 
 interface Props {
   profiles: Profiles | null;
+  connecting?: boolean;
   apps: AppConfig[];
   mappings: Mapping[];
   automations: Automation[];
@@ -35,6 +36,7 @@ interface Props {
 
 export function MacrosSection({
   profiles,
+  connecting = false,
   apps,
   mappings,
   automations,
@@ -106,7 +108,7 @@ export function MacrosSection({
             onDelete={onDeleteMapping}
           />
         ) : (
-          <GizmoOffline title="Button mappings">
+          <GizmoOffline title="Button mappings" connecting={connecting}>
             Mappings belong to profiles on Gizmo. Turn it on to edit them here.
           </GizmoOffline>
         ))}
@@ -122,7 +124,7 @@ export function MacrosSection({
             onDelete={onDeleteAutomation}
           />
         ) : (
-          <GizmoOffline title="Card automations">
+          <GizmoOffline title="Card automations" connecting={connecting}>
             Automations attach to profiles on Gizmo. Turn it on to edit them here.
           </GizmoOffline>
         ))}
