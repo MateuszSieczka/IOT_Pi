@@ -62,7 +62,7 @@ class MoodProfile:
             weight * signals[key].strength for key, weight in self.weights.items()
         )
 
-    def explain(self, signals: Mapping[SignalKey, Signal]) -> str:
+    def explain(self, signals: Mapping[SignalKey, Signal]) -> tuple[str, ...]:
         """Name the signals that speak for the mood the most."""
         contributions = {
             signals[key].label: weight * signals[key].strength
@@ -72,7 +72,7 @@ class MoodProfile:
         worth_mentioning = [
             label for label in strongest if contributions[label] > REASON_MIN_CONTRIBUTION
         ]
-        return " · ".join(worth_mentioning[:REASON_MAX_SIGNALS])
+        return tuple(worth_mentioning[:REASON_MAX_SIGNALS])
 
 
 def _ramp(value: float, start: float, end: float) -> float:
@@ -221,7 +221,7 @@ class MoodClassifier:
             mood=mood,
             pressure_trend=trend,
             pressure_delta_hpa=delta_hpa,
-            reason=_PROFILES[mood].explain(signals) or mood.value,
+            reason=_PROFILES[mood].explain(signals) or (mood.value,),
         )
 
     def _choose(self, scores: Mapping[Mood, float]) -> Mood:

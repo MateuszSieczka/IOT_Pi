@@ -23,7 +23,7 @@ def test_web_ui_learns_the_status_at_once_and_on_request(pc: Pc) -> None:
         mood=Mood.FOCUS,
         pressure_trend=PressureTrend.STABLE,
         pressure_delta_hpa=0.5,
-        reason="workday",
+        reason=("workday",),
     )
     pc.receive(PiTopics.ENVIRONMENT, environment)
     pc.receive(PiTopics.MOOD, vibe)

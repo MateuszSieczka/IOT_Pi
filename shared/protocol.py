@@ -116,4 +116,4 @@ class MoodPayload(PayloadModel):
     mood: Mood
     pressure_trend: PressureTrend
     pressure_delta_hpa: float
-    reason: str
+    reason: tuple[str, ...]

@@ -862,8 +862,11 @@
             "$ref": "#/components/schemas/PressureTrend"
           },
           "reason": {
+            "items": {
+              "type": "string"
+            },
             "title": "Reason",
-            "type": "string"
+            "type": "array"
           }
         },
         "required": [

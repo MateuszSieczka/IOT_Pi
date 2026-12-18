@@ -575,7 +575,7 @@ export interface components {
             pressure_delta_hpa: number;
             pressure_trend: components["schemas"]["PressureTrend"];
             /** Reason */
-            reason: string;
+            reason: string[];
         };
         /**
          * PressureTrend

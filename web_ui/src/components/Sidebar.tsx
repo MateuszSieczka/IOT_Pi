@@ -142,7 +142,7 @@ export function Sidebar({
           {status?.vibe && (
             <div className="telemetry-row">
               <span className="telemetry-label">Vibe</span>
-              <span className="telemetry-value" title={status.vibe.reason}>
+              <span className="telemetry-value" title={status.vibe.reason.join(" · ")}>
                 <strong>{MOOD_LABELS[status.vibe.mood]}</strong>
               </span>
             </div>

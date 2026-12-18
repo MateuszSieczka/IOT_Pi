@@ -68,4 +68,4 @@ def test_mood_changes_only_when_another_fits_clearly_better() -> None:
 
 def test_reason_names_what_mattered_most() -> None:
     assessment = MoodClassifier().update(STORM, now=datetime(2026, 12, 16, 11, 0))
-    assert assessment.reason == "cool 16.0°C · low pressure · humid 82%"
+    assert assessment.reason == ("cool 16.0°C", "low pressure", "humid 82%")
