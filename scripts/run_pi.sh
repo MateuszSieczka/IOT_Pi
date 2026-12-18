@@ -101,6 +101,25 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
+wait_for_local_broker() {
+    local pid="$1"
+    local port="${2:-1883}"
+    local attempts=50
+    local i
+    for ((i = 0; i < attempts; i++)); do
+        if ! kill -0 "${pid}" 2>/dev/null; then
+            echo "[Gizmo] ERROR: Local Mosquitto exited unexpectedly before becoming ready." >&2
+            return 1
+        fi
+        if (exec 3<>"/dev/tcp/127.0.0.1/${port}") 2>/dev/null; then
+            return 0
+        fi
+        sleep 0.1
+    done
+    echo "[Gizmo] ERROR: Local Mosquitto did not start listening on 127.0.0.1:${port} in time." >&2
+    return 1
+}
+
 if [ "${USE_LOCAL_BROKER}" -eq 1 ]; then
     ensure_apt_pkgs mosquitto
     if systemctl is-active --quiet mosquitto.service 2>/dev/null; then
@@ -111,7 +130,7 @@ if [ "${USE_LOCAL_BROKER}" -eq 1 ]; then
     echo "[Gizmo] Starting local Mosquitto broker..."
     mosquitto -c "${REPO_DIR}/mosquitto_local.conf" &
     LOCAL_MOSQ_PID=$!
-    sleep 0.5
+    wait_for_local_broker "${LOCAL_MOSQ_PID}" 1883
 fi
 
 if systemctl is-active --quiet ip-oled.service 2>/dev/null; then
