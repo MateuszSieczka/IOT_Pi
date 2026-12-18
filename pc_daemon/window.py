@@ -38,6 +38,28 @@ class _WindowBackend(Protocol):
     def start(self, *, storage_path: Path, icon_path: Path | None) -> None: ...
 
 
+_DARK_BG = "#0f1217"
+_LIGHT_BG = "#f5f6f8"
+
+
+def _initial_background_color() -> str:
+    """Match Windows light/dark app theme so WebView2 does not flash while loading."""
+    if sys.platform == "win32":
+        import winreg
+
+        try:
+            with winreg.OpenKey(
+                winreg.HKEY_CURRENT_USER,
+                r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+            ) as key:
+                value, _ = winreg.QueryValueEx(key, "AppsUseLightTheme")
+                if value == 1:
+                    return _LIGHT_BG
+        except OSError:
+            pass
+    return _DARK_BG
+
+
 class _PyWebviewBackend:
     def create(
         self,
@@ -60,7 +82,7 @@ class _PyWebviewBackend:
             min_size=min_size,
             hidden=hidden,
             confirm_close=False,
-            background_color="#0f141e",
+            background_color=_initial_background_color(),
         )
         if window is None:
             raise RuntimeError("pywebview failed to create desktop window")

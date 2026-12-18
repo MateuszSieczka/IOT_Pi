@@ -11,8 +11,8 @@
 }
 
 .profile-row:last-child { border-bottom: none; }
-.profile-row:hover { background: rgba(255, 255, 255, 0.02); }
-.profile-row.is-active { background: rgba(56, 193, 114, 0.045); }
+.profile-row:hover { background: var(--tint-subtle); }
+.profile-row.is-active { background: var(--green-row); }
 .card:not(.card--flush) .profile-row { padding: 12px 0; }
 .card:not(.card--flush) .profile-row:hover { background: transparent; }
 .card:not(.card--flush) .profile-row:last-child { padding-bottom: 0; }

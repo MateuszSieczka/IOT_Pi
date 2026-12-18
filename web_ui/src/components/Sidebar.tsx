@@ -1,8 +1,17 @@
 import { useEffect, useState } from "react";
 
+import { useTheme } from "../hooks/useTheme";
 import type { DaemonStatus, PressureTrend, SpotifyAccount } from "../types/api";
 import { APP_MODE_LABELS, MOOD_LABELS } from "../types/labels";
-import { CardIcon, GizmoMark, MusicIcon, SettingsIcon, SlidersIcon } from "./Icons";
+import {
+  CardIcon,
+  GizmoMark,
+  MoonIcon,
+  MusicIcon,
+  SettingsIcon,
+  SlidersIcon,
+  SunIcon,
+} from "./Icons";
 import "./Sidebar.css";
 
 export type Section = "profiles" | "macros" | "spotify";
@@ -30,6 +39,7 @@ export function Sidebar({
   spotifyAccount,
   onSaveBroker,
 }: Props) {
+  const [theme, setTheme] = useTheme();
   const [editingBroker, setEditingBroker] = useState(false);
   const [host, setHost] = useState(status?.broker_host ?? "");
   const [port, setPort] = useState(status ? String(status.broker_port) : "");
@@ -188,6 +198,31 @@ export function Sidebar({
               </div>
             </form>
           )}
+        </div>
+        <div className="theme-row">
+          <span className="telemetry-label">Theme</span>
+          <div className="theme-switch" role="group" aria-label="Color theme">
+            <button
+              type="button"
+              className={`theme-btn ${theme === "light" ? "is-active" : ""}`}
+              title="Light theme"
+              aria-label="Light theme"
+              aria-pressed={theme === "light"}
+              onClick={() => setTheme("light")}
+            >
+              <SunIcon width={14} height={14} />
+            </button>
+            <button
+              type="button"
+              className={`theme-btn ${theme === "dark" ? "is-active" : ""}`}
+              title="Dark theme"
+              aria-label="Dark theme"
+              aria-pressed={theme === "dark"}
+              onClick={() => setTheme("dark")}
+            >
+              <MoonIcon width={14} height={14} />
+            </button>
+          </div>
         </div>
       </div>
     </aside>
