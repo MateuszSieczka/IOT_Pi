@@ -54,8 +54,13 @@ class Devices:
         data_dir: Path,
         monkeypatch: pytest.MonkeyPatch,
         mock: SpotifyMockScenario | None = None,
+        *,
+        refresh_token: str | None = None,
+        is_pc_online: bool = True,
     ) -> None:
         self.spotify = FakeSpotify()
+        if refresh_token is not None:
+            self.spotify.refresh_token = refresh_token
         self.spotify.answer("GET", "/me/player", status=204)
         self.spotify.answer("GET", "/me/player/devices", {"devices": []})
         monkeypatch.setattr(system, "create_http", lambda: self.spotify.http)
@@ -63,7 +68,7 @@ class Devices:
         self.launched = 0
         self.toasts: list[FeedbackPayload] = []
         self.status = SpotifyStatus.CONNECTING
-        self.is_pc_online = True
+        self.is_pc_online = is_pc_online
         self.is_gizmo_online = True
 
         self.to_pc = Wire[Any](lambda: self.pc.routes())
@@ -155,9 +160,12 @@ def test_account_from_login_to_removal(
     eventually(lambda: devices.status == SpotifyStatus.NO_DEVICES)
 
     # Gizmo stays logged in after a restart, also without the PC
-    restarted = Devices(tmp_path, monkeypatch)
-    restarted.spotify.refresh_token = devices.spotify.refresh_token
-    restarted.is_pc_online = False
+    restarted = Devices(
+        tmp_path,
+        monkeypatch,
+        refresh_token=devices.spotify.refresh_token,
+        is_pc_online=False,
+    )
     eventually(lambda: restarted.status == SpotifyStatus.NO_DEVICES)
     restarted.close()
 
