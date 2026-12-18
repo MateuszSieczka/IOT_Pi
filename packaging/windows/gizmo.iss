@@ -1,8 +1,8 @@
 ; Inno Setup 6 installer script for Gizmo (Windows 64-bit).
-; Build via: ISCC.exe /DAppVersion=0.1.0 packaging\windows\gizmo.iss
+; Build via: ISCC.exe /DAppVersion=0.2.0 packaging\windows\gizmo.iss
 
 #ifndef AppVersion
-  #define AppVersion "0.1.0"
+  #define AppVersion "0.2.0"
 #endif
 
 #define AppName "Gizmo"
