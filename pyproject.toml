@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gizmo-iot"
-version = "0.2.1"
+version = "0.2.2"
 description = "Gizmo desk controller: Raspberry Pi 4 terminal + Windows PC daemon over MQTT"
 requires-python = ">=3.11"
 dependencies = [
