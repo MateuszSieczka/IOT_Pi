@@ -34,27 +34,30 @@ export function GizmoMark(props: IconProps) {
     >
       <rect
         x={2.5}
-        y={3.5}
+        y={3}
         width={19}
-        height={17}
-        rx={4}
+        height={18}
+        rx={4.5}
         stroke="currentColor"
-        strokeWidth={1.6}
+        strokeWidth={1.5}
       />
       <rect
         x={5.5}
-        y={6.5}
+        y={6}
         width={13}
-        height={6.5}
-        rx={1.5}
+        height={6.75}
+        rx={1.75}
         fill="currentColor"
-        fillOpacity={0.14}
+        fillOpacity={0.12}
         stroke="currentColor"
-        strokeWidth={1.2}
+        strokeWidth={1.1}
       />
-      <circle cx={7.5} cy={16.5} r={1.4} fill="var(--green)" />
-      <circle cx={11.5} cy={16.5} r={1.4} fill="var(--red)" />
-      <circle cx={16.5} cy={16.5} r={1.9} stroke="currentColor" strokeWidth={1.4} />
+      <line x1={9.4} y1={8.1} x2={9.4} y2={10.7} stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" />
+      <line x1={14.6} y1={8.1} x2={14.6} y2={10.7} stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" />
+      <circle cx={7.3} cy={16.7} r={1.45} fill="var(--green)" />
+      <circle cx={11.3} cy={16.7} r={1.45} fill="var(--red)" />
+      <circle cx={16.5} cy={16.7} r={2.2} stroke="currentColor" strokeWidth={1.4} />
+      <line x1={17} y1={16.2} x2={17.9} y2={15.3} stroke="currentColor" strokeWidth={1.3} strokeLinecap="round" />
     </svg>
   );
 }
