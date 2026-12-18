@@ -26,6 +26,7 @@ class TrayController:
         self._on_open_ui = on_open_ui
         self._on_quit = on_quit
         self._connected = False
+        self._pi_online = False
         self._profile = NO_PROFILE
         self._app = "Desktop"
 
@@ -55,8 +56,9 @@ class TrayController:
 
     def update_status(self, status: RuntimeStatus) -> None:
         # Every assignment writes the image to a file, so only a different one is worth it.
-        if status.mqtt_connected != self._connected:
-            self._icon.icon = render_gizmo_icon(_TRAY_ICON_SIZE, connected=status.mqtt_connected)
+        if status.pi_online != self._pi_online:
+            self._icon.icon = render_gizmo_icon(_TRAY_ICON_SIZE, connected=status.pi_online)
+        self._pi_online = status.pi_online
         self._connected = status.mqtt_connected
         self._profile = status.active_profile or NO_PROFILE
         self._app = status.active_app

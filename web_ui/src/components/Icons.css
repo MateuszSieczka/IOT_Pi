@@ -1,0 +1,172 @@
+.gizmo-mark {
+  opacity: 1;
+  cursor: pointer;
+  user-select: none;
+  transform-origin: center;
+  transition: opacity 280ms ease;
+}
+
+.gizmo-mark.is-offline {
+  opacity: 0.48;
+}
+
+.gizmo-mark-screen {
+  transition: fill-opacity 280ms ease;
+}
+
+.gizmo-mark-btn {
+  transition: fill 280ms ease;
+}
+
+.gizmo-mark-gaze {
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gizmo-mark.is-online .gizmo-mark-gaze {
+  animation: gizmo-gaze 16s ease-in-out infinite;
+}
+
+.gizmo-mark-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.gizmo-mark.is-online .gizmo-mark-blink {
+  animation: gizmo-blink 11s ease-in-out infinite;
+}
+
+.gizmo-mark-eye {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(1, 1);
+  transition: transform 340ms cubic-bezier(0.22, 1.35, 0.36, 1);
+}
+
+.gizmo-mark.is-offline .gizmo-mark-eye {
+  transform: scale(1.35, 0.28);
+  animation: gizmo-sleep 4.5s ease-in-out infinite;
+}
+
+.gizmo-mark.is-hop {
+  animation: gizmo-hop 540ms ease-in-out;
+}
+
+.gizmo-mark.is-spin {
+  animation: gizmo-spin 580ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.gizmo-mark.is-wiggle {
+  animation: gizmo-wiggle 520ms ease-in-out;
+}
+
+.gizmo-mark.is-nudge {
+  animation: gizmo-nudge 380ms ease-in-out;
+}
+
+@keyframes gizmo-hop {
+  0% {
+    transform: translateY(0) scale(1, 1);
+  }
+  18% {
+    transform: translateY(1.5px) scale(1.07, 0.92);
+  }
+  50% {
+    transform: translateY(-6px) scale(0.96, 1.05);
+  }
+  78% {
+    transform: translateY(1px) scale(1.03, 0.96);
+  }
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+}
+
+@keyframes gizmo-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes gizmo-wiggle {
+  0%, 100% {
+    transform: rotate(0deg) scale(1);
+  }
+  20% {
+    transform: rotate(-13deg) scale(1.06);
+  }
+  45% {
+    transform: rotate(12deg) scale(1.06);
+  }
+  68% {
+    transform: rotate(-7deg) scale(1.03);
+  }
+  85% {
+    transform: rotate(4deg) scale(1.01);
+  }
+}
+
+@keyframes gizmo-nudge {
+  0%, 100% {
+    transform: translateX(0) rotate(0deg);
+  }
+  25% {
+    transform: translateX(-1.5px) rotate(-4deg);
+  }
+  60% {
+    transform: translateX(1.5px) rotate(3deg);
+  }
+}
+
+@keyframes gizmo-blink {
+  0%, 35%, 38.5%, 83%, 86%, 89%, 92%, 100% {
+    transform: scaleY(1);
+  }
+  36.8%, 84.5%, 90.5% {
+    transform: scaleY(0.12);
+  }
+}
+
+@keyframes gizmo-gaze {
+  0%, 18% {
+    transform: translate(0, 0);
+  }
+  21%, 33% {
+    transform: translate(1.2px, 0);
+  }
+  36%, 54% {
+    transform: translate(0, 0);
+  }
+  57%, 69% {
+    transform: translate(-1.2px, -0.2px);
+  }
+  72%, 82% {
+    transform: translate(0.7px, -0.35px);
+  }
+  85%, 100% {
+    transform: translate(0, 0);
+  }
+}
+
+@keyframes gizmo-sleep {
+  0%, 100% {
+    opacity: 0.95;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gizmo-mark,
+  .gizmo-mark-screen,
+  .gizmo-mark-btn,
+  .gizmo-mark-gaze,
+  .gizmo-mark-blink,
+  .gizmo-mark-eye {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -57,7 +57,7 @@ export function Sidebar({
     <aside className="sidebar">
       <div className="brand">
         <div className="brand-id">
-          <GizmoMark />
+          <GizmoMark online={piOnline} />
           <span>Gizmo</span>
         </div>
         <span className={`badge ${piOnline ? "badge--ok" : "badge--off"}`}>

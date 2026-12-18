@@ -1,4 +1,6 @@
-import type { SVGProps } from "react";
+import { useState, type MouseEvent, type SVGProps } from "react";
+
+import "./Icons.css";
 
 type IconProps = SVGProps<SVGSVGElement>;
 
@@ -21,15 +23,54 @@ function Icon({ children, ...props }: IconProps) {
   );
 }
 
+const ONLINE_REACTIONS = ["hop", "spin", "wiggle"] as const;
+type Reaction = (typeof ONLINE_REACTIONS)[number] | "nudge";
+
 /** Stylized silhouette of the physical Gizmo desk box: OLED screen, two buttons, and knob. */
-export function GizmoMark(props: IconProps) {
+export function GizmoMark({
+  online = true,
+  className,
+  onClick,
+  ...props
+}: IconProps & { online?: boolean }) {
+  const [reaction, setReaction] = useState<Reaction | null>(null);
+
+  const handleClick = (event: MouseEvent<SVGSVGElement>) => {
+    onClick?.(event);
+    if (reaction !== null) {
+      return;
+    }
+    if (online) {
+      const next = ONLINE_REACTIONS[Math.floor(Math.random() * ONLINE_REACTIONS.length)] ?? "hop";
+      setReaction(next);
+    } else {
+      setReaction("nudge");
+    }
+  };
+
+  const classes = [
+    "gizmo-mark",
+    online ? "is-online" : "is-offline",
+    reaction ? `is-${reaction}` : null,
+    className,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return (
     <svg
-      width={22}
-      height={22}
+      width={30}
+      height={30}
       viewBox="0 0 24 24"
       fill="none"
       aria-hidden="true"
+      className={classes}
+      onClick={handleClick}
+      onAnimationEnd={(event) => {
+        if (event.target === event.currentTarget) {
+          setReaction(null);
+        }
+      }}
       {...props}
     >
       <rect
@@ -42,22 +83,63 @@ export function GizmoMark(props: IconProps) {
         strokeWidth={1.5}
       />
       <rect
+        className="gizmo-mark-screen"
         x={5.5}
         y={6}
         width={13}
         height={6.75}
         rx={1.75}
         fill="currentColor"
-        fillOpacity={0.12}
+        fillOpacity={online ? 0.12 : 0.06}
         stroke="currentColor"
         strokeWidth={1.1}
       />
-      <line x1={9.4} y1={8.1} x2={9.4} y2={10.7} stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" />
-      <line x1={14.6} y1={8.1} x2={14.6} y2={10.7} stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" />
-      <circle cx={7.3} cy={16.7} r={1.45} fill="var(--green)" />
-      <circle cx={11.3} cy={16.7} r={1.45} fill="var(--red)" />
+      <g className="gizmo-mark-gaze">
+        <g className="gizmo-mark-blink">
+          <rect
+            className="gizmo-mark-eye"
+            x={8.5}
+            y={7.8}
+            width={1.8}
+            height={3.2}
+            rx={0.9}
+            fill="currentColor"
+          />
+          <rect
+            className="gizmo-mark-eye"
+            x={13.7}
+            y={7.8}
+            width={1.8}
+            height={3.2}
+            rx={0.9}
+            fill="currentColor"
+          />
+        </g>
+      </g>
+      <circle
+        className="gizmo-mark-btn"
+        cx={7.3}
+        cy={16.7}
+        r={1.45}
+        fill={online ? "var(--green)" : "var(--text-muted)"}
+      />
+      <circle
+        className="gizmo-mark-btn"
+        cx={11.3}
+        cy={16.7}
+        r={1.45}
+        fill={online ? "var(--red)" : "var(--text-muted)"}
+      />
       <circle cx={16.5} cy={16.7} r={2.2} stroke="currentColor" strokeWidth={1.4} />
-      <line x1={17} y1={16.2} x2={17.9} y2={15.3} stroke="currentColor" strokeWidth={1.3} strokeLinecap="round" />
+      <line
+        x1={17}
+        y1={16.2}
+        x2={17.9}
+        y2={15.3}
+        stroke="currentColor"
+        strokeWidth={1.3}
+        strokeLinecap="round"
+      />
     </svg>
   );
 }
