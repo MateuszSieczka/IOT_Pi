@@ -2,9 +2,10 @@ from collections.abc import Callable
 from typing import Final
 
 import pystray
+from PIL import Image
 
 from pc_daemon.engine import RuntimeStatus
-from pc_daemon.icon import render_gizmo_icon
+from pc_daemon.paths import tray_icon_path
 
 # Windows refuses a longer one.
 TOOLTIP_MAX_LENGTH: Final[int] = 127
@@ -12,7 +13,10 @@ TOOLTIP_MAX_LENGTH: Final[int] = 127
 # Shown until Gizmo tells which profile is active.
 NO_PROFILE: Final[str] = "No profile"
 
-_TRAY_ICON_SIZE: Final[int] = 64
+
+def _load_tray_icon(*, connected: bool) -> Image.Image:
+    with Image.open(tray_icon_path(connected=connected)) as img:
+        return img.convert("RGBA")
 
 
 class TrayController:
@@ -30,9 +34,12 @@ class TrayController:
         self._profile = NO_PROFILE
         self._app = "Desktop"
 
+        self._online_icon = _load_tray_icon(connected=True)
+        self._offline_icon = _load_tray_icon(connected=False)
+
         self._icon = pystray.Icon(
             name="gizmo",
-            icon=render_gizmo_icon(_TRAY_ICON_SIZE, connected=False),
+            icon=self._offline_icon,
             title="Gizmo - Disconnected",
             menu=pystray.Menu(
                 pystray.MenuItem("Open Dashboard", self._handle_open_ui, default=True),
@@ -57,7 +64,7 @@ class TrayController:
     def update_status(self, status: RuntimeStatus) -> None:
         # Every assignment writes the image to a file, so only a different one is worth it.
         if status.pi_online != self._pi_online:
-            self._icon.icon = render_gizmo_icon(_TRAY_ICON_SIZE, connected=status.pi_online)
+            self._icon.icon = self._online_icon if status.pi_online else self._offline_icon
         self._pi_online = status.pi_online
         self._connected = status.mqtt_connected
         self._profile = status.active_profile or NO_PROFILE

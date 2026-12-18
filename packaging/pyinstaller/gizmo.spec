@@ -10,7 +10,12 @@ from PyInstaller.utils.hooks import collect_all, collect_submodules, copy_metada
 
 SPEC_DIR = Path(SPECPATH).resolve()
 REPO_ROOT = SPEC_DIR.parent.parent
-ICON_PATH = REPO_ROOT / "packaging" / "assets" / "gizmo.ico"
+ASSETS_DIR = REPO_ROOT / "packaging" / "assets"
+ICON_PATH = ASSETS_DIR / "gizmo.ico"
+TRAY_ICONS = (
+    ASSETS_DIR / "tray_online.png",
+    ASSETS_DIR / "tray_offline.png",
+)
 WEB_UI_DIST = REPO_ROOT / "web_ui" / "dist"
 VERSION_FILE = os.environ.get("GIZMO_VERSION_FILE") or None
 
@@ -24,6 +29,7 @@ datas: list[tuple[str, str]] = [
     (str(REPO_ROOT / "pc_daemon" / "storage" / "migrations"), "pc_daemon/storage/migrations"),
     (str(REPO_ROOT / "pc_daemon" / "api" / "templates"), "pc_daemon/api/templates"),
     (str(ICON_PATH), "packaging/assets"),
+    *((str(path), "packaging/assets") for path in TRAY_ICONS),
 ]
 binaries: list[tuple[str, str]] = []
 hiddenimports: list[str] = [

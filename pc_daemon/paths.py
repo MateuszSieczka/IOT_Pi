@@ -39,6 +39,12 @@ def app_icon_path() -> Path:
     return resource_root() / "packaging" / "assets" / "gizmo.ico"
 
 
+def tray_icon_path(*, connected: bool) -> Path:
+    """Return the path to the pre-rendered system tray PNG for the given connection state."""
+    filename = "tray_online.png" if connected else "tray_offline.png"
+    return resource_root() / "packaging" / "assets" / filename
+
+
 def default_data_dir() -> Path:
     """Return the writable per-user data directory for DB, config, logs, and WebView2 cache.
 

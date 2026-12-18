@@ -48,6 +48,7 @@ pi = [
 ]
 build = [
     "pyinstaller>=6.10.0",
+    "resvg-py>=0.2.0",
 ]
 dev = [
     "pytest>=8.2.0",
